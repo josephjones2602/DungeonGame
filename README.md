@@ -14,7 +14,17 @@ spatial UI, locomotion and grabbing — targeting **Meta Quest 2** in the Quest
 Browser, with **IWER desktop emulation** so the same build plays with mouse
 and keyboard.
 
-## Run it
+## Play it live
+
+**https://josephjones2602.github.io/DungeonGame/**
+
+On a Quest: open that URL in Quest Browser and press **Enter VR**. It is
+served over HTTPS (required for WebXR) from GitHub Pages, and every push to
+`main` redeploys it via `.github/workflows/deploy-pages.yml`. The hosted
+build uses the mock/offline AI by default, so it is fully playable with no
+API key; live LLM mode needs the local proxy described below.
+
+## Run it locally
 
 Requires Node.js 20.19+ (22.12+ / 24 also fine).
 
@@ -29,9 +39,8 @@ freeform text, quick replies, or voice (Web Speech API where supported).
 Drag to look around the voxel dungeon; click item props near the Core to
 absorb them. `N` advances a turn when you are not typing.
 
-Quest 2: serve the dev server on your LAN (`npm run dev` prints network URLs)
-or deploy `npm run build` output (`dist/`) to any HTTPS host, then open the
-URL in Quest Browser and press **Enter VR**. In VR you get controller-ray
+Quest 2: open the live URL above in Quest Browser and press **Enter VR**
+(or serve the dev server on your LAN — `npm run dev` prints network URLs). In VR you get controller-ray
 interaction with the spatial control panel (advance turn, absorb, build trap,
 spawn slime, quick replies, canned phrases), teleport locomotion with snap
 turning, and grabbable item props you can drag into the Core to absorb them.
