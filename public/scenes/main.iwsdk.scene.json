@@ -53,12 +53,7 @@
     "shadows": false,
     "fog": {
       "type": "linear",
-      "color": [
-        0.04,
-        0.03,
-        0.08,
-        1
-      ],
+      "color": "#0b0814",
       "near": 12,
       "far": 42
     }
