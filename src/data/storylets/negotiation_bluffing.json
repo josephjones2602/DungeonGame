@@ -1,0 +1,656 @@
+[
+  {
+    "storylet_id": "tribute_or_teeth",
+    "title": "Tribute or Teeth",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "minTurn": 3
+    },
+    "priority": 58,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "An intruder offers tribute at swordpoint \u2014 theirs or yours is genuinely unclear; set the terms of your dungeon's economy.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "ACCEPT_TRIBUTE",
+      "DEMAND_DOUBLE",
+      "REFUSE_AND_WARN",
+      "OFFER_RECEIPT"
+    ],
+    "default_effects": {
+      "mana_change": 15,
+      "dp_change": 0,
+      "npc_suspicion_delta": 2,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 1,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "tribute_paid"
+      ],
+      "items_absorbed": [
+        "tribute_pouch"
+      ],
+      "events_summary_line": "Tribute changed hands, and the dungeon issued a receipt."
+    }
+  },
+  {
+    "storylet_id": "the_core_is_not_home",
+    "title": "The Core Is Not Home",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "affinities": {
+        "Psychological_Deception": 30
+      }
+    },
+    "priority": 61,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "You pretend to be an empty ruin while an intruder talks to your walls about the 'legendary talking dungeon' they hope to meet.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "STAY_IN_CHARACTER",
+      "BREAK_CHARACTER",
+      "HAUNT_POLITELY",
+      "LEAVE_A_NOTE"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 2,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": 2,
+      "world_threat_delta": -2,
+      "affinity_deltas": {
+        "Psychological_Deception": 3
+      },
+      "new_memory_tags": [
+        "core_played_dumb"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The core played dumb, and the ruin got a five-star review."
+    }
+  },
+  {
+    "storylet_id": "bluffing_the_inquisitor",
+    "title": "Bluffing the Inquisitor",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "seraphine_voss"
+      ],
+      "requiredTags": [
+        "knight_killed"
+      ]
+    },
+    "priority": 64,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Seraphine is asking pointed questions about the knight-shaped scorch mark; your answer will be entered into evidence.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "CONFESS_AND_ATONE",
+      "BLAME_A_RIVAL",
+      "PRESENT_FALSE_EVIDENCE",
+      "COUNTER_AUDIT_HER"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 12,
+      "npc_trust_delta": -6,
+      "world_threat_delta": 6,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "inquisitor_bluffed"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The inquisitor's questions met answers with trapdoors in them."
+    }
+  },
+  {
+    "storylet_id": "a_debt_in_fingers",
+    "title": "A Debt in Fingers",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "sable_finch"
+      ],
+      "minTurn": 5
+    },
+    "priority": 67,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Sable confesses why she steals: her brother's debt, due soon, to people who collect creatively. Help, hire, or exploit.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "PAY_THE_DEBT",
+      "HIRE_HER_LONG_TERM",
+      "LEND_WITH_INTEREST",
+      "TURN_HER_AWAY"
+    ],
+    "default_effects": {
+      "mana_change": -10,
+      "dp_change": 4,
+      "npc_suspicion_delta": -4,
+      "npc_trust_delta": 14,
+      "world_threat_delta": -2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "sable_debt"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Sable's brother's debt became the dungeon's business."
+    }
+  },
+  {
+    "storylet_id": "the_goblin_union_local_404",
+    "title": "The Goblin Union, Local 404",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "grubnak_tallytongue"
+      ],
+      "minMonsters": 5
+    },
+    "priority": 70,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Grubnak presents a contract: weekends, hazard pay, and a dental plan for skeletons, who need it most and least.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "SIGN_THE_CONTRACT",
+      "NEGOTIATE_CLAUSES",
+      "REFUSE_THE_UNION",
+      "OFFER_PROFIT_SHARING"
+    ],
+    "default_effects": {
+      "mana_change": -6,
+      "dp_change": 5,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 12,
+      "world_threat_delta": -3,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "goblin_union"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The monsters unionized, and morale ate better than the adventurers."
+    }
+  },
+  {
+    "storylet_id": "ransom_for_a_plume",
+    "title": "Ransom for a Plume",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "bram_ironhart"
+      ],
+      "roomKinds": [
+        "locked_gate"
+      ]
+    },
+    "priority": 58,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Bram's magnificent plume is stuck in your portcullis and he would rather negotiate than lose it or his dignity.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "FREE_THE_PLUME",
+      "RANSOM_THE_PLUME",
+      "KEEP_IT_AS_TROPHY",
+      "TRADE_FOR_A_QUEST"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 0,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 9,
+      "world_threat_delta": -2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "plume_ransom"
+      ],
+      "items_absorbed": [
+        "knight_plume"
+      ],
+      "events_summary_line": "A knight ransomed his plume with a promise."
+    }
+  },
+  {
+    "storylet_id": "the_mages_invoice",
+    "title": "The Mage's Invoice",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "orin_vale"
+      ],
+      "affinities": {
+        "Arcane_Engineering": 30
+      }
+    },
+    "priority": 61,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Orin has itemized your dungeon's inefficiencies and offers to fix three of them for a price that includes 'one small explosion, for science'.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "HIRE_THE_MAGE",
+      "HAGGLE_THE_EXPLOSION",
+      "STEAL_THE_BLUEPRINTS",
+      "SHOW_HIM_THE_DOOR"
+    ],
+    "default_effects": {
+      "mana_change": -8,
+      "dp_change": 8,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 9,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Arcane_Engineering": 3
+      },
+      "new_memory_tags": [
+        "mage_hired"
+      ],
+      "items_absorbed": [
+        "rune_blueprint"
+      ],
+      "events_summary_line": "Orin's invoice included one small explosion, for science."
+    }
+  },
+  {
+    "storylet_id": "selling_the_map_back",
+    "title": "Selling the Map Back",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "wren_halloway"
+      ],
+      "minRooms": 5
+    },
+    "priority": 64,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Wren offers to sell you her own map of your dungeon, including the parts she got wrong on purpose.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "BUY_THE_MAP",
+      "CORRECT_IT_FREE",
+      "FEED_FALSE_ROUTES",
+      "REFUSE_THE_SALE"
+    ],
+    "default_effects": {
+      "mana_change": -5,
+      "dp_change": 6,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "map_bought_back"
+      ],
+      "items_absorbed": [
+        "guild_map"
+      ],
+      "events_summary_line": "The dungeon bought its own map and found deliberate errors."
+    }
+  },
+  {
+    "storylet_id": "the_bards_exclusive",
+    "title": "The Bard's Exclusive",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "lila_larkspur"
+      ],
+      "minInfamy": 15
+    },
+    "priority": 67,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Lila wants exclusive rights to your legend and offers fame management, including a catchier name for your worst trap.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "GRANT_EXCLUSIVE",
+      "AUCTION_THE_RIGHTS",
+      "DEMAND_APPROVAL",
+      "RENAME_THE_TRAP"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 1,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "bard_exclusive"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Lila secured exclusive rights and renamed the worst trap."
+    }
+  },
+  {
+    "storylet_id": "spore_trade_embargo",
+    "title": "Spore Trade Embargo",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "mirela_thistledown"
+      ],
+      "affinities": {
+        "Alchemy_Spores": 30
+      }
+    },
+    "priority": 70,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Mirela proposes a spore-trading partnership, but her society wants exclusivity and your fungi have opinions.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "SIGN_THE_PARTNERSHIP",
+      "KEEP_TRADE_OPEN",
+      "DEMAND_BETTER_TERMS",
+      "CONSULT_THE_FUNGI"
+    ],
+    "default_effects": {
+      "mana_change": 12,
+      "dp_change": 4,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 10,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Alchemy_Spores": 3
+      },
+      "new_memory_tags": [
+        "spore_partnership"
+      ],
+      "items_absorbed": [
+        "rare_reagent"
+      ],
+      "events_summary_line": "A spore partnership was signed in triplicate and mycelium."
+    }
+  },
+  {
+    "storylet_id": "the_choirs_gift",
+    "title": "The Choir's Gift",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "characterIds": [
+        "vesper_nyx"
+      ],
+      "minInfamy": 20
+    },
+    "priority": 58,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Vesper offers a forbidden blueprint wrapped in silk; the hook inside it is polished to a mirror shine.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "ACCEPT_THE_GIFT",
+      "INSPECT_THE_HOOK",
+      "REFUSE_WITH_COURTESY",
+      "COUNTER_GIFT"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 8,
+      "npc_suspicion_delta": 9,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3
+      },
+      "new_memory_tags": [
+        "choir_gift"
+      ],
+      "items_absorbed": [
+        "forbidden_blueprint"
+      ],
+      "events_summary_line": "The Choir's gift arrived with its hook polished bright."
+    }
+  },
+  {
+    "storylet_id": "hostage_exchange_at_dawn",
+    "title": "Hostage Exchange at Dawn",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "requiredTags": [
+        "guild_scout_met"
+      ],
+      "minMonsters": 3
+    },
+    "priority": 61,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "The guild holds your captured goblin; you hold their scout's map case and pride. Dawn, neutral corridor, no funny business.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "HONOR_THE_EXCHANGE",
+      "AMBUSH_THE_EXCHANGE",
+      "UP_THE_PRICE",
+      "RELEASE_BOTH_FREE"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 3,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": 6,
+      "world_threat_delta": -2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "hostage_exchange"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A dawn exchange traded a goblin for a map case and pride."
+    }
+  },
+  {
+    "storylet_id": "the_toll_of_three_truths",
+    "title": "The Toll of Three Truths",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "roomKinds": [
+        "locked_gate"
+      ],
+      "affinities": {
+        "Psychological_Deception": 30
+      }
+    },
+    "priority": 64,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your gate demands three true statements from the intruder, and the third one is clearly going to hurt.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "COLLECT_THE_TRUTHS",
+      "WAIVE_THE_THIRD",
+      "TRADE_TRUTH_FOR_TRUTH",
+      "CLOSE_THE_GATE"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 2,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": 7,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Psychological_Deception": 3
+      },
+      "new_memory_tags": [
+        "three_truths"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Three truths paid the toll, and the third one hurt."
+    }
+  },
+  {
+    "storylet_id": "mercy_with_a_receipt",
+    "title": "Mercy, With a Receipt",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "minKills": 1
+    },
+    "priority": 67,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "A defeated intruder begs mercy and offers to spread word of your restraint \u2014 or your cruelty, depending on the next minute.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "SPARE_AND_SEND_WORD",
+      "SPARE_IN_SECRET",
+      "MAKE_AN_EXAMPLE",
+      "RECRUIT_THE_DEFEATED"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 11,
+      "world_threat_delta": -4,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "merciful_core"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Mercy was granted, receipted, and advertised."
+    }
+  },
+  {
+    "storylet_id": "the_fake_core_gambit",
+    "title": "The Fake Core Gambit",
+    "category": "negotiation_bluffing",
+    "conditions": {
+      "affinities": {
+        "Psychological_Deception": 70
+      },
+      "roomKinds": [
+        "core_chamber"
+      ]
+    },
+    "priority": 70,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "You have built a decoy core of crystal and confidence; an intruder is about to 'destroy' you triumphantly.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "LET_THEM_WIN",
+      "REVEAL_THE_TRICK",
+      "EXPLODE_THE_DECOY",
+      "CHARGE_FOR_PHOTOS"
+    ],
+    "default_effects": {
+      "mana_change": 8,
+      "dp_change": 6,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": -5,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Psychological_Deception": 4
+      },
+      "new_memory_tags": [
+        "fake_core"
+      ],
+      "items_absorbed": [
+        "decoy_crystal"
+      ],
+      "events_summary_line": "An adventurer destroyed the fake core and posed for a portrait."
+    }
+  }
+]

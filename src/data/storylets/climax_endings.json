@@ -1,0 +1,224 @@
+[
+  {
+    "storylet_id": "ending_dread_citadel",
+    "title": "Ending: The Dread Citadel",
+    "category": "climax_endings",
+    "conditions": {
+      "affinities": {
+        "Blood_Slaughter": 70
+      },
+      "minThreat": 70,
+      "minKills": 15
+    },
+    "priority": 100,
+    "cooldown": 999,
+    "repeatable": false,
+    "scene_goal": "Armies gather at dawn as your slaughter-fed dungeon rises into a citadel of dread; choose how the legend ends \u2014 or begins.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "FACE_THE_ARMY",
+      "BARGAIN_FROM_STRENGTH",
+      "VANISH_INTO_LEGEND"
+    ],
+    "default_effects": {
+      "mana_change": 30,
+      "dp_change": 20,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": -10,
+      "world_threat_delta": 15,
+      "affinity_deltas": {
+        "Blood_Slaughter": 5
+      },
+      "new_memory_tags": [
+        "ending_dread_citadel"
+      ],
+      "items_absorbed": [
+        "citadel_banner"
+      ],
+      "events_summary_line": "The Dread Citadel rose, and armies gathered at dawn."
+    }
+  },
+  {
+    "storylet_id": "ending_fungal_hive_mind",
+    "title": "Ending: The Fungal Hive-Mind",
+    "category": "climax_endings",
+    "conditions": {
+      "affinities": {
+        "Alchemy_Spores": 70,
+        "Dungeon_Ecology": 30
+      },
+      "minTurn": 30
+    },
+    "priority": 103,
+    "cooldown": 1000,
+    "repeatable": false,
+    "scene_goal": "The mycelium offers total communion: every monster, pilgrim, and spore thinking as one vast, gentle, unstoppable mind.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "ACCEPT_COMMUNION",
+      "REMAIN_YOURSELF",
+      "SHARE_THE_MIND"
+    ],
+    "default_effects": {
+      "mana_change": 30,
+      "dp_change": 15,
+      "npc_suspicion_delta": -5,
+      "npc_trust_delta": 15,
+      "world_threat_delta": 8,
+      "affinity_deltas": {
+        "Alchemy_Spores": 5
+      },
+      "new_memory_tags": [
+        "ending_fungal_hive_mind"
+      ],
+      "items_absorbed": [
+        "hive_spore"
+      ],
+      "events_summary_line": "The fungal hive-mind offered communion to everything that breathed."
+    }
+  },
+  {
+    "storylet_id": "ending_puppet_master_empire",
+    "title": "Ending: The Puppet-Master Empire",
+    "category": "climax_endings",
+    "conditions": {
+      "affinities": {
+        "Psychological_Deception": 70
+      },
+      "minInfamy": 60
+    },
+    "priority": 106,
+    "cooldown": 1001,
+    "repeatable": false,
+    "scene_goal": "Your lies now run the guild, the Order, and two rival dungeons; one final deception could make the surface world yours.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "PULL_EVERY_STRING",
+      "CUT_THE_STRINGS",
+      "RULE_FROM_SHADOW"
+    ],
+    "default_effects": {
+      "mana_change": 25,
+      "dp_change": 20,
+      "npc_suspicion_delta": 12,
+      "npc_trust_delta": -8,
+      "world_threat_delta": 12,
+      "affinity_deltas": {
+        "Psychological_Deception": 5
+      },
+      "new_memory_tags": [
+        "ending_puppet_master"
+      ],
+      "items_absorbed": [
+        "puppet_seal"
+      ],
+      "events_summary_line": "The puppet-master's strings reached the guild, the Order, and beyond."
+    }
+  },
+  {
+    "storylet_id": "ending_ascendant_anomaly",
+    "title": "Ending: The Ascendant Anomaly",
+    "category": "climax_endings",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 70,
+        "Arcane_Engineering": 30
+      },
+      "minTurn": 30
+    },
+    "priority": 109,
+    "cooldown": 1002,
+    "repeatable": false,
+    "scene_goal": "Chaos and arcane engineering have torn a door in reality above your core; step through, anchor it, or become it.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "STEP_THROUGH",
+      "ANCHOR_THE_DOOR",
+      "BECOME_THE_ANOMALY"
+    ],
+    "default_effects": {
+      "mana_change": 30,
+      "dp_change": 20,
+      "npc_suspicion_delta": 12,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 15,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 5
+      },
+      "new_memory_tags": [
+        "ending_ascendant_anomaly"
+      ],
+      "items_absorbed": [
+        "anomaly_shard"
+      ],
+      "events_summary_line": "A door tore open above the core, and reality held its breath."
+    }
+  },
+  {
+    "storylet_id": "ending_shattered_core_trickster_maze",
+    "title": "Ending: The Shattered Core / Trickster's Maze",
+    "category": "climax_endings",
+    "conditions": {
+      "minThreat": 60,
+      "minTurn": 35
+    },
+    "priority": 112,
+    "cooldown": 999,
+    "repeatable": false,
+    "scene_goal": "Your core is cracking under everything you have become; scatter into a thousand trickster shards or hold together one last, impossible time.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "SHATTER_INTO_LEGEND",
+      "HOLD_TOGETHER",
+      "BECOME_THE_MAZE"
+    ],
+    "default_effects": {
+      "mana_change": 20,
+      "dp_change": 15,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 12,
+      "affinity_deltas": {
+        "Trap_Architecture": 3,
+        "Psychological_Deception": 3
+      },
+      "new_memory_tags": [
+        "ending_trickster_maze"
+      ],
+      "items_absorbed": [
+        "core_shard"
+      ],
+      "events_summary_line": "The core cracked, and every shard grinned like a maze."
+    }
+  }
+]

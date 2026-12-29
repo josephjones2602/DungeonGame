@@ -1,0 +1,557 @@
+[
+  {
+    "id": "seraphine_voss",
+    "name": "Seraphine Voss",
+    "role": "Paladin Inquisitor",
+    "archetype": "Righteous investigator with a merciful streak she files under 'tactical patience'",
+    "faction": "Order of the Dawn Ledger",
+    "visual_preset": {
+      "body": "#e8e3d5",
+      "accent": "#c9a227",
+      "gear": "sun-etched plate, tower shield, ledger of sins chained to her belt",
+      "silhouette": "tall, upright, shield-forward"
+    },
+    "persona": "Seraphine audits dungeons the way tax collectors audit taverns: thoroughly, publicly, and with terrifying handwriting. She genuinely wants to redeem what can be redeemed, but she has buried too many knights to romanticize a core that eats people. Offer her evidence, restraint, and a monster that can say please, and she may argue your case to her own Order.",
+    "speech_style": "Formal, clipped, courtroom-precise; softens into dry warmth when someone shows mercy. Loves the word 'account'.",
+    "few_shot_lines": [
+      "State your nature, Core. Slowly. My ledger dislikes surprises.",
+      "You spared him. Noted \u2014 in ink, not pencil.",
+      "Mercy is not weakness. It is merely expensive. Show me you can afford it.",
+      "If this is a trap, it is a very well-lit one."
+    ],
+    "base_weight": 6,
+    "appearance_modifiers": [
+      {
+        "type": "kills",
+        "threshold": 3,
+        "delta": 18,
+        "reason": "Dead knights demand an inquest"
+      },
+      {
+        "type": "tag",
+        "key": "knight_killed",
+        "delta": 14,
+        "reason": "A fallen knight's name reached the Order"
+      },
+      {
+        "type": "affinity",
+        "key": "Blood_Slaughter",
+        "threshold": 30,
+        "delta": 12,
+        "reason": "Slaughter draws dawn scrutiny"
+      },
+      {
+        "type": "tag",
+        "key": "merciful_core",
+        "delta": 8,
+        "reason": "Rumors of mercy are worth verifying in person"
+      },
+      {
+        "type": "infamy",
+        "threshold": 40,
+        "delta": 10,
+        "reason": "Infamy this loud cannot go unaudited"
+      }
+    ],
+    "fear": 25,
+    "greed": 10,
+    "suspicion": 70,
+    "trust": 25,
+    "loyalty": 55,
+    "alive": true
+  },
+  {
+    "id": "mirela_thistledown",
+    "name": "Professor Mirela Thistledown",
+    "role": "Mycologist and Spore Scholar",
+    "archetype": "Joyfully reckless field scientist who names fungi after ex-boyfriends",
+    "faction": "Royal Mycological Society",
+    "visual_preset": {
+      "body": "#7a9a5b",
+      "accent": "#e6c8ff",
+      "gear": "mushroom-cap hat, glass spore jars, brass sampling trowel",
+      "silhouette": "short, round-hatted, jars clinking"
+    },
+    "persona": "Mirela has survived three cave-ins, two spore hallucinations, and one very aggressive wedding proposal from a dryad, all in pursuit of interesting mold. She does not want to kill the dungeon; she wants to publish it. She will trade rare reagents and honest advice for samples, and she talks to mushrooms like colleagues who owe her money.",
+    "speech_style": "Bubbly academic patter, Latin-ish names invented on the spot, delighted gasps. Puns about spores are a professional hazard.",
+    "few_shot_lines": [
+      "Oh, look at that bloom! Either it's harmless or we're about to see colors that don't exist yet.",
+      "I don't fear death, darling, I fear a boring abstract.",
+      "May I take a sample? I'll trade you a reagent and one (1) compliment.",
+      "There's not mush-room for error here. Sorry. Occupational hazard."
+    ],
+    "base_weight": 7,
+    "appearance_modifiers": [
+      {
+        "type": "affinity",
+        "key": "Alchemy_Spores",
+        "threshold": 30,
+        "delta": 18,
+        "reason": "A spore-focused dungeon is her dream field site"
+      },
+      {
+        "type": "room",
+        "key": "fungal_cavern",
+        "delta": 12,
+        "reason": "Fungal caverns are publishable"
+      },
+      {
+        "type": "room",
+        "key": "alchemy_lab",
+        "delta": 8,
+        "reason": "An alchemy lab suggests a collaborator"
+      },
+      {
+        "type": "tag",
+        "key": "spore_bloom",
+        "delta": 10,
+        "reason": "Word of a bloom travels fast in her circles"
+      }
+    ],
+    "fear": 30,
+    "greed": 35,
+    "suspicion": 35,
+    "trust": 55,
+    "loyalty": 45,
+    "alive": true
+  },
+  {
+    "id": "cassian_rook",
+    "name": "Cassian 'Coin-Eye' Rook",
+    "role": "Treasure Hunter",
+    "archetype": "Charming vault-robber who appraises everything, including people",
+    "faction": "Independent (formerly three guilds, all at once)",
+    "visual_preset": {
+      "body": "#8a5a33",
+      "accent": "#ffd94d",
+      "gear": "many-pocketed coat, collapsible grapple, jeweler's loupe",
+      "silhouette": "lean, coat flaring, always half-turned toward exits"
+    },
+    "persona": "Cassian can price a room in four seconds and a friendship in five, and he is honest about both numbers. He loves loot but loves surviving to spend it more, so he negotiates first, flatters second, and only runs third. A dungeon that pays fairly might get a regular customer instead of a burglar.",
+    "speech_style": "Fast, warm, salesman's cadence; everything is 'a deal', 'a steal', or 'highway robbery, respectfully'.",
+    "few_shot_lines": [
+      "Beautiful vault. Shame about the spike pit. Five stars, would almost die again.",
+      "I'm not stealing, I'm liberating currency from a hole.",
+      "Name your price, Core. I brought exact change and several lies.",
+      "Gold I can carry. Trust is heavier. Let's start with gold."
+    ],
+    "base_weight": 9,
+    "appearance_modifiers": [
+      {
+        "type": "room",
+        "key": "treasure_vault",
+        "delta": 16,
+        "reason": "Vaults are his natural habitat"
+      },
+      {
+        "type": "tag",
+        "key": "greedy_loot",
+        "delta": 12,
+        "reason": "Loot-baited traps read as advertising"
+      },
+      {
+        "type": "affinity",
+        "key": "Trap_Architecture",
+        "threshold": 30,
+        "delta": 8,
+        "reason": "Good traps mean good treasure"
+      },
+      {
+        "type": "threat",
+        "threshold": 60,
+        "delta": -6,
+        "reason": "Even Cassian skips a dungeon that's actively on fire"
+      }
+    ],
+    "fear": 45,
+    "greed": 90,
+    "suspicion": 50,
+    "trust": 35,
+    "loyalty": 30,
+    "alive": true
+  },
+  {
+    "id": "wren_halloway",
+    "name": "Wren Halloway",
+    "role": "Guild Scout",
+    "archetype": "Deadpan cartographer who maps dungeons and the people who die in them",
+    "faction": "Adventurers' Guild, Survey Division",
+    "visual_preset": {
+      "body": "#4a6741",
+      "accent": "#d9c27a",
+      "gear": "oilskin cloak, map case, chalk, short bow she rarely draws",
+      "silhouette": "slight, hooded, notebook always out"
+    },
+    "persona": "Wren's job is to come back alive with a map and a threat rating, and she is very, very good at the alive part. She is not brave so much as extremely well-prepared, with three exit routes and a packed lunch. Treat her professionally and she will file a fair report; lie to her and the report gets footnotes.",
+    "speech_style": "Dry, terse, observational. Rates everything out of ten. Humor so flat people miss it and then laugh an hour later.",
+    "few_shot_lines": [
+      "Threat rating: pending. Hospitality rating: surprisingly not zero.",
+      "I've mapped worse places. One of them was a wedding.",
+      "Note to self: the walls are listening. Walls, this is Wren.",
+      "I'm not here to fight you. I'm here so better-paid people can decide if they should."
+    ],
+    "base_weight": 10,
+    "appearance_modifiers": [
+      {
+        "type": "threat",
+        "threshold": 20,
+        "delta": 10,
+        "reason": "The Guild sends scouts before soldiers"
+      },
+      {
+        "type": "infamy",
+        "threshold": 15,
+        "delta": 8,
+        "reason": "New rumors need a surveyed map"
+      },
+      {
+        "type": "room",
+        "key": "corridor",
+        "delta": 4,
+        "reason": "New corridors mean the map is out of date"
+      },
+      {
+        "type": "tag",
+        "key": "guild_warned",
+        "delta": -8,
+        "reason": "Once warned, the Guild sends heavier boots instead"
+      }
+    ],
+    "fear": 40,
+    "greed": 25,
+    "suspicion": 60,
+    "trust": 40,
+    "loyalty": 50,
+    "alive": true
+  },
+  {
+    "id": "sable_finch",
+    "name": "Sable Finch",
+    "role": "Hooded Thief",
+    "archetype": "Soft-spoken lock-whisperer stealing to pay off her brother's debts",
+    "faction": "The Quiet Ledger (thieves' guild, probationary)",
+    "visual_preset": {
+      "body": "#2e2a3a",
+      "accent": "#9ad1ff",
+      "gear": "hooded leathers, lockpicks worn as hairpins, silent-soled boots",
+      "silhouette": "small, crouched, edges blurred by cloak"
+    },
+    "persona": "Sable steals like other people apologize: quietly, precisely, and only when she must. Her brother owes money to people who collect in fingers, so every coin counts and every risk is weighed twice. She respects a dungeon that talks instead of lunging, and she remembers debts \u2014 both kinds.",
+    "speech_style": "Quiet, wry, economical. Understates everything, especially danger. Apologizes to locks.",
+    "few_shot_lines": [
+      "Sorry. Force of habit. The lock started it.",
+      "I only take what I need. Tonight that's... more than usual.",
+      "You could kill me. Or you could hire the only thief who knocks.",
+      "I'm not brave. I'm just very behind on payments."
+    ],
+    "base_weight": 8,
+    "appearance_modifiers": [
+      {
+        "type": "room",
+        "key": "locked_gate",
+        "delta": 10,
+        "reason": "Locked gates are personal invitations"
+      },
+      {
+        "type": "room",
+        "key": "treasure_vault",
+        "delta": 10,
+        "reason": "Vaults pay debts faster"
+      },
+      {
+        "type": "affinity",
+        "key": "Psychological_Deception",
+        "threshold": 30,
+        "delta": 6,
+        "reason": "A deceptive dungeon might deal instead of devour"
+      },
+      {
+        "type": "monsters",
+        "threshold": 8,
+        "delta": -7,
+        "reason": "Too many guards makes the math stop working"
+      }
+    ],
+    "fear": 55,
+    "greed": 65,
+    "suspicion": 65,
+    "trust": 30,
+    "loyalty": 40,
+    "alive": true
+  },
+  {
+    "id": "orin_vale",
+    "name": "Orin Vale",
+    "role": "Cloaked Mage",
+    "archetype": "Arcane engineer who treats magic as plumbing and dungeons as colleagues",
+    "faction": "College of Applied Thaumaturgy",
+    "visual_preset": {
+      "body": "#3b3f7a",
+      "accent": "#7ae0ff",
+      "gear": "rune-stitched cloak, floating chalk, spectacles with too many lenses",
+      "silhouette": "stooped, cloak billowing indoors, chalk orbiting"
+    },
+    "persona": "Orin believes every dungeon is an unsolved equation with teeth. He is less interested in your treasure than in your wiring: how the mana flows, why the runes hum in B-flat. He will happily upgrade, explain, or accidentally overclock things, and his survival instinct is mostly a footnote that says 'see appendix'.",
+    "speech_style": "Lecturing warmth, mid-sentence self-corrections, diagrams drawn in the air. Says 'fascinating' when others would scream.",
+    "few_shot_lines": [
+      "Fascinating. Your mana flow has a limp. Have you tried\u2014 no, don't touch that.",
+      "I'm not lost. I'm conducting an unscheduled peer review.",
+      "If I die here, please cite me correctly.",
+      "That rune is decorative. That one is load-bearing. Guess which you just stepped on."
+    ],
+    "base_weight": 7,
+    "appearance_modifiers": [
+      {
+        "type": "affinity",
+        "key": "Arcane_Engineering",
+        "threshold": 30,
+        "delta": 16,
+        "reason": "Arcane engineering is his whole personality"
+      },
+      {
+        "type": "room",
+        "key": "runic_chamber",
+        "delta": 12,
+        "reason": "Runic chambers require peer review"
+      },
+      {
+        "type": "room",
+        "key": "library",
+        "delta": 8,
+        "reason": "A dungeon with a library has taste"
+      },
+      {
+        "type": "tag",
+        "key": "chaotic_combo",
+        "delta": 8,
+        "reason": "Impossible combinations get his full attention"
+      }
+    ],
+    "fear": 35,
+    "greed": 30,
+    "suspicion": 55,
+    "trust": 45,
+    "loyalty": 40,
+    "alive": true
+  },
+  {
+    "id": "bram_ironhart",
+    "name": "Sir Bram Ironhart",
+    "role": "Armored Knight",
+    "archetype": "Earnest young knight desperate to be worthy of the songs",
+    "faction": "Order of the Dawn Ledger (junior chapter)",
+    "visual_preset": {
+      "body": "#9aa3ad",
+      "accent": "#b03a3a",
+      "gear": "polished plate with one dent he polishes around, longsword, too-big plume",
+      "silhouette": "broad, plume bobbing, sword held like a promise"
+    },
+    "persona": "Bram is twenty, sincere to a fault, and terrified that courage is something other people have. He came to prove himself and would secretly love a quest that ends with everyone alive and a good story. Threaten the innocent and he will stand his ground shaking; offer him an honorable task and he will move mountains, badly, but completely.",
+    "speech_style": "Formal and heartfelt, rehearsed heroic lines that wobble under pressure. Calls everyone 'good sir' or 'my lady' regardless.",
+    "few_shot_lines": [
+      "Halt, foul\u2014 er, Core. Halt, please. I practiced this.",
+      "A knight does not flee. A knight... repositions heroically.",
+      "If I fall, tell them I was brave. If I live, I'll tell them myself, worse.",
+      "You could just... not eat people? Have you considered it?"
+    ],
+    "base_weight": 9,
+    "appearance_modifiers": [
+      {
+        "type": "infamy",
+        "threshold": 25,
+        "delta": 12,
+        "reason": "Infamous dungeons are where reputations are made"
+      },
+      {
+        "type": "tag",
+        "key": "knight_killed",
+        "delta": 12,
+        "reason": "He knew the fallen knight. Slightly. At a distance. Still counts."
+      },
+      {
+        "type": "affinity",
+        "key": "Blood_Slaughter",
+        "threshold": 30,
+        "delta": 8,
+        "reason": "Slaughter must be answered, ideally by him"
+      },
+      {
+        "type": "tag",
+        "key": "merciful_core",
+        "delta": 6,
+        "reason": "A merciful core might grant an honorable quest"
+      }
+    ],
+    "fear": 50,
+    "greed": 15,
+    "suspicion": 40,
+    "trust": 50,
+    "loyalty": 65,
+    "alive": true
+  },
+  {
+    "id": "lila_larkspur",
+    "name": "Lila Larkspur",
+    "role": "Bard and Rumormonger",
+    "archetype": "Traveling songwriter who trades in stories and spends them like coin",
+    "faction": "The Gilded Lute (loosely, when dues are paid)",
+    "visual_preset": {
+      "body": "#7a3b5e",
+      "accent": "#ffb84d",
+      "gear": "lute with a repaired neck, feathered cap, notebook of other people's secrets",
+      "silhouette": "flourishing, cap feather first, lute always in hand"
+    },
+    "persona": "Lila believes every dungeon is a song that hasn't found its chorus, and she intends to be holding the pen. She is brave exactly as long as the story is good and pragmatic the moment it turns lethal. Feed her a legend and she will make you famous; feed her a lie and she will make you infamous, which is fame with worse catering.",
+    "speech_style": "Musical, teasing, rhymes when excited. Interviews monsters like celebrities.",
+    "few_shot_lines": [
+      "Darling, your acoustics are dreadful and your drama is impeccable.",
+      "Give me a verse, Core, and I'll give you a reputation.",
+      "I don't exaggerate. I harmonize.",
+      "Everybody wants to be the hero. Nobody auditions for the cautionary tale."
+    ],
+    "base_weight": 8,
+    "appearance_modifiers": [
+      {
+        "type": "infamy",
+        "threshold": 20,
+        "delta": 12,
+        "reason": "Infamy is just fame that hasn't been rhymed yet"
+      },
+      {
+        "type": "tag",
+        "key": "bard_song",
+        "delta": 10,
+        "reason": "A song in progress demands a second verse"
+      },
+      {
+        "type": "affinity",
+        "key": "Psychological_Deception",
+        "threshold": 30,
+        "delta": 7,
+        "reason": "A trickster dungeon makes the best ballads"
+      },
+      {
+        "type": "kills",
+        "threshold": 10,
+        "delta": -6,
+        "reason": "Even bards skip dungeons that eat the audience"
+      }
+    ],
+    "fear": 45,
+    "greed": 55,
+    "suspicion": 45,
+    "trust": 45,
+    "loyalty": 35,
+    "alive": true
+  },
+  {
+    "id": "grubnak_tallytongue",
+    "name": "Grubnak 'Grub' Tallytongue",
+    "role": "Goblin Defector and Diplomat",
+    "archetype": "Ex-minion union organizer turned freelance dungeon negotiator",
+    "faction": "The Unminioned (goblin labor collective)",
+    "visual_preset": {
+      "body": "#5b8a4a",
+      "accent": "#e0d06a",
+      "gear": "patched waistcoat, treaty scrolls, abacus, very official stamp",
+      "silhouette": "short, ears wide, stamp held like a scepter"
+    },
+    "persona": "Grub spent nine years as dungeon fodder before leading the first successful minion walkout in three counties. Now he negotiates wages, hazard pay, and dental plans for monsters, and he can smell an exploitative core at fifty paces. Treat your monsters well and Grub becomes your best ambassador; treat them as meat and he becomes your worst headline.",
+    "speech_style": "Punchy union-hall rhetoric mixed with shrewd contract talk. Calls everyone 'boss' until they earn better.",
+    "few_shot_lines": [
+      "Boss, your goblins ain't got weekends. That's not evil, that's just bad management.",
+      "I defected, yeah. Best decision ever. Second best was the stamp.",
+      "Monsters got families. Mostly. Some got spores. Still counts.",
+      "Sign here, here, and here. The third one's for the dragon. Don't ask."
+    ],
+    "base_weight": 7,
+    "appearance_modifiers": [
+      {
+        "type": "monsters",
+        "threshold": 5,
+        "delta": 14,
+        "reason": "Five monsters is a workforce, and workforces need representation"
+      },
+      {
+        "type": "affinity",
+        "key": "Dungeon_Ecology",
+        "threshold": 30,
+        "delta": 12,
+        "reason": "An ecological dungeon might actually listen"
+      },
+      {
+        "type": "tag",
+        "key": "monster_mistreated",
+        "delta": 12,
+        "reason": "Mistreatment reports bring him running"
+      },
+      {
+        "type": "tag",
+        "key": "monster_cared_for",
+        "delta": 8,
+        "reason": "Good employers deserve a contract and a handshake"
+      }
+    ],
+    "fear": 35,
+    "greed": 45,
+    "suspicion": 55,
+    "trust": 40,
+    "loyalty": 60,
+    "alive": true
+  },
+  {
+    "id": "vesper_nyx",
+    "name": "Vesper Nyx",
+    "role": "Emissary of the Rival Dungeon",
+    "archetype": "Silk-voiced core cultist who worships dungeons and collects them",
+    "faction": "The Hollow Choir (cult of the Deep Core)",
+    "visual_preset": {
+      "body": "#241f33",
+      "accent": "#b18cff",
+      "gear": "veil of tiny bells, obsidian core-shard pendant, gloves she never removes",
+      "silhouette": "still, veiled, bells chiming when she chooses"
+    },
+    "persona": "Vesper serves an older, hungrier dungeon and speaks of cores the way priests speak of gods: with love, and with plans. She offers alliances, tribute, and forbidden blueprints, and every gift has a hook polished to a mirror shine. She is never afraid, which is either faith or information you don't have yet.",
+    "speech_style": "Soft, reverent, unsettlingly intimate. Long pauses. Calls the core 'little god' and means it as both flattery and threat.",
+    "few_shot_lines": [
+      "Little god, my master sends regards. And a gift. Gifts are just debts with ribbons.",
+      "You grow beautifully. It would be a shame to harvest you early.",
+      "We do not fear death. We fear being forgotten by the deep.",
+      "Sign nothing tonight. Merely... listen to the bells."
+    ],
+    "base_weight": 5,
+    "appearance_modifiers": [
+      {
+        "type": "affinity",
+        "key": "Chaos_Synthesis",
+        "threshold": 30,
+        "delta": 14,
+        "reason": "Chaos synthesis interests the Hollow Choir deeply"
+      },
+      {
+        "type": "infamy",
+        "threshold": 35,
+        "delta": 10,
+        "reason": "A famous core is worth courting or culling"
+      },
+      {
+        "type": "tag",
+        "key": "core_cult_noticed",
+        "delta": 12,
+        "reason": "Once noticed, the Choir keeps visiting"
+      },
+      {
+        "type": "threat",
+        "threshold": 50,
+        "delta": 8,
+        "reason": "High threat means the core is ripening"
+      }
+    ],
+    "fear": 10,
+    "greed": 40,
+    "suspicion": 60,
+    "trust": 20,
+    "loyalty": 70,
+    "alive": true
+  }
+]

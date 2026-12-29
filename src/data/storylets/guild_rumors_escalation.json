@@ -1,0 +1,425 @@
+[
+  {
+    "storylet_id": "guild_threat_rating_posted",
+    "title": "Threat Rating: Posted",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "minThreat": 25,
+      "characterIds": [
+        "wren_halloway"
+      ]
+    },
+    "priority": 62,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "The Guild has posted your official threat rating in the tavern, and it is either insulting or terrifying \u2014 both bring visitors.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "EMBRACE_THE_RATING",
+      "CONTEST_THE_RATING",
+      "BRIBE_THE_CLERK",
+      "SEND_A_CORRECTION"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": 2,
+      "world_threat_delta": 6,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "guild_warned",
+        "guild_rated"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The Guild posted a threat rating, and the tavern took bets."
+    }
+  },
+  {
+    "storylet_id": "rumor_of_a_talking_core",
+    "title": "Rumor of a Talking Core",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "requiredTags": [
+        "merciful_core"
+      ],
+      "minInfamy": 15
+    },
+    "priority": 65,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Word has spread that your core negotiates, which means every broke adventurer in three counties wants an audience.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "HOLD_AUDIENCE_HOURS",
+      "DENY_THE_RUMOR",
+      "CHARGE_FOR_AUDIENCES",
+      "HIRE_A_RECEPTIONIST"
+    ],
+    "default_effects": {
+      "mana_change": 8,
+      "dp_change": 4,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 7,
+      "world_threat_delta": 5,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "talking_core_rumor"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A talking core drew every broke adventurer in three counties."
+    }
+  },
+  {
+    "storylet_id": "the_bounty_board",
+    "title": "The Bounty Board",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "minInfamy": 35,
+      "minKills": 5
+    },
+    "priority": 68,
+    "cooldown": 9,
+    "repeatable": true,
+    "scene_goal": "A bounty has been posted for your core shard, with a sketch that makes you look much more sinister and oddly handsome.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "RAISE_YOUR_OWN_BOUNTY",
+      "HUNT_THE_HUNTERS",
+      "FORGE_A_DEATH_NOTICE",
+      "FRAME_THE_SKETCH"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 9,
+      "npc_trust_delta": -5,
+      "world_threat_delta": 9,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "bounty_posted"
+      ],
+      "items_absorbed": [
+        "bounty_poster"
+      ],
+      "events_summary_line": "A bounty poster made the core look sinister and oddly handsome."
+    }
+  },
+  {
+    "storylet_id": "a_quest_is_issued",
+    "title": "A Quest Is Issued",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "minThreat": 45,
+      "requiredTags": [
+        "guild_warned"
+      ]
+    },
+    "priority": 71,
+    "cooldown": 10,
+    "repeatable": true,
+    "scene_goal": "The Guild has issued a formal quest against you, complete with a recommended party size and a loot table.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "PREPARE_THE_WELCOME",
+      "SABOTAGE_THE_QUEST",
+      "NEGOTIATE_WITH_GUILD",
+      "BECOME_THE_QUEST_GIVER"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 6,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 10,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "guild_quest_issued"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A formal quest was issued, with a loot table and everything."
+    }
+  },
+  {
+    "storylet_id": "the_tavern_bet",
+    "title": "The Tavern Bet",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "characterIds": [
+        "lila_larkspur"
+      ],
+      "minInfamy": 20
+    },
+    "priority": 74,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "The village tavern is running odds on how the next party fares; Lila is bookmaking and wants inside information.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "FIX_THE_ODDS",
+      "BET_ON_YOURSELF",
+      "REFUSE_THE_TIP",
+      "MAKE_IT_A_FESTIVAL"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 0,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 4,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "tavern_bet"
+      ],
+      "items_absorbed": [
+        "betting_slip"
+      ],
+      "events_summary_line": "The tavern ran odds on the dungeon, and Lila kept the book."
+    }
+  },
+  {
+    "storylet_id": "pilgrims_of_the_spore",
+    "title": "Pilgrims of the Spore",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "affinities": {
+        "Alchemy_Spores": 70
+      },
+      "characterIds": [
+        "mirela_thistledown"
+      ]
+    },
+    "priority": 62,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Mirela's paper has drawn pilgrims who leave offerings at your entrance and ask the mushrooms for guidance.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "ACCEPT_OFFERINGS",
+      "TURN_PILGRIMS_AWAY",
+      "GIVE_GUIDANCE",
+      "CHARGE_FOR_BLESSINGS"
+    ],
+    "default_effects": {
+      "mana_change": 16,
+      "dp_change": 4,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 10,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Alchemy_Spores": 3
+      },
+      "new_memory_tags": [
+        "spore_pilgrims"
+      ],
+      "items_absorbed": [
+        "pilgrim_offering"
+      ],
+      "events_summary_line": "Spore pilgrims left offerings and asked mushrooms for guidance."
+    }
+  },
+  {
+    "storylet_id": "the_orders_formal_warning",
+    "title": "The Order's Formal Warning",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "characterIds": [
+        "seraphine_voss"
+      ],
+      "minInfamy": 40
+    },
+    "priority": 65,
+    "cooldown": 9,
+    "repeatable": true,
+    "scene_goal": "Seraphine delivers the Order's formal warning, sealed in wax, with a deadline and a list of your sins in alphabetical order.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "COMPLY_PARTIALLY",
+      "DEFY_THE_ORDER",
+      "NEGOTIATE_THE_LIST",
+      "FRAME_THE_WARNING"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 11,
+      "npc_trust_delta": -6,
+      "world_threat_delta": 9,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "order_warning"
+      ],
+      "items_absorbed": [
+        "formal_warning"
+      ],
+      "events_summary_line": "The Order's warning listed the dungeon's sins alphabetically."
+    }
+  },
+  {
+    "storylet_id": "rival_dungeon_envy",
+    "title": "Rival Dungeon Envy",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "characterIds": [
+        "vesper_nyx"
+      ],
+      "minRooms": 8
+    },
+    "priority": 68,
+    "cooldown": 10,
+    "repeatable": true,
+    "scene_goal": "The neighboring dungeon has started copying your traps and undercutting your loot; Vesper is taking notes for both of you.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "OUTBUILD_THE_RIVAL",
+      "SABOTAGE_THEIR_TRAPS",
+      "PROPOSE_A_MERGER",
+      "IGNORE_THE_COPYCAT"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 8,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 7,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 2
+      },
+      "new_memory_tags": [
+        "rival_envy"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The rival dungeon copied the traps and undercut the loot."
+    }
+  },
+  {
+    "storylet_id": "the_guild_insurance_adjuster",
+    "title": "The Guild Insurance Adjuster",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "minKills": 3,
+      "minTurn": 12
+    },
+    "priority": 71,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "An adjuster has arrived to assess adventurer injuries on your premises, clipboard first, sympathy itemized.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "COOPERATE_FULLY",
+      "HIDE_THE_HAZARDS",
+      "CHARM_THE_ADJUSTER",
+      "FILE_A_COUNTERCLAIM"
+    ],
+    "default_effects": {
+      "mana_change": -6,
+      "dp_change": 4,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": 3,
+      "world_threat_delta": 3,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "insurance_audit"
+      ],
+      "items_absorbed": [
+        "insurance_form"
+      ],
+      "events_summary_line": "An insurance adjuster itemized the dungeon's hazards and sympathy."
+    }
+  },
+  {
+    "storylet_id": "songs_in_the_capital",
+    "title": "Songs in the Capital",
+    "category": "guild_rumors_escalation",
+    "conditions": {
+      "requiredTags": [
+        "bard_song"
+      ],
+      "minInfamy": 50
+    },
+    "priority": 74,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Lila's ballad reached the capital; now nobles want tours, scholars want samples, and someone important wants you dead or owned.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "WELCOME_THE_NOBLES",
+      "REFUSE_ALL_VISITORS",
+      "SELL_TOUR_TICKETS",
+      "PREPARE_FOR_TROUBLE"
+    ],
+    "default_effects": {
+      "mana_change": 18,
+      "dp_change": 6,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 10,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "capital_famous"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The ballad reached the capital, and importance came knocking."
+    }
+  }
+]

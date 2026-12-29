@@ -1,0 +1,447 @@
+[
+  {
+    "storylet_id": "mutation_trap_architecture",
+    "title": "The Walls Learn Geometry",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Trap_Architecture": 70
+      },
+      "forbiddenTags": [
+        "mutated_trap_architecture"
+      ]
+    },
+    "priority": 80,
+    "cooldown": 999,
+    "repeatable": false,
+    "scene_goal": "Your traps have begun designing themselves in your sleep; the dungeon is becoming a machine that dreams in angles.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "EMBRACE_THE_GEOMETRY",
+      "REIN_IT_IN",
+      "LET_TRAPS_VOTE"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 10,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": 0,
+      "world_threat_delta": 6,
+      "affinity_deltas": {
+        "Trap_Architecture": 5
+      },
+      "new_memory_tags": [
+        "mutated_trap_architecture"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The walls learned geometry and began drafting their own traps."
+    }
+  },
+  {
+    "storylet_id": "mutation_alchemy_spores",
+    "title": "The Mycelium Thinks Back",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Alchemy_Spores": 70
+      },
+      "forbiddenTags": [
+        "mutated_alchemy_spores"
+      ]
+    },
+    "priority": 83,
+    "cooldown": 1000,
+    "repeatable": false,
+    "scene_goal": "The fungal network now finishes your sentences and has started voting on dungeon policy.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "MERGE_WITH_THE_NETWORK",
+      "PRUNE_THE_VOICES",
+      "GRANT_IT_A_SEAT"
+    ],
+    "default_effects": {
+      "mana_change": 14,
+      "dp_change": 6,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Alchemy_Spores": 5
+      },
+      "new_memory_tags": [
+        "mutated_alchemy_spores"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The mycelium started finishing the core's sentences."
+    }
+  },
+  {
+    "storylet_id": "mutation_blood_slaughter",
+    "title": "The Hunger Gets a Name",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Blood_Slaughter": 70
+      },
+      "minKills": 8,
+      "forbiddenTags": [
+        "mutated_blood_slaughter"
+      ]
+    },
+    "priority": 86,
+    "cooldown": 1001,
+    "repeatable": false,
+    "scene_goal": "The killing has fed something in you that now has preferences, a voice, and a favorite corridor.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "FEED_THE_HUNGER",
+      "STARVE_IT_QUIET",
+      "BARGAIN_WITH_IT"
+    ],
+    "default_effects": {
+      "mana_change": 16,
+      "dp_change": 6,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": -8,
+      "world_threat_delta": 10,
+      "affinity_deltas": {
+        "Blood_Slaughter": 5
+      },
+      "new_memory_tags": [
+        "mutated_blood_slaughter"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The hunger got a name and a favorite corridor."
+    }
+  },
+  {
+    "storylet_id": "mutation_psychological_deception",
+    "title": "A Thousand Polite Lies",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Psychological_Deception": 70
+      },
+      "forbiddenTags": [
+        "mutated_psychological_deception"
+      ]
+    },
+    "priority": 89,
+    "cooldown": 1002,
+    "repeatable": false,
+    "scene_goal": "Your deceptions have woven into a second, false dungeon that intruders navigate while the real one watches.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "PERFECT_THE_ILLUSION",
+      "LET_ONE_SEE_TRUTH",
+      "RETIRE_A_LIE"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 8,
+      "npc_suspicion_delta": 9,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 6,
+      "affinity_deltas": {
+        "Psychological_Deception": 5
+      },
+      "new_memory_tags": [
+        "mutated_psychological_deception"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A false dungeon grew over the real one like a polite skin."
+    }
+  },
+  {
+    "storylet_id": "mutation_arcane_engineering",
+    "title": "The Core, Overclocked",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Arcane_Engineering": 70
+      },
+      "forbiddenTags": [
+        "mutated_arcane_engineering"
+      ]
+    },
+    "priority": 92,
+    "cooldown": 999,
+    "repeatable": false,
+    "scene_goal": "Your runes have begun rewriting themselves faster than Orin can transcribe, and the mana hums in harmony.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "OVERCLOCK_FURTHER",
+      "INSTALL_A_GOVERNOR",
+      "INVITE_PEER_REVIEW"
+    ],
+    "default_effects": {
+      "mana_change": 18,
+      "dp_change": 10,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": 4,
+      "world_threat_delta": 7,
+      "affinity_deltas": {
+        "Arcane_Engineering": 5
+      },
+      "new_memory_tags": [
+        "mutated_arcane_engineering"
+      ],
+      "items_absorbed": [
+        "overclocked_rune"
+      ],
+      "events_summary_line": "The core overclocked itself and hummed in harmony."
+    }
+  },
+  {
+    "storylet_id": "mutation_chaos_synthesis",
+    "title": "Rules Are a Rumor Here",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 70
+      },
+      "forbiddenTags": [
+        "mutated_chaos_synthesis"
+      ]
+    },
+    "priority": 80,
+    "cooldown": 1000,
+    "repeatable": false,
+    "scene_goal": "Cause and effect have filed for divorce in your dungeon; combinations now invent their own ingredients.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "RIDE_THE_CHAOS",
+      "ANCHOR_ONE_RULE",
+      "ASK_CHAOS_ITS_TERMS"
+    ],
+    "default_effects": {
+      "mana_change": 14,
+      "dp_change": 8,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": 2,
+      "world_threat_delta": 8,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 5
+      },
+      "new_memory_tags": [
+        "mutated_chaos_synthesis"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Cause and effect filed for divorce inside the dungeon."
+    }
+  },
+  {
+    "storylet_id": "mutation_dungeon_ecology",
+    "title": "The Dungeon Is a Garden",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "affinities": {
+        "Dungeon_Ecology": 70
+      },
+      "forbiddenTags": [
+        "mutated_dungeon_ecology"
+      ]
+    },
+    "priority": 83,
+    "cooldown": 1001,
+    "repeatable": false,
+    "scene_goal": "Your ecosystem now regulates itself: monsters farm, fungi filter, and the whole dungeon breathes like one animal.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "TEND_THE_GARDEN",
+      "LET_IT_GROW_WILD",
+      "INVITE_THE_VILLAGE"
+    ],
+    "default_effects": {
+      "mana_change": 12,
+      "dp_change": 8,
+      "npc_suspicion_delta": -6,
+      "npc_trust_delta": 12,
+      "world_threat_delta": -5,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 5
+      },
+      "new_memory_tags": [
+        "mutated_dungeon_ecology"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The dungeon became a garden that breathed as one animal."
+    }
+  },
+  {
+    "storylet_id": "mutation_second_heart",
+    "title": "A Second Heartbeat",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "minRooms": 10,
+      "minTurn": 25,
+      "forbiddenTags": [
+        "second_heartbeat"
+      ]
+    },
+    "priority": 86,
+    "cooldown": 1002,
+    "repeatable": false,
+    "scene_goal": "Deep in the newest room, something has started beating in time with your core \u2014 a child, a rival, or a tumor of mana.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "NURTURE_THE_HEARTBEAT",
+      "ABSORB_IT_BACK",
+      "WALL_IT_OFF"
+    ],
+    "default_effects": {
+      "mana_change": 15,
+      "dp_change": 8,
+      "npc_suspicion_delta": 9,
+      "npc_trust_delta": 4,
+      "world_threat_delta": 8,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3
+      },
+      "new_memory_tags": [
+        "second_heartbeat"
+      ],
+      "items_absorbed": [
+        "core_shard"
+      ],
+      "events_summary_line": "A second heartbeat answered the core from the newest room."
+    }
+  },
+  {
+    "storylet_id": "mutation_the_walls_grow_eyes",
+    "title": "The Walls Grow Eyes",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "minRooms": 8,
+      "affinities": {
+        "Psychological_Deception": 30
+      },
+      "forbiddenTags": [
+        "walls_have_eyes"
+      ]
+    },
+    "priority": 89,
+    "cooldown": 999,
+    "repeatable": false,
+    "scene_goal": "Your dungeon has grown eyes in the stonework; intruders feel watched because, now, they provably are.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "OPEN_EVERY_EYE",
+      "KEEP_THEM_HALF_CLOSED",
+      "BLIND_THE_WALLS"
+    ],
+    "default_effects": {
+      "mana_change": 8,
+      "dp_change": 8,
+      "npc_suspicion_delta": 11,
+      "npc_trust_delta": -6,
+      "world_threat_delta": 7,
+      "affinity_deltas": {
+        "Psychological_Deception": 3
+      },
+      "new_memory_tags": [
+        "walls_have_eyes"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Eyes opened in the stonework, and intruders felt it."
+    }
+  },
+  {
+    "storylet_id": "mutation_voice_of_the_deep",
+    "title": "The Voice of the Deep",
+    "category": "playstyle_mutation",
+    "conditions": {
+      "minInfamy": 40,
+      "minTurn": 20,
+      "forbiddenTags": [
+        "voice_of_the_deep"
+      ]
+    },
+    "priority": 92,
+    "cooldown": 1000,
+    "repeatable": false,
+    "scene_goal": "Your whisper has become a voice that carries to the surface on still nights; the village has started answering.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "SPEAK_TO_THE_VILLAGE",
+      "WHISPER_ONLY",
+      "SING_WITH_LILA"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 6,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 9,
+      "affinity_deltas": {
+        "Psychological_Deception": 3,
+        "Chaos_Synthesis": 2
+      },
+      "new_memory_tags": [
+        "voice_of_the_deep"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The dungeon's voice reached the village, and the village answered."
+    }
+  }
+]

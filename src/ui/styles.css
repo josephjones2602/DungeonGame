@@ -1,0 +1,594 @@
+/* Dungeon Core desktop HUD — dark, chunky, pixel-art-ish.
+   The root overlay ignores pointer events; only header/panels/bottom bar
+   capture them, so the 3D canvas stays visible and draggable in the centre. */
+
+.dc-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  font-family: "Courier New", ui-monospace, monospace;
+  color: #e8e2d0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.dc-root * {
+  box-sizing: border-box;
+}
+
+/* ---------- header ---------- */
+
+.dc-header {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 8px 14px;
+  background: rgba(16, 13, 26, 0.88);
+  border-bottom: 3px solid #4a3a6e;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+.dc-title {
+  font-size: 20px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #7fe7ff;
+  text-shadow: 2px 2px 0 #2b1d4d;
+  white-space: nowrap;
+}
+
+.dc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.dc-stat {
+  display: inline-flex;
+  gap: 6px;
+  padding: 3px 9px;
+  background: #1e1930;
+  border: 2px solid #4a3a6e;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+
+.dc-stat-label {
+  color: #a99fd0;
+}
+
+.dc-stat-value {
+  font-weight: bold;
+  color: #ffe9a8;
+}
+
+.dc-stat-danger .dc-stat-value {
+  color: #ff6b7a;
+}
+
+.dc-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-toggle {
+  display: inline-flex;
+  gap: 0;
+}
+
+.dc-toggle .dc-btn:first-child {
+  border-right: none;
+}
+
+.dc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: #cfc7ae;
+}
+
+.dc-select {
+  font: inherit;
+  color: #e8e2d0;
+  background: #1e1930;
+  border: 2px solid #4a3a6e;
+  padding: 5px 6px;
+  cursor: pointer;
+}
+
+/* ---------- buttons ---------- */
+
+.dc-btn {
+  font: inherit;
+  font-weight: bold;
+  color: #e8e2d0;
+  background: #2b2344;
+  border: 2px solid #6e5aa8;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
+  padding: 7px 13px;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+
+.dc-btn:hover:not(:disabled) {
+  background: #3a2f5c;
+  color: #fff6dd;
+}
+
+.dc-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+.dc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dc-btn-small {
+  padding: 4px 9px;
+  font-size: 13px;
+}
+
+.dc-btn-accent {
+  background: #14532d;
+  border-color: #57d977;
+  color: #d8ffd8;
+}
+
+.dc-btn-accent:hover:not(:disabled) {
+  background: #1b6b3a;
+}
+
+.dc-btn-vr {
+  background: #4a2b6e;
+  border-color: #c44dff;
+  color: #f3d8ff;
+}
+
+.dc-btn-vr:hover:not(:disabled) {
+  background: #5e3790;
+}
+
+.dc-btn-danger {
+  border-color: #a63d40;
+}
+
+.dc-btn-active {
+  background: #6e5aa8;
+  color: #14101f;
+}
+
+.dc-btn-advance {
+  pointer-events: auto;
+  font-size: 18px;
+  padding: 12px 26px;
+  background: #6e4a12;
+  border: 3px solid #ffb84d;
+  color: #fff2d8;
+}
+
+.dc-btn-advance:hover:not(:disabled) {
+  background: #8a5f18;
+}
+
+/* ---------- layout / panels ---------- */
+
+.dc-main {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: stretch;
+  min-height: 0;
+  padding: 10px;
+  gap: 10px;
+}
+
+.dc-centre {
+  flex: 1;
+  pointer-events: none;
+  min-width: 120px;
+}
+
+.dc-panel {
+  pointer-events: auto;
+  width: 322px;
+  overflow-y: auto;
+  padding: 4px 10px 14px;
+  background: rgba(18, 15, 30, 0.86);
+  border: 3px solid #4a3a6e;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.5);
+  scrollbar-width: thin;
+  scrollbar-color: #6e5aa8 #17132a;
+}
+
+.dc-panel-right {
+  width: 368px;
+}
+
+.dc-panel::-webkit-scrollbar,
+.dc-log::-webkit-scrollbar {
+  width: 10px;
+}
+
+.dc-panel::-webkit-scrollbar-thumb,
+.dc-log::-webkit-scrollbar-thumb {
+  background: #6e5aa8;
+  border: 2px solid #17132a;
+}
+
+.dc-panel::-webkit-scrollbar-track,
+.dc-log::-webkit-scrollbar-track {
+  background: #17132a;
+}
+
+.dc-section {
+  margin-top: 14px;
+}
+
+.dc-section-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: #ffd94d;
+  border-bottom: 2px dashed #4a3a6e;
+  padding-bottom: 4px;
+}
+
+.dc-note {
+  color: #a99fd0;
+  font-size: 13px;
+  margin: 4px 0 8px;
+}
+
+/* ---------- cards ---------- */
+
+.dc-card {
+  background: rgba(38, 31, 64, 0.75);
+  border: 2px solid #4a3a6e;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.dc-card-disabled {
+  opacity: 0.62;
+}
+
+.dc-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.dc-card-name {
+  font-weight: bold;
+  color: #f4efdd;
+}
+
+.dc-card-meta {
+  color: #7fe7ff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dc-card-desc {
+  color: #cfc7ae;
+  font-size: 13px;
+  margin-top: 3px;
+}
+
+.dc-card-reason {
+  color: #ff9aa5;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.dc-card-blueprint {
+  color: #ffd94d;
+}
+
+.dc-card-btn {
+  margin-top: 7px;
+}
+
+.dc-combo-result {
+  border-color: #57d977;
+}
+
+/* ---------- narrative ---------- */
+
+.dc-narrative {
+  border-left: 4px solid #6e5aa8;
+  background: rgba(30, 25, 48, 0.7);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.dc-narrative-title {
+  color: #ffd94d;
+  font-weight: bold;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.dc-narration {
+  margin: 4px 0;
+}
+
+.dc-player-line {
+  color: #7fe7ff;
+  font-style: italic;
+  margin: 4px 0;
+}
+
+.dc-dialogue {
+  margin: 5px 0 5px 10px;
+  color: #ffe9a8;
+}
+
+.dc-speaker {
+  font-weight: bold;
+  color: #ffb84d;
+}
+
+.dc-emotion {
+  color: #a99fd0;
+  font-size: 12px;
+}
+
+.dc-outcome {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #57d977;
+}
+
+/* ---------- speak / quick replies ---------- */
+
+.dc-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.dc-quick-btn {
+  border-color: #3fa6a0;
+}
+
+.dc-speak-row {
+  display: flex;
+  gap: 6px;
+}
+
+.dc-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: #f4efdd;
+  background: #14101f;
+  border: 2px solid #6e5aa8;
+  padding: 8px 10px;
+}
+
+.dc-input:focus {
+  outline: 2px solid #7fe7ff;
+  outline-offset: 0;
+}
+
+.dc-input::placeholder {
+  color: #7a72a0;
+}
+
+/* ---------- combine chips ---------- */
+
+.dc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+
+.dc-chip {
+  font: inherit;
+  font-size: 12px;
+  color: #cfc7ae;
+  background: #1e1930;
+  border: 2px solid #4a3a6e;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.dc-chip:hover {
+  border-color: #9a6bff;
+  color: #fff6dd;
+}
+
+.dc-chip-selected {
+  background: #14532d;
+  border-color: #57d977;
+  color: #d8ffd8;
+}
+
+.dc-chip-static {
+  cursor: default;
+  color: #7fe7ff;
+}
+
+.dc-combine-btn {
+  width: 100%;
+}
+
+/* ---------- affinities ---------- */
+
+.dc-affinity {
+  margin-bottom: 9px;
+}
+
+.dc-affinity-locked {
+  opacity: 0.5;
+}
+
+.dc-affinity-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.dc-affinity-name {
+  color: #f4efdd;
+}
+
+.dc-affinity-value {
+  color: #a99fd0;
+}
+
+.dc-affinity-track {
+  position: relative;
+  height: 13px;
+  background: #14101f;
+  border: 2px solid #4a3a6e;
+}
+
+.dc-affinity-fill {
+  height: 100%;
+  background: #6e5aa8;
+  transition: width 0.35s steps(8);
+}
+
+.dc-affinity-fill[data-affinity="Trap_Architecture"] { background: #c46a2b; }
+.dc-affinity-fill[data-affinity="Alchemy_Spores"] { background: #3fa66b; }
+.dc-affinity-fill[data-affinity="Blood_Slaughter"] { background: #a63d40; }
+.dc-affinity-fill[data-affinity="Psychological_Deception"] { background: #9a6bff; }
+.dc-affinity-fill[data-affinity="Arcane_Engineering"] { background: #3d6ea6; }
+.dc-affinity-fill[data-affinity="Chaos_Synthesis"] { background: #c44dff; }
+.dc-affinity-fill[data-affinity="Dungeon_Ecology"] { background: #579c42; }
+
+.dc-affinity-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  background: #ffd94d;
+}
+
+.dc-affinity-marker-dominant {
+  background: #ff6b7a;
+}
+
+/* ---------- log ---------- */
+
+.dc-log {
+  max-height: 230px;
+  overflow-y: auto;
+  background: rgba(14, 11, 24, 0.8);
+  border: 2px solid #332a52;
+  padding: 7px 9px;
+  font-size: 13px;
+}
+
+.dc-log-line {
+  margin-bottom: 4px;
+  color: #cfc7ae;
+}
+
+.dc-log-turn {
+  display: inline-block;
+  min-width: 34px;
+  color: #7a72a0;
+  font-weight: bold;
+}
+
+.dc-log-combat { color: #ff9aa5; }
+.dc-log-build { color: #ffd94d; }
+.dc-log-narrative { color: #b8e6ff; }
+.dc-log-ending { color: #57d977; font-weight: bold; }
+.dc-log-system { color: #a99fd0; font-style: italic; }
+
+/* ---------- bottom bar / ending ---------- */
+
+.dc-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 14px 14px;
+  pointer-events: none;
+}
+
+.dc-status {
+  pointer-events: auto;
+  max-width: 46%;
+  background: rgba(16, 13, 26, 0.88);
+  border: 2px solid #4a3a6e;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5);
+  padding: 8px 12px;
+  color: #ffe9a8;
+}
+
+.dc-ending {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  top: 16%;
+  transform: translateX(-50%);
+  width: min(560px, 90vw);
+  text-align: center;
+  background: rgba(22, 16, 40, 0.96);
+  border: 4px solid #ffd94d;
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.6);
+  padding: 24px 28px;
+}
+
+.dc-ending-title {
+  font-size: 26px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #ffd94d;
+  margin-bottom: 12px;
+}
+
+.dc-ending-text {
+  margin-bottom: 18px;
+  color: #f4efdd;
+}
+
+.dc-hidden {
+  display: none !important;
+}
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 1100px) {
+  .dc-panel { width: 272px; }
+  .dc-panel-right { width: 308px; }
+}
+
+@media (max-width: 760px) {
+  .dc-main {
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 6px;
+  }
+  .dc-centre { display: none; }
+  .dc-panel,
+  .dc-panel-right {
+    width: auto;
+    max-height: 30vh;
+  }
+  .dc-title { font-size: 16px; }
+  .dc-status { max-width: 55%; font-size: 12px; }
+  .dc-btn-advance { font-size: 15px; padding: 10px 16px; }
+}

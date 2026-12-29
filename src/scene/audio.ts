@@ -1,0 +1,267 @@
+/**
+ * Procedural WebAudio cues for the Dungeon Core — no audio files.
+ *
+ * Oscillators + a cached noise buffer, summed through a master gain. Cues
+ * with a position go through a PannerNode (HRTF) with the listener at the
+ * origin facing -Z (the player spawn), so a build rumble down the tunnel
+ * sounds like it's down the tunnel.
+ *
+ * The AudioContext is created lazily on resume()/first cue, which callers
+ * should trigger from a user gesture (browser autoplay policy). Everything
+ * is guarded: no AudioContext (old browser, SSR) means silent no-ops.
+ */
+
+export type AudioCue =
+  | 'absorb'
+  | 'build'
+  | 'spawn'
+  | 'hit'
+  | 'death'
+  | 'turn'
+  | 'combo'
+  | 'ending'
+  | 'ui';
+
+interface ToneSpec {
+  type: OscillatorType;
+  from: number;
+  to?: number;
+  start: number; // seconds offset from cue start
+  dur: number;
+  gain: number;
+}
+
+interface NoiseSpec {
+  start: number;
+  dur: number;
+  gain: number;
+  filterFreq: number;
+  filterType: BiquadFilterType;
+  sweepTo?: number;
+}
+
+const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
+  absorb: {
+    tones: [
+      { type: 'sine', from: 320, to: 980, start: 0, dur: 0.35, gain: 0.22 },
+      { type: 'triangle', from: 1280, to: 1960, start: 0.12, dur: 0.28, gain: 0.1 },
+      { type: 'sine', from: 1568, start: 0.3, dur: 0.4, gain: 0.08 },
+    ],
+    noise: [{ start: 0, dur: 0.3, gain: 0.05, filterFreq: 900, filterType: 'bandpass', sweepTo: 3200 }],
+  },
+  build: {
+    tones: [
+      { type: 'sine', from: 72, to: 44, start: 0, dur: 0.55, gain: 0.5 },
+      { type: 'square', from: 196, start: 0.18, dur: 0.12, gain: 0.07 },
+      { type: 'square', from: 262, start: 0.32, dur: 0.16, gain: 0.07 },
+    ],
+    noise: [{ start: 0, dur: 0.5, gain: 0.16, filterFreq: 240, filterType: 'lowpass', sweepTo: 90 }],
+  },
+  spawn: {
+    tones: [
+      { type: 'square', from: 520, to: 780, start: 0, dur: 0.1, gain: 0.08 },
+      { type: 'square', from: 780, to: 1040, start: 0.1, dur: 0.1, gain: 0.08 },
+      { type: 'triangle', from: 1560, start: 0.2, dur: 0.22, gain: 0.1 },
+    ],
+    noise: [{ start: 0, dur: 0.18, gain: 0.04, filterFreq: 1400, filterType: 'bandpass', sweepTo: 2400 }],
+  },
+  hit: {
+    tones: [{ type: 'square', from: 160, to: 70, start: 0, dur: 0.16, gain: 0.2 }],
+    noise: [{ start: 0, dur: 0.14, gain: 0.22, filterFreq: 1800, filterType: 'lowpass', sweepTo: 300 }],
+  },
+  death: {
+    tones: [
+      { type: 'sawtooth', from: 392, to: 98, start: 0, dur: 0.7, gain: 0.12 },
+      { type: 'triangle', from: 196, to: 65, start: 0.05, dur: 0.75, gain: 0.14 },
+    ],
+    noise: [{ start: 0.1, dur: 0.5, gain: 0.05, filterFreq: 600, filterType: 'lowpass', sweepTo: 140 }],
+  },
+  turn: {
+    tones: [
+      { type: 'sine', from: 659, start: 0, dur: 0.5, gain: 0.1 },
+      { type: 'sine', from: 988, start: 0.16, dur: 0.6, gain: 0.08 },
+    ],
+    noise: [],
+  },
+  combo: {
+    tones: [
+      { type: 'triangle', from: 523, start: 0, dur: 0.18, gain: 0.14 },
+      { type: 'triangle', from: 659, start: 0.09, dur: 0.18, gain: 0.14 },
+      { type: 'triangle', from: 784, start: 0.18, dur: 0.18, gain: 0.14 },
+      { type: 'triangle', from: 1047, start: 0.27, dur: 0.42, gain: 0.16 },
+      { type: 'sine', from: 2093, start: 0.36, dur: 0.4, gain: 0.06 },
+    ],
+    noise: [{ start: 0.2, dur: 0.45, gain: 0.05, filterFreq: 2600, filterType: 'highpass' }],
+  },
+  ending: {
+    tones: [
+      { type: 'triangle', from: 262, start: 0, dur: 2.4, gain: 0.14 },
+      { type: 'triangle', from: 330, start: 0.15, dur: 2.3, gain: 0.12 },
+      { type: 'triangle', from: 392, start: 0.3, dur: 2.2, gain: 0.12 },
+      { type: 'sine', from: 523, start: 0.6, dur: 1.9, gain: 0.1 },
+      { type: 'sine', from: 131, start: 0, dur: 2.6, gain: 0.16 },
+    ],
+    noise: [{ start: 0, dur: 2.2, gain: 0.02, filterFreq: 500, filterType: 'lowpass' }],
+  },
+  ui: {
+    tones: [{ type: 'triangle', from: 880, to: 1175, start: 0, dur: 0.07, gain: 0.07 }],
+    noise: [],
+  },
+};
+
+export class DungeonAudio {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private muted = false;
+  private unavailable = false;
+
+  constructor() {
+    // Intentionally lazy: creating an AudioContext before a user gesture
+    // leaves it suspended and logs warnings. resume() does the real init.
+  }
+
+  /** Create/resume the context. Call from a user-gesture handler. */
+  resume(): void {
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  playCue(cue: AudioCue, position?: { x: number; y: number; z: number }): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return;
+    if (ctx.state === 'suspended') {
+      // A cue is itself usually downstream of a gesture; try to wake up.
+      void ctx.resume().catch(() => undefined);
+    }
+    const spec = CUES[cue];
+    const now = ctx.currentTime + 0.01;
+
+    let destination: AudioNode = this.master;
+    if (position) {
+      const panner = ctx.createPanner();
+      panner.panningModel = 'HRTF';
+      panner.distanceModel = 'inverse';
+      panner.refDistance = 1.6;
+      panner.maxDistance = 40;
+      panner.rolloffFactor = 1;
+      panner.positionX.value = position.x;
+      panner.positionY.value = position.y;
+      panner.positionZ.value = position.z;
+      panner.connect(this.master);
+      destination = panner;
+    }
+
+    for (const tone of spec.tones) {
+      const osc = ctx.createOscillator();
+      osc.type = tone.type;
+      const t0 = now + tone.start;
+      osc.frequency.setValueAtTime(Math.max(20, tone.from), t0);
+      if (tone.to !== undefined) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, tone.to), t0 + tone.dur);
+      }
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(tone.gain, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + tone.dur);
+      osc.connect(gain).connect(destination);
+      osc.start(t0);
+      osc.stop(t0 + tone.dur + 0.05);
+    }
+
+    for (const noise of spec.noise) {
+      const buffer = this.getNoiseBuffer(ctx);
+      if (!buffer) continue;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = noise.filterType;
+      const t0 = now + noise.start;
+      filter.frequency.setValueAtTime(noise.filterFreq, t0);
+      if (noise.sweepTo !== undefined) {
+        filter.frequency.exponentialRampToValueAtTime(
+          Math.max(30, noise.sweepTo),
+          t0 + noise.dur,
+        );
+      }
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(noise.gain, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + noise.dur);
+      source.connect(filter).connect(gain).connect(destination);
+      source.start(t0, Math.random() * 0.5);
+      source.stop(t0 + noise.dur + 0.05);
+    }
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    if (this.unavailable) return null;
+    const Ctor =
+      typeof window !== 'undefined'
+        ? window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext
+        : undefined;
+    if (!Ctor) {
+      this.unavailable = true;
+      return null;
+    }
+    try {
+      this.ctx = new Ctor();
+    } catch {
+      this.unavailable = true;
+      return null;
+    }
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.55;
+    // Gentle limiter-ish safety so stacked cues don't clip harshly.
+    const compressor = this.ctx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.ratio.value = 8;
+    this.master.connect(compressor).connect(this.ctx.destination);
+    // Listener at the player origin, facing -Z (Three.js convention).
+    const listener = this.ctx.listener;
+    if (listener.positionX) {
+      listener.positionX.value = 0;
+      listener.positionY.value = 1.6;
+      listener.positionZ.value = 0;
+      listener.forwardX.value = 0;
+      listener.forwardY.value = 0;
+      listener.forwardZ.value = -1;
+      listener.upX.value = 0;
+      listener.upY.value = 1;
+      listener.upZ.value = 0;
+    }
+    return this.ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    try {
+      const length = ctx.sampleRate; // 1s of white noise, looped
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuffer = buffer;
+    } catch {
+      return null;
+    }
+    return this.noiseBuffer;
+  }
+}

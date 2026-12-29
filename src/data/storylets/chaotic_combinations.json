@@ -1,0 +1,458 @@
+[
+  {
+    "storylet_id": "exploding_mushroom_lanterns",
+    "title": "Exploding Mushroom Lanterns",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 30,
+        "Alchemy_Spores": 30
+      },
+      "roomKinds": [
+        "fungal_cavern",
+        "corridor"
+      ]
+    },
+    "priority": 65,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "You fused glowcap mushrooms with alchemist's fire and now the corridor lighting has a temper.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "INSTALL_THEM_ANYWAY",
+      "DAMPEN_THE_FUSE",
+      "SELL_AS_FIREWORKS",
+      "FEED_TO_SLIME"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 5,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 4
+      },
+      "new_memory_tags": [
+        "chaotic_combo"
+      ],
+      "items_absorbed": [
+        "glowcap_lantern"
+      ],
+      "events_summary_line": "The mushroom lanterns lit the corridor and occasionally argued."
+    }
+  },
+  {
+    "storylet_id": "the_skeleton_xylophone",
+    "title": "The Skeleton Xylophone",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "characterIds": [
+        "lila_larkspur"
+      ],
+      "minMonsters": 2
+    },
+    "priority": 68,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "A ribcage, some runes, and a bard's dare have produced an instrument that plays itself at funerals.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "PERFORM_WITH_IT",
+      "SILENCE_THE_RIBS",
+      "SELL_TICKETS",
+      "TEACH_THE_SKELETON"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 4,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3
+      },
+      "new_memory_tags": [
+        "skeleton_xylophone"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The skeleton xylophone played itself, beautifully, at the worst moments."
+    }
+  },
+  {
+    "storylet_id": "gravity_is_a_suggestion",
+    "title": "Gravity Is a Suggestion",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 30,
+        "Arcane_Engineering": 30
+      },
+      "roomKinds": [
+        "runic_chamber",
+        "corridor"
+      ]
+    },
+    "priority": 71,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Your rune-and-spore combination has made one corridor's gravity optional, and the goblins have discovered ceiling naps.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "KEEP_THE_CORRIDOR",
+      "FIX_GRAVITY",
+      "CHARGE_FOR_FLOATING",
+      "WEAPONIZE_THE_CEILING"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 6,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": 4,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 4
+      },
+      "new_memory_tags": [
+        "gravity_optional"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Gravity became a suggestion, and the goblins napped on the ceiling."
+    }
+  },
+  {
+    "storylet_id": "the_mimic_library",
+    "title": "The Mimic Library",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "roomKinds": [
+        "library"
+      ],
+      "minMonsters": 2
+    },
+    "priority": 74,
+    "cooldown": 9,
+    "repeatable": true,
+    "scene_goal": "You combined a mimic with the library; now the books bite, but only the boring ones, which the mage calls peer review.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "CATALOG_THE_BITES",
+      "FEED_IT_BORING_BOOKS",
+      "WARN_THE_READERS",
+      "EXPAND_THE_COLLECTION"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 5,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3,
+        "Arcane_Engineering": 2
+      },
+      "new_memory_tags": [
+        "mimic_library"
+      ],
+      "items_absorbed": [
+        "biting_book"
+      ],
+      "events_summary_line": "The library began biting boring books, to critical acclaim."
+    }
+  },
+  {
+    "storylet_id": "potion_of_polite_explosions",
+    "title": "Potion of Polite Explosions",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "roomKinds": [
+        "alchemy_lab"
+      ],
+      "affinities": {
+        "Alchemy_Spores": 30
+      }
+    },
+    "priority": 77,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "The alchemy lab has produced a potion that explodes apologetically, in a small voice, saying sorry each time.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "BOTTLE_IT",
+      "DILUTE_IT",
+      "GIFT_IT_TO_CASSIAN",
+      "BAN_IT_FROM_THE_LAB"
+    ],
+    "default_effects": {
+      "mana_change": 8,
+      "dp_change": 4,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3,
+        "Alchemy_Spores": 2
+      },
+      "new_memory_tags": [
+        "polite_potion"
+      ],
+      "items_absorbed": [
+        "polite_potion"
+      ],
+      "events_summary_line": "The potion exploded apologetically, in a small voice."
+    }
+  },
+  {
+    "storylet_id": "the_wraith_in_the_mirror",
+    "title": "The Wraith in the Mirror",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "minMonsters": 3,
+      "affinities": {
+        "Chaos_Synthesis": 30
+      }
+    },
+    "priority": 65,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "A polished shield, a wraith, and a spore cloud have trapped a reflection that now gives advice and demands rent.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "CONSULT_THE_REFLECTION",
+      "COVER_THE_MIRROR",
+      "CHARGE_IT_RENT",
+      "FREE_THE_WRAITH"
+    ],
+    "default_effects": {
+      "mana_change": 7,
+      "dp_change": 5,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": 3,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 4
+      },
+      "new_memory_tags": [
+        "mirror_wraith"
+      ],
+      "items_absorbed": [
+        "haunted_shield"
+      ],
+      "events_summary_line": "The reflection in the shield started giving advice and demanding rent."
+    }
+  },
+  {
+    "storylet_id": "trap_that_tells_jokes",
+    "title": "The Trap That Tells Jokes",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "roomKinds": [
+        "trap_room"
+      ],
+      "affinities": {
+        "Trap_Architecture": 30,
+        "Psychological_Deception": 30
+      }
+    },
+    "priority": 68,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Your dart trap's trigger plate now delivers a punchline before firing; intruders are laughing and dodging better.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "WRITE_BETTER_JOKES",
+      "REMOVE_THE_PUNCHLINE",
+      "ADD_A_DRUMROLL",
+      "TOUR_THE_ACT"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 5,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 7,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3,
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "joke_trap"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The joke trap got laughs and, somehow, fewer hits."
+    }
+  },
+  {
+    "storylet_id": "the_core_dreams_in_color",
+    "title": "The Core Dreams in Color",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 70
+      },
+      "minTurn": 15
+    },
+    "priority": 71,
+    "cooldown": 9,
+    "repeatable": true,
+    "scene_goal": "A chaos surge has given you dreams \u2014 actual dreams, with weather \u2014 and the monsters can hear you mumbling through the walls.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "SHARE_THE_DREAM",
+      "SUPPRESS_IT",
+      "DREAM_DELIBERATELY",
+      "ASK_THE_MONSTERS"
+    ],
+    "default_effects": {
+      "mana_change": 12,
+      "dp_change": 4,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 4
+      },
+      "new_memory_tags": [
+        "core_dreamed"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The core dreamed in color, and the walls mumbled along."
+    }
+  },
+  {
+    "storylet_id": "goblin_powered_elevator",
+    "title": "The Goblin-Powered Elevator",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "minMonsters": 4,
+      "minRooms": 6
+    },
+    "priority": 74,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "The goblins have built a lift between levels powered by enthusiasm, a treadmill, and one very committed slime.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "APPROVE_THE_LIFT",
+      "ADD_SAFETY_RAILS",
+      "CHARGE_A_FARE",
+      "TEST_WITH_A_KNIGHT"
+    ],
+    "default_effects": {
+      "mana_change": -6,
+      "dp_change": 8,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 10,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3,
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "goblin_elevator"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The goblin elevator worked, mostly, and morale soared with it."
+    }
+  },
+  {
+    "storylet_id": "the_door_that_opens_sideways",
+    "title": "The Door That Opens Sideways",
+    "category": "chaotic_combinations",
+    "conditions": {
+      "affinities": {
+        "Chaos_Synthesis": 70
+      },
+      "roomKinds": [
+        "corridor",
+        "locked_gate"
+      ]
+    },
+    "priority": 77,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "A combination misfire has made a door that opens into yesterday's corridor, where an intruder is still deciding to enter.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "EXPLOIT_THE_LOOP",
+      "SEAL_THE_DOOR",
+      "WARN_YESTERDAY",
+      "STUDY_THE_HINGES"
+    ],
+    "default_effects": {
+      "mana_change": 9,
+      "dp_change": 6,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": -3,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 5
+      },
+      "new_memory_tags": [
+        "sideways_door"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The sideways door opened into yesterday, where someone was still deciding."
+    }
+  }
+]

@@ -1,0 +1,633 @@
+[
+  {
+    "storylet_id": "slime_first_words",
+    "title": "The Slime's First Words",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 1
+    },
+    "priority": 52,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your oldest slime has learned one word and is using it on everyone; the word matters less than that it chose it.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "TEACH_A_SECOND_WORD",
+      "CELEBRATE_THE_WORD",
+      "ASK_WHERE_IT_LEARNED",
+      "KEEP_IT_SECRET"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 2,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 9,
+      "world_threat_delta": -1,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "slime_spoke"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The slime spoke its first word, and the dungeon listened."
+    }
+  },
+  {
+    "storylet_id": "skeleton_dental_plan",
+    "title": "The Skeleton's Dental Plan",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 2
+    },
+    "priority": 55,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Your skeleton's jaw keeps falling off mid-threat, undermining morale and menace in equal measure.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "FIX_THE_JAW",
+      "MAKE_IT_A_FEATURE",
+      "ORDER_SPARE_JAWS",
+      "PROMOTE_ANYWAY"
+    ],
+    "default_effects": {
+      "mana_change": -3,
+      "dp_change": 2,
+      "npc_suspicion_delta": 0,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "skeleton_jaw"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The skeleton's jaw was fixed, and threats improved immediately."
+    }
+  },
+  {
+    "storylet_id": "boss_promotion_ceremony",
+    "title": "Boss Promotion Ceremony",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 4,
+      "minTurn": 8
+    },
+    "priority": 58,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "A monster has earned boss status and expects a ceremony; the other monsters have made a banner, spelled almost right.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "HOLD_THE_CEREMONY",
+      "PROMOTE_QUIETLY",
+      "TEST_THEM_FIRST",
+      "LET_THEM_CHOOSE"
+    ],
+    "default_effects": {
+      "mana_change": -8,
+      "dp_change": 6,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 12,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Blood_Slaughter": 2
+      },
+      "new_memory_tags": [
+        "boss_promoted"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A boss was crowned under a banner spelled almost right."
+    }
+  },
+  {
+    "storylet_id": "the_wraiths_day_off",
+    "title": "The Wraith's Day Off",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 3,
+      "minTurn": 10
+    },
+    "priority": 61,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Your wraith has haunted for thirty straight nights and is requesting one evening to simply drift and think.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "GRANT_THE_NIGHT",
+      "DENY_THE_REQUEST",
+      "HAUNT_TOGETHER",
+      "HIRE_A_SUBSTITUTE"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 2,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 10,
+      "world_threat_delta": -2,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "wraith_rest"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The wraith took a night off and came back spookier."
+    }
+  },
+  {
+    "storylet_id": "spore_priest_sermon",
+    "title": "The Spore Priest's Sermon",
+    "category": "monster_life_boss",
+    "conditions": {
+      "affinities": {
+        "Alchemy_Spores": 30
+      },
+      "minMonsters": 3
+    },
+    "priority": 64,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your spore priest is preaching compost theology to the goblins, and attendance is becoming mandatory.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "ENDORSE_THE_SERMON",
+      "LIMIT_THE_DOCTRINE",
+      "ATTEND_YOURSELF",
+      "REDIRECT_THE_FAITH"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 3,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Alchemy_Spores": 3
+      },
+      "new_memory_tags": [
+        "spore_sermon"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Compost theology gained converts among the goblins."
+    }
+  },
+  {
+    "storylet_id": "goblin_cooking_contest",
+    "title": "Goblin Cooking Contest",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 3,
+      "roomKinds": [
+        "spawner_den"
+      ]
+    },
+    "priority": 52,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "The goblins are holding a cooking contest with ingredients best left unexamined; you are the judge, somehow.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "JUDGE_FAIRLY",
+      "BAN_THE_SECRET_INGREDIENT",
+      "EAT_NOTHING",
+      "OPEN_A_TAVERN"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 3,
+      "npc_suspicion_delta": -4,
+      "npc_trust_delta": 11,
+      "world_threat_delta": -2,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "goblin_cooking"
+      ],
+      "items_absorbed": [
+        "mystery_stew"
+      ],
+      "events_summary_line": "The goblin cooking contest produced one winner and several questions."
+    }
+  },
+  {
+    "storylet_id": "the_mimics_identity_crisis",
+    "title": "The Mimic's Identity Crisis",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 2,
+      "roomKinds": [
+        "treasure_vault"
+      ]
+    },
+    "priority": 55,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Your mimic has been a treasure chest so long it has forgotten the other shapes and is quietly panicking.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "TEACH_NEW_SHAPES",
+      "REASSURE_THE_CHEST",
+      "RETIRE_THE_MIMIC",
+      "LET_IT_BE_A_DOOR"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 3,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 10,
+      "world_threat_delta": -1,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 2
+      },
+      "new_memory_tags": [
+        "mimic_crisis"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The mimic remembered it could be a door, and wept with hinges."
+    }
+  },
+  {
+    "storylet_id": "spider_silk_economy",
+    "title": "Spider Silk Economy",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 2,
+      "minTurn": 6
+    },
+    "priority": 58,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Your spider's silk is suddenly valuable to tailors above; a trade route could fund the dungeon or expose it.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "SELL_THE_SILK",
+      "KEEP_IT_SECRET",
+      "RAISE_PRICES",
+      "WEAVE_ARMOR_INSTEAD"
+    ],
+    "default_effects": {
+      "mana_change": 14,
+      "dp_change": 4,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "silk_trade"
+      ],
+      "items_absorbed": [
+        "spider_silk"
+      ],
+      "events_summary_line": "Spider silk funded the dungeon and worried the tailors."
+    }
+  },
+  {
+    "storylet_id": "the_skeletons_old_name",
+    "title": "The Skeleton's Old Name",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 2,
+      "minTurn": 8
+    },
+    "priority": 61,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "A visitor recognizes your skeleton \u2014 by the dent in its skull \u2014 and says a name the bones clearly remember.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "LET_THEM_TALK",
+      "HIDE_THE_SKELETON",
+      "ASK_THE_BONES",
+      "SEND_THE_VISITOR_AWAY"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 2,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": 7,
+      "world_threat_delta": -1,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "skeleton_named"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A visitor named the skeleton, and the bones stood straighter."
+    }
+  },
+  {
+    "storylet_id": "monster_talent_show",
+    "title": "Monster Talent Show",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 5
+    },
+    "priority": 64,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Morale is low, so the monsters have organized a talent show; the wraith's interpretive haunting is the early favorite.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "JUDGE_THE_SHOW",
+      "CANCEL_FOR_DIGNITY",
+      "JOIN_THE_ACT",
+      "INVITE_AN_AUDIENCE"
+    ],
+    "default_effects": {
+      "mana_change": 2,
+      "dp_change": 4,
+      "npc_suspicion_delta": -5,
+      "npc_trust_delta": 12,
+      "world_threat_delta": -3,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "talent_show"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The talent show raised morale and lowered the wraith's dignity."
+    }
+  },
+  {
+    "storylet_id": "the_gargoyles_pigeons",
+    "title": "The Gargoyle's Pigeons",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 1,
+      "roomKinds": [
+        "torchlit_hall",
+        "mossy_ruins"
+      ]
+    },
+    "priority": 52,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Pigeons have nested on your gargoyle, who pretends to hate it and has named all six.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "PROTECT_THE_NEST",
+      "EVICT_THE_PIGEONS",
+      "TRAIN_PIGEON_MESSENGERS",
+      "PRETEND_NOT_TO_NOTICE"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 3,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 8,
+      "world_threat_delta": -1,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "gargoyle_pigeons"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The gargoyle named all six pigeons and denied everything."
+    }
+  },
+  {
+    "storylet_id": "boss_wants_a_throne_room",
+    "title": "The Boss Wants a Throne Room",
+    "category": "monster_life_boss",
+    "conditions": {
+      "requiredTags": [
+        "boss_promoted"
+      ],
+      "minRooms": 6
+    },
+    "priority": 55,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Your promoted boss has drawn up throne-room plans in crayon, including a moat, indoors, for 'ambiance'.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "BUILD_THE_THRONE",
+      "SCALE_IT_DOWN",
+      "REFUSE_THE_MOAT",
+      "LET_MONSTERS_VOTE"
+    ],
+    "default_effects": {
+      "mana_change": -10,
+      "dp_change": 8,
+      "npc_suspicion_delta": 2,
+      "npc_trust_delta": 10,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Trap_Architecture": 2
+      },
+      "new_memory_tags": [
+        "boss_throne"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The boss got a throne room; the indoor moat was negotiated down."
+    }
+  },
+  {
+    "storylet_id": "the_slime_divides",
+    "title": "The Slime Divides",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 2,
+      "affinities": {
+        "Dungeon_Ecology": 30
+      }
+    },
+    "priority": 58,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your slime has split into two smaller slimes, both claiming seniority, both answering to the same name.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "NAME_THEM_BOTH",
+      "LET_THEM_SETTLE_IT",
+      "CELEBRATE_TWINS",
+      "MERGE_THEM_BACK"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 4,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 9,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "slime_divided"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "One slime became two, and seniority remains disputed."
+    }
+  },
+  {
+    "storylet_id": "monsters_on_strike",
+    "title": "Monsters on Strike",
+    "category": "monster_life_boss",
+    "conditions": {
+      "minMonsters": 6,
+      "characterIds": [
+        "grubnak_tallytongue"
+      ]
+    },
+    "priority": 61,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "The monsters have downed tools over hazard pay, and Grubnak is arriving with a stamp and a smile.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "MEET_THEIR_DEMANDS",
+      "BREAK_THE_STRIKE",
+      "NEGOTIATE_WITH_GRUB",
+      "DO_THE_WORK_YOURSELF"
+    ],
+    "default_effects": {
+      "mana_change": -8,
+      "dp_change": 4,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 10,
+      "world_threat_delta": -3,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "monster_strike"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The monsters struck, and the dungeon learned to negotiate."
+    }
+  },
+  {
+    "storylet_id": "the_old_boss_retires",
+    "title": "The Old Boss Retires",
+    "category": "monster_life_boss",
+    "conditions": {
+      "requiredTags": [
+        "boss_promoted"
+      ],
+      "minTurn": 20
+    },
+    "priority": 64,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Your first boss, scarred and tired, asks to retire to the mossy ruins and tend the mushrooms.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "HONOR_THE_RETIREMENT",
+      "ASK_ONE_LAST_FIGHT",
+      "MAKE_THEM_A_TEACHER",
+      "REFUSE_THE_REQUEST"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 5,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 13,
+      "world_threat_delta": -4,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "boss_retired"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The old boss retired to the moss and tended mushrooms."
+    }
+  }
+]

@@ -1,0 +1,669 @@
+[
+  {
+    "storylet_id": "the_generous_pit",
+    "title": "The Generous Pit",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "trap_room"
+      ]
+    },
+    "priority": 60,
+    "cooldown": 4,
+    "repeatable": true,
+    "scene_goal": "A pit trap keeps returning dropped coins with interest, and the intruder has started feeding it on purpose.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "KEEP_THE_INTEREST",
+      "SWALLOW_THE_OFFERING",
+      "SPRING_IT_NOW",
+      "MAKE_IT_A_WISHING_PIT"
+    ],
+    "default_effects": {
+      "mana_change": 12,
+      "dp_change": 0,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Trap_Architecture": 3
+      },
+      "new_memory_tags": [
+        "generous_pit"
+      ],
+      "items_absorbed": [
+        "gold_coin"
+      ],
+      "events_summary_line": "The pit trap paid interest until somebody got greedy."
+    }
+  },
+  {
+    "storylet_id": "spikes_with_manners",
+    "title": "Spikes With Manners",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "trap_room",
+        "corridor"
+      ],
+      "affinities": {
+        "Trap_Architecture": 30
+      }
+    },
+    "priority": 63,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your spike trap triggers a half-second late, politely, and the intruder has noticed the courtesy.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "FIX_THE_TIMING",
+      "LEAN_INTO_COURTESY",
+      "DOUBLE_THE_SPIKES",
+      "APOLOGIZE_WITH_LOOT"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 4,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 3,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Trap_Architecture": 2
+      },
+      "new_memory_tags": [
+        "polite_spikes"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The spike trap's manners became local legend."
+    }
+  },
+  {
+    "storylet_id": "the_mimic_wants_a_raise",
+    "title": "The Mimic Wants a Raise",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "minMonsters": 2,
+      "roomKinds": [
+        "treasure_vault"
+      ]
+    },
+    "priority": 66,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Your mimic has eaten three adventurers' lunches and now demands better bait and Sundays off.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "GRANT_THE_RAISE",
+      "CALL_ITS_BLUFF",
+      "UPGRADE_THE_BAIT",
+      "PROMOTE_THE_MIMIC"
+    ],
+    "default_effects": {
+      "mana_change": -5,
+      "dp_change": 3,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "mimic_negotiation"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The mimic negotiated Sundays off and better bait."
+    }
+  },
+  {
+    "storylet_id": "riddle_of_the_locked_gate",
+    "title": "Riddle of the Locked Gate",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "locked_gate"
+      ]
+    },
+    "priority": 69,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "The locked gate demands a riddle's answer, but the intruder is answering with a crowbar and great confidence.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "HONOR_THE_RIDDLE",
+      "PUNISH_THE_CROWBAR",
+      "CHANGE_THE_RIDDLE",
+      "OPEN_FOR_STYLE"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 3,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": 0,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "gate_riddle"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The locked gate's riddle met a crowbar, and both learned something."
+    }
+  },
+  {
+    "storylet_id": "ambush_at_the_water_trough",
+    "title": "Ambush at the Water Trough",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "minMonsters": 3,
+      "characterIds": [
+        "bram_ironhart"
+      ]
+    },
+    "priority": 72,
+    "cooldown": 4,
+    "repeatable": true,
+    "scene_goal": "Your goblins have ambushed a knight at the trough, but he is offering them sandwiches and the ambush is collapsing into a picnic.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "ORDER_THE_ATTACK",
+      "ALLOW_THE_PICNIC",
+      "TAX_THE_SANDWICHES",
+      "RECRUIT_THE_KNIGHT"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 2,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 9,
+      "world_threat_delta": -3,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "goblin_picnic"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "An ambush dissolved into a picnic, to everyone's confusion."
+    }
+  },
+  {
+    "storylet_id": "the_floor_is_lava_adjacent",
+    "title": "The Floor Is Lava-Adjacent",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "trap_room"
+      ],
+      "affinities": {
+        "Trap_Architecture": 30
+      }
+    },
+    "priority": 60,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "A heated floor puzzle has the intruder hopping between safe tiles that keep politely rearranging themselves.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "RAISE_THE_HEAT",
+      "COOL_IT_DOWN",
+      "REARRANGE_FASTER",
+      "REWARD_THE_DANCER"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 4,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": -3,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Trap_Architecture": 3
+      },
+      "new_memory_tags": [
+        "lava_adjacent"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The heated floor taught an adventurer to dance."
+    }
+  },
+  {
+    "storylet_id": "poison_or_potion",
+    "title": "Poison or Potion",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "alchemy_lab"
+      ]
+    },
+    "priority": 63,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Two identical vials sit on a pedestal, one healing, one hilarious; the intruder is asking your opinion, which is new.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "TELL_THE_TRUTH",
+      "LIE_BEAUTIFULLY",
+      "SWAP_THE_VIALS",
+      "DRINK_NEITHER_ADVICE"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 0,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Alchemy_Spores": 2,
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "vial_test"
+      ],
+      "items_absorbed": [
+        "mystery_vial"
+      ],
+      "events_summary_line": "Two vials, one truth, and a dungeon with opinions."
+    }
+  },
+  {
+    "storylet_id": "the_spiderweb_toll",
+    "title": "The Spiderweb Toll",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "minMonsters": 1,
+      "roomKinds": [
+        "corridor",
+        "mossy_ruins"
+      ]
+    },
+    "priority": 66,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Your spider has webbed the corridor and is charging a toll in flies, secrets, or shiny buttons.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "ENFORCE_THE_TOLL",
+      "WAIVE_IT_FOR_THE_POOR",
+      "RAISE_THE_PRICE",
+      "CUT_THE_WEB"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 2,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 4,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "spider_toll"
+      ],
+      "items_absorbed": [
+        "shiny_button"
+      ],
+      "events_summary_line": "The spider's toll booth collected buttons and secrets."
+    }
+  },
+  {
+    "storylet_id": "dart_trap_symphony",
+    "title": "Dart Trap Symphony",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "characterIds": [
+        "lila_larkspur"
+      ],
+      "roomKinds": [
+        "trap_room"
+      ]
+    },
+    "priority": 69,
+    "cooldown": 4,
+    "repeatable": true,
+    "scene_goal": "Your dart traps fire in a rhythm the bard is transcribing; the intruder is dodging in time and enjoying it.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "CHANGE_THE_TEMPO",
+      "LET_THE_SONG_PLAY",
+      "ADD_A_FINALE",
+      "CHARGE_FOR_THE_CONCERT"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 3,
+      "npc_suspicion_delta": 2,
+      "npc_trust_delta": 7,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Trap_Architecture": 2
+      },
+      "new_memory_tags": [
+        "dart_symphony"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The dart traps played, and the bard took notes."
+    }
+  },
+  {
+    "storylet_id": "the_prisoners_bargain",
+    "title": "The Prisoner's Bargain",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "prison"
+      ],
+      "minTurn": 5
+    },
+    "priority": 72,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "A captured intruder in your prison offers a map to a rival dungeon in exchange for a door that opens outward.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "ACCEPT_THE_MAP",
+      "DEMAND_MORE",
+      "RELEASE_WITH_A_MARK",
+      "KEEP_THE_PRISONER"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 6,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "prisoner_bargain"
+      ],
+      "items_absorbed": [
+        "rival_dungeon_map"
+      ],
+      "events_summary_line": "A prisoner traded a rival's map for an open door."
+    }
+  },
+  {
+    "storylet_id": "gargoyle_statue_contest",
+    "title": "Gargoyle Statue Contest",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "minMonsters": 2,
+      "roomKinds": [
+        "torchlit_hall",
+        "mossy_ruins"
+      ]
+    },
+    "priority": 60,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Your gargoyle and a very still intruder are locked in a staring contest neither will concede.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "BREAK_THE_STARE",
+      "LET_IT_PLAY_OUT",
+      "JUDGE_THE_CONTEST",
+      "WAKE_THE_GARGOYLE"
+    ],
+    "default_effects": {
+      "mana_change": 2,
+      "dp_change": 2,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 5,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "statue_contest"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The gargoyle lost a staring contest to a statue-still thief."
+    }
+  },
+  {
+    "storylet_id": "the_treasure_that_breathes",
+    "title": "The Treasure That Breathes",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "characterIds": [
+        "cassian_rook"
+      ],
+      "roomKinds": [
+        "treasure_vault"
+      ],
+      "minMonsters": 1
+    },
+    "priority": 63,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "The vault's gold pile is rising and falling slowly, and Cassian has noticed before your mimic has.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "WAKE_THE_MIMIC",
+      "WARN_CASSIAN",
+      "LET_HIM_LEARN",
+      "SPLIT_THE_TAKE"
+    ],
+    "default_effects": {
+      "mana_change": 14,
+      "dp_change": 0,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Blood_Slaughter": 2
+      },
+      "new_memory_tags": [
+        "breathing_treasure"
+      ],
+      "items_absorbed": [
+        "gold_pile"
+      ],
+      "events_summary_line": "The treasure breathed, and Cassian reached anyway."
+    }
+  },
+  {
+    "storylet_id": "floodgate_diplomacy",
+    "title": "Floodgate Diplomacy",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "fungal_cavern",
+        "corridor"
+      ],
+      "minRooms": 5
+    },
+    "priority": 66,
+    "cooldown": 4,
+    "repeatable": true,
+    "scene_goal": "A sluice puzzle can drown the corridor, water the fungal cavern, or give the intruder a very memorable bath.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "FLOOD_THE_CORRIDOR",
+      "WATER_THE_FUNGI",
+      "GIVE_A_BATH",
+      "DRAIN_AND_DEAL"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 3,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 2,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 3
+      },
+      "new_memory_tags": [
+        "floodgate_choice"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The floodgate chose between drowning, gardening, and bathing."
+    }
+  },
+  {
+    "storylet_id": "the_alarm_that_cries_wolf",
+    "title": "The Alarm That Cries Wolf",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "minTurn": 8,
+      "roomKinds": [
+        "corridor",
+        "locked_gate"
+      ]
+    },
+    "priority": 69,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Your alarm bells have rung so often at rats that the intruder now ignores them \u2014 including the real one.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "RETRAIN_THE_ALARM",
+      "USE_THE_COMPLACENCY",
+      "SILENCE_THE_BELLS",
+      "ADD_A_SECOND_ALARM"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 4,
+      "npc_suspicion_delta": 5,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Trap_Architecture": 2
+      },
+      "new_memory_tags": [
+        "alarm_ignored"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The alarm cried wolf once too often, then told the truth."
+    }
+  },
+  {
+    "storylet_id": "bridge_of_questionable_rope",
+    "title": "Bridge of Questionable Rope",
+    "category": "traps_puzzles_ambush",
+    "conditions": {
+      "roomKinds": [
+        "trap_room",
+        "mossy_ruins"
+      ],
+      "minRooms": 4
+    },
+    "priority": 72,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "A rope bridge sways over your deepest pit while the intruder negotiates with gravity out loud.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "CUT_ONE_ROPE",
+      "STEADY_THE_BRIDGE",
+      "CHARGE_A_TOLL",
+      "SHAKE_IT_GENTLY"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 3,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": -5,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Trap_Architecture": 2,
+        "Blood_Slaughter": 1
+      },
+      "new_memory_tags": [
+        "rope_bridge"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Gravity won the negotiation at the rope bridge."
+    }
+  }
+]

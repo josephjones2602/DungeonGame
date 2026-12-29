@@ -1,0 +1,208 @@
+[
+  {
+    "storylet_id": "words_from_nowhere",
+    "title": "Words From Nowhere",
+    "category": "fourth_wall_suspicion",
+    "conditions": {
+      "minTurn": 2
+    },
+    "priority": 70,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "You spoke in strange modern terms \u2014 systems, prompts, players \u2014 and the intruder is now backing away, sword up, convinced you are possessed.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "EXPLAIN_YOURSELF",
+      "LEAN_INTO_POSSESSION",
+      "CHANGE_THE_SUBJECT",
+      "APOLOGIZE_IN_RIDDLE"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 12,
+      "npc_trust_delta": -6,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "strange_words"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Strange modern words convinced an intruder the core was possessed."
+    }
+  },
+  {
+    "storylet_id": "the_intruder_names_the_game",
+    "title": "The Intruder Names the Game",
+    "category": "fourth_wall_suspicion",
+    "conditions": {
+      "minTurn": 6
+    },
+    "priority": 73,
+    "cooldown": 9,
+    "repeatable": true,
+    "scene_goal": "An intruder whispers that none of this is real, that you are a game, and waits \u2014 terrified \u2014 to see if you agree.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "AGREE_AND_SMILE",
+      "DENY_EVERYTHING",
+      "ASK_WHAT_REAL_MEANS",
+      "OFFER_A_SAVE_POINT"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 2,
+      "npc_suspicion_delta": 13,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 3
+      },
+      "new_memory_tags": [
+        "fourth_wall_cracked"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "An intruder named the game and waited to see if the core agreed."
+    }
+  },
+  {
+    "storylet_id": "instructions_from_the_sky",
+    "title": "Instructions From the Sky",
+    "category": "fourth_wall_suspicion",
+    "conditions": {
+      "characterIds": [
+        "orin_vale",
+        "bram_ironhart"
+      ],
+      "minTurn": 4
+    },
+    "priority": 76,
+    "cooldown": 10,
+    "repeatable": true,
+    "scene_goal": "You repeated instructions that sounded written by an unseen hand; the mage is taking notes and the knight is praying.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "CLAIM_PROPHECY",
+      "BLAME_THE_WIND",
+      "CONFESS_THE_VOICE",
+      "SPEAK_ONLY_IN_RHYME"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 2,
+      "npc_suspicion_delta": 11,
+      "npc_trust_delta": -3,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "sky_instructions"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Instructions from nowhere set a mage scribbling and a knight praying."
+    }
+  },
+  {
+    "storylet_id": "the_prompt_injection",
+    "title": "The Prompt Injection",
+    "category": "fourth_wall_suspicion",
+    "conditions": {
+      "minInfamy": 20,
+      "minTurn": 8
+    },
+    "priority": 79,
+    "cooldown": 11,
+    "repeatable": true,
+    "scene_goal": "A hooded figure recites a formula meant to make you ignore your nature and obey; the dungeon itself seems to hold its breath.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "REJECT_THE_FORMULA",
+      "PRETEND_TO_OBEY",
+      "TURN_IT_BACK",
+      "ASK_WHO_TAUGHT_THEM"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 4,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": 2,
+      "world_threat_delta": 5,
+      "affinity_deltas": {
+        "Psychological_Deception": 3
+      },
+      "new_memory_tags": [
+        "injection_rejected"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A formula meant to override the core was recited, and refused."
+    }
+  },
+  {
+    "storylet_id": "everyone_looks_at_the_ceiling",
+    "title": "Everyone Looks at the Ceiling",
+    "category": "fourth_wall_suspicion",
+    "conditions": {
+      "minTurn": 10,
+      "minMonsters": 3
+    },
+    "priority": 82,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "You addressed someone who is not in the room \u2014 someone watching \u2014 and now every monster and intruder is staring at the ceiling.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "INTRODUCE_THE_WATCHER",
+      "PRETEND_IT_WAS_A_JOKE",
+      "WAVE_AT_THE_CEILING",
+      "NEVER_SPEAK_OF_IT"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 2,
+      "npc_suspicion_delta": 9,
+      "npc_trust_delta": 4,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 2
+      },
+      "new_memory_tags": [
+        "watcher_acknowledged"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The core addressed an unseen watcher, and everyone looked up."
+    }
+  }
+]

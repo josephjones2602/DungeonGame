@@ -1,0 +1,643 @@
+[
+  {
+    "storylet_id": "first_footsteps",
+    "title": "First Footsteps",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "maxTurn": 6,
+      "roomKinds": [
+        "starter_tunnel"
+      ]
+    },
+    "priority": 55,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "A lone scout crosses your threshold for the first time; decide whether your dungeon whispers, watches, or bares its teeth.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "WATCH_SILENTLY",
+      "WHISPER_WELCOME",
+      "RATTLE_THE_DARK",
+      "LEAVE_A_GIFT"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 0,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 2,
+      "world_threat_delta": 1,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "first_visitor"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The first visitor crossed the threshold and lived to describe it."
+    }
+  },
+  {
+    "storylet_id": "torchlight_arithmetic",
+    "title": "Torchlight Arithmetic",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "roomKinds": [
+        "corridor",
+        "torchlit_hall"
+      ],
+      "minRooms": 3
+    },
+    "priority": 58,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "An intruder counts doors, torches, and exits with professional care; mislead the count or earn respect by being honestly labyrinthine.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "SHIFT_A_CORRIDOR",
+      "LET_THEM_MAP",
+      "EXTINGUISH_ONE_TORCH",
+      "ADD_A_FALSE_DOOR"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 4,
+      "npc_suspicion_delta": 6,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "mapped"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A careful mapper left with a map that was almost true."
+    }
+  },
+  {
+    "storylet_id": "the_polite_knock",
+    "title": "The Polite Knock",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "minTurn": 2
+    },
+    "priority": 61,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Someone knocks on your entrance arch and waits, which is either diplomacy or the setup to a very good trap.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "ANSWER_IN_RIDDLE",
+      "OPEN_WITH_FANFARE",
+      "STAY_SILENT",
+      "KNOCK_BACK_TWICE"
+    ],
+    "default_effects": {
+      "mana_change": 3,
+      "dp_change": 0,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 0,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "polite_visitor"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A visitor knocked, and the dungeon, astonishingly, answered."
+    }
+  },
+  {
+    "storylet_id": "lost_and_lying_about_it",
+    "title": "Lost, and Lying About It",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "roomKinds": [
+        "corridor",
+        "mossy_ruins"
+      ]
+    },
+    "priority": 64,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "A boastful adventurer is hopelessly lost but performing confidence for an audience of nobody; guide, mock, or quietly rearrange the way out.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "GUIDE_THEM_OUT",
+      "MOCK_WITH_ECHOES",
+      "LOOP_THE_CORRIDOR",
+      "CHARGE_FOR_DIRECTIONS"
+    ],
+    "default_effects": {
+      "mana_change": 4,
+      "dp_change": 2,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": -3,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "lost_adventurer"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A lost adventurer exited insisting it was all part of the plan."
+    }
+  },
+  {
+    "storylet_id": "boot_prints_in_the_moss",
+    "title": "Boot Prints in the Moss",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "roomKinds": [
+        "mossy_ruins"
+      ],
+      "minTurn": 4
+    },
+    "priority": 67,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Fresh prints cross the mossy ruins toward your heart; the intruder is moving fast and light, and someone taught them your layout.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "FOLLOW_THE_PRINTS",
+      "GROW_OVER_THE_TRAIL",
+      "SET_AN_AMBUSH_POINT",
+      "CONFRONT_THE_SCOUT"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 3,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": 0,
+      "world_threat_delta": 3,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "layout_leaked"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Boot prints in the moss suggested somebody had been talking."
+    }
+  },
+  {
+    "storylet_id": "a_childs_drawing_on_the_wall",
+    "title": "A Child's Drawing on the Wall",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "minTurn": 3,
+      "roomKinds": [
+        "starter_tunnel",
+        "corridor"
+      ]
+    },
+    "priority": 55,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Someone small left a chalk drawing of you \u2014 a smiling orb with too many doors; decide what kind of monster gets drawn that way.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "PRESERVE_THE_DRAWING",
+      "ADD_A_DOOR_TO_IT",
+      "ERASE_IT_COLDLY",
+      "LEAVE_CHALK_BEHIND"
+    ],
+    "default_effects": {
+      "mana_change": 2,
+      "dp_change": 0,
+      "npc_suspicion_delta": -4,
+      "npc_trust_delta": 8,
+      "world_threat_delta": -2,
+      "affinity_deltas": {
+        "Dungeon_Ecology": 2
+      },
+      "new_memory_tags": [
+        "chalk_drawing"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A chalk drawing of the core appeared, smiling, with far too many doors."
+    }
+  },
+  {
+    "storylet_id": "the_cartographers_lunch",
+    "title": "The Cartographer's Lunch",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "wren_halloway"
+      ],
+      "minTurn": 3
+    },
+    "priority": 58,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Wren Halloway sits down mid-dungeon, unpacks a sandwich, and waits to see if you are the talkative kind of threat.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "JOIN_THE_LUNCH",
+      "STEAL_THE_SANDWICH",
+      "NEGOTIATE_THE_MAP",
+      "SCARE_HER_OFF"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": -3,
+      "npc_trust_delta": 7,
+      "world_threat_delta": -1,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "guild_scout_met"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The guild scout ate lunch in the dungeon and rated it a six."
+    }
+  },
+  {
+    "storylet_id": "smell_of_rain_and_iron",
+    "title": "Smell of Rain and Iron",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "bram_ironhart"
+      ],
+      "roomKinds": [
+        "torchlit_hall"
+      ]
+    },
+    "priority": 61,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "A knight enters dripping rainwater, sword sheathed, looking for a monster that stole a village bell \u2014 which your goblins absolutely did.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "RETURN_THE_BELL",
+      "DENY_EVERYTHING",
+      "BLAME_THE_GOBLINS",
+      "OFFER_A_TRADE"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 2,
+      "npc_suspicion_delta": 2,
+      "npc_trust_delta": 5,
+      "world_threat_delta": -2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "stolen_bell"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A rain-soaked knight came asking after a stolen village bell."
+    }
+  },
+  {
+    "storylet_id": "the_vaults_first_customer",
+    "title": "The Vault's First Customer",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "cassian_rook"
+      ],
+      "roomKinds": [
+        "treasure_vault"
+      ]
+    },
+    "priority": 64,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Cassian Rook finds your treasure vault and applauds, slowly, like a man reviewing a restaurant he intends to rob.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "CHARGE_ADMISSION",
+      "BAIT_THE_VAULT",
+      "OFFER_A_DEAL",
+      "SPRING_THE_TRAP"
+    ],
+    "default_effects": {
+      "mana_change": 6,
+      "dp_change": 0,
+      "npc_suspicion_delta": 4,
+      "npc_trust_delta": 3,
+      "world_threat_delta": 2,
+      "affinity_deltas": {
+        "Trap_Architecture": 2
+      },
+      "new_memory_tags": [
+        "greedy_loot"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Cassian Rook appraised the vault and found it rob-worthy."
+    }
+  },
+  {
+    "storylet_id": "spores_on_the_wind",
+    "title": "Spores on the Wind",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "mirela_thistledown"
+      ],
+      "roomKinds": [
+        "fungal_cavern"
+      ]
+    },
+    "priority": 67,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "A sweet, sleepy scent drifts from the fungal cavern as Professor Thistledown arrives with jars, questions, and no survival instinct whatsoever.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "OFFER_A_SAMPLE",
+      "WARN_HER_BACK",
+      "LET_THE_SPORES_TALK",
+      "TRADE_REAGENTS"
+    ],
+    "default_effects": {
+      "mana_change": 8,
+      "dp_change": 0,
+      "npc_suspicion_delta": -2,
+      "npc_trust_delta": 8,
+      "world_threat_delta": 0,
+      "affinity_deltas": {
+        "Alchemy_Spores": 3
+      },
+      "new_memory_tags": [
+        "spore_bloom"
+      ],
+      "items_absorbed": [
+        "spore_sample"
+      ],
+      "events_summary_line": "The mycologist arrived with empty jars and left with full ones."
+    }
+  },
+  {
+    "storylet_id": "a_thief_in_the_walls",
+    "title": "A Thief in the Walls",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "sable_finch"
+      ],
+      "minRooms": 4
+    },
+    "priority": 55,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Something moves inside your walls \u2014 Sable Finch has found the maintenance gaps you didn't know you had.",
+    "relevant_facts_keys": [
+      "mana",
+      "threat",
+      "memory_tags",
+      "character_name",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "SEAL_THE_GAPS",
+      "HIRE_THE_THIEF",
+      "FOLLOW_QUIETLY",
+      "RATTLE_THE_WALLS"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 4,
+      "npc_suspicion_delta": 7,
+      "npc_trust_delta": -2,
+      "world_threat_delta": 2,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "wall_gaps_found"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "A thief traveled through the walls like a rumor with lockpicks."
+    }
+  },
+  {
+    "storylet_id": "the_mage_measures_twice",
+    "title": "The Mage Measures Twice",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "orin_vale"
+      ],
+      "roomKinds": [
+        "runic_chamber",
+        "library"
+      ]
+    },
+    "priority": 58,
+    "cooldown": 8,
+    "repeatable": true,
+    "scene_goal": "Orin Vale is chalking equations on your runic chamber floor and muttering about your mana flow's posture.",
+    "relevant_facts_keys": [
+      "threat",
+      "infamy",
+      "memory_tags",
+      "affinity_dominant",
+      "room_name"
+    ],
+    "allowed_outcomes": [
+      "LET_HIM_MEASURE",
+      "CORRECT_HIS_MATH",
+      "SPARK_A_WARNING",
+      "ASK_FOR_AN_UPGRADE"
+    ],
+    "default_effects": {
+      "mana_change": 5,
+      "dp_change": 3,
+      "npc_suspicion_delta": 3,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 1,
+      "affinity_deltas": {
+        "Arcane_Engineering": 3
+      },
+      "new_memory_tags": [
+        "mage_peer_review"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Orin Vale peer-reviewed the dungeon and found it fascinating."
+    }
+  },
+  {
+    "storylet_id": "dawn_at_the_gate",
+    "title": "Dawn at the Gate",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "seraphine_voss"
+      ],
+      "minThreat": 20
+    },
+    "priority": 61,
+    "cooldown": 5,
+    "repeatable": true,
+    "scene_goal": "Seraphine Voss arrives at first light with a ledger, a shield, and questions phrased like verdicts.",
+    "relevant_facts_keys": [
+      "mana",
+      "dp",
+      "character_name",
+      "trust",
+      "suspicion"
+    ],
+    "allowed_outcomes": [
+      "SUBMIT_TO_AUDIT",
+      "DEFIANT_SILENCE",
+      "SHOW_MERCY_EVIDENCE",
+      "HIDE_THE_BODIES"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 10,
+      "npc_trust_delta": -4,
+      "world_threat_delta": 5,
+      "affinity_deltas": {},
+      "new_memory_tags": [
+        "paladin_audit"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "The paladin inquisitor opened her ledger at the dungeon gate."
+    }
+  },
+  {
+    "storylet_id": "the_bards_first_verse",
+    "title": "The Bard's First Verse",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "lila_larkspur"
+      ],
+      "minInfamy": 10
+    },
+    "priority": 64,
+    "cooldown": 6,
+    "repeatable": true,
+    "scene_goal": "Lila Larkspur is already composing in your entry hall, rhyming your name with something unflattering.",
+    "relevant_facts_keys": [
+      "memory_tags",
+      "affinity_dominant",
+      "monster_count",
+      "room_name",
+      "threat"
+    ],
+    "allowed_outcomes": [
+      "FEED_HER_A_LEGEND",
+      "CORRECT_THE_RHYME",
+      "CHARGE_FOR_THE_STORY",
+      "CHASE_HER_OUT"
+    ],
+    "default_effects": {
+      "mana_change": 0,
+      "dp_change": 0,
+      "npc_suspicion_delta": 2,
+      "npc_trust_delta": 6,
+      "world_threat_delta": 3,
+      "affinity_deltas": {
+        "Psychological_Deception": 2
+      },
+      "new_memory_tags": [
+        "bard_song"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Lila Larkspur began a ballad the dungeon would have to live up to."
+    }
+  },
+  {
+    "storylet_id": "bells_without_wind",
+    "title": "Bells Without Wind",
+    "category": "intrusion_exploration",
+    "conditions": {
+      "characterIds": [
+        "vesper_nyx"
+      ],
+      "minInfamy": 25
+    },
+    "priority": 67,
+    "cooldown": 7,
+    "repeatable": true,
+    "scene_goal": "Tiny bells chime in an empty corridor, and Vesper Nyx is simply there, veiled, patient, and far too pleased with you.",
+    "relevant_facts_keys": [
+      "mana",
+      "memory_tags",
+      "character_name",
+      "fear",
+      "greed"
+    ],
+    "allowed_outcomes": [
+      "HEAR_THE_OFFER",
+      "REFUSE_THE_CHOIR",
+      "ASK_ABOUT_THE_MASTER",
+      "DRIVE_HER_OUT"
+    ],
+    "default_effects": {
+      "mana_change": 10,
+      "dp_change": 0,
+      "npc_suspicion_delta": 8,
+      "npc_trust_delta": -3,
+      "world_threat_delta": 4,
+      "affinity_deltas": {
+        "Chaos_Synthesis": 2
+      },
+      "new_memory_tags": [
+        "core_cult_noticed"
+      ],
+      "items_absorbed": [],
+      "events_summary_line": "Vesper Nyx arrived with bells, gifts, and hooks."
+    }
+  }
+]
