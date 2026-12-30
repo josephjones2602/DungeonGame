@@ -7,7 +7,10 @@
  * editing is keyboard-first (KEYMAP, carved on the rune tablet beside
  * the Core, duplicated in the tutorial alcove), and pointing manipulates
  * anything it lands on (creatures, traps, gates, rooms, discoveries, the
- * Core, the entrance, items, decorations, stations, tablet). Tab/G pulls
+ * Core, the entrance, items, decorations, stations, tablet, plot drops).
+ * M toggles the whole-dungeon overview cutaway (VR B/Y/thumbstick),
+ * [ ] shifts the focus floor for viewing/digging, R re-rolls the dig
+ * shape, B designates a boss room, N builds its stair down. Tab/G pulls
  * up the read-only stat screen. Rooms are 6m cells with 4.5m walls,
  * people are 0.65x, camera fov 55 — and the Core assembly migrates to
  * the back room (state.coreRoomId) whenever a new room is built. The
@@ -51,6 +54,7 @@ World.create(
     audio,
     onToast: (message) => scene.showToast(message),
     getCoreAnchor: () => scene.coreRoomAnchor,
+    onOverviewChange: (on) => scene.setOverview(on),
   });
 
   // ECS mirror of headline state for IWSDK tooling (ecs query / set-component).

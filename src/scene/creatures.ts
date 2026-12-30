@@ -7,6 +7,9 @@
  * them by PEOPLE_SCALE (0.65) against the 6m/4.5m rooms, so people read
  * small in a grand dungeon. The Guild Inspector and enforcement elite
  * stand out by colour, hat, seal glow, and banners — not bulk.
+ * Adventurer gear follows threatLevel (see threatAppearance): ragged
+ * browns at threat 1 up to radiant/ominous aura + banner at 6+, so a
+ * party's danger reads at a glance and in the whole-dungeon overview.
  * Each group exposes animatable parts on userData:
  *   { jaw?, armL?, armR?, head?, body? }
  * The scene animates the whole group (bob/hop/wiggle) plus the jaw/arms.
@@ -106,10 +109,143 @@ function bossify(group: Group, topY: number, style: 'crown' | 'horns' | 'both'):
 }
 
 /* ------------------------------------------------------------------ */
+/* Threat appearance (pure; pinned by tests/controls.test.ts)          */
+/* ------------------------------------------------------------------ */
+
+export interface ThreatAppearance {
+  /** Normalised band: 1..6 (6 means 6+). */
+  band: number;
+  /** Armour / torso colour. */
+  armor: string;
+  /** Plume, tabard, banner, and weapon-glow colour. */
+  accent: string;
+  /** Weapon length multiplier. */
+  weaponScale: number;
+  /** Weapon/staff glow strength 0..1. */
+  glow: number;
+  /** Helmet plume (leaders earn one a band early). */
+  plume: boolean;
+  /** Back banner (radiant bands, and high-threat leaders). */
+  banner: boolean;
+  /** Aura ring/mote intensity 0..~1.4. */
+  aura: number;
+  /** Whole-model scale multiplier on top of PEOPLE_SCALE. */
+  scale: number;
+  /** Diegetic band name: ragged/leather/iron/steel/gilded/radiant. */
+  label: string;
+}
+
+const THREAT_BANDS: ReadonlyArray<Omit<ThreatAppearance, 'band'>> = [
+  // 1: ragged browns, no plume, short dull weapon.
+  { armor: '#6b4a2f', accent: '#8a6a44', weaponScale: 0.8, glow: 0, plume: false, banner: false, aura: 0, scale: 0.96, label: 'ragged' },
+  // 2: boiled leather.
+  { armor: '#7a4a2b', accent: '#a63d40', weaponScale: 0.95, glow: 0, plume: false, banner: false, aura: 0, scale: 1, label: 'leather' },
+  // 3: iron, faint weapon sheen.
+  { armor: '#8a8f99', accent: '#5c6068', weaponScale: 1.05, glow: 0.15, plume: false, banner: false, aura: 0, scale: 1.02, label: 'iron' },
+  // 4: bright steel + plume.
+  { armor: '#b9bec9', accent: '#3d6ea6', weaponScale: 1.2, glow: 0.35, plume: true, banner: false, aura: 0.15, scale: 1.05, label: 'steel' },
+  // 5: gilded plate, glowing weapon.
+  { armor: '#c9a227', accent: '#fff3c8', weaponScale: 1.35, glow: 0.7, plume: true, banner: false, aura: 0.45, scale: 1.09, label: 'gilded' },
+  // 6+: radiant/ominous — pale plate, red accent, aura + banner.
+  { armor: '#d8d2e8', accent: '#ff4455', weaponScale: 1.55, glow: 1, plume: true, banner: true, aura: 1, scale: 1.14, label: 'radiant' },
+];
+
+/**
+ * Pure threat -> look preset. Missing/invalid threat reads as band 1
+ * (the pre-threat engine's parties). Above 6 the aura, weapon, and
+ * scale keep growing a little, capped, so an extreme party still
+ * out-reads a merely radiant one in overview. Leaders stand out:
+ * plume from band 2, banner from band 5, slightly larger.
+ */
+export function threatAppearance(
+  threatLevel: number | undefined | null,
+  opts: { leader?: boolean } = {},
+): ThreatAppearance {
+  const raw =
+    typeof threatLevel === 'number' && Number.isFinite(threatLevel)
+      ? threatLevel
+      : 1;
+  const band = Math.max(1, Math.min(6, Math.round(raw)));
+  const base = THREAT_BANDS[band - 1];
+  const over = Math.max(0, raw - 6);
+  const leader = opts.leader === true;
+  return {
+    band,
+    armor: base.armor,
+    accent: base.accent,
+    weaponScale: Math.min(1.85, base.weaponScale + over * 0.06),
+    glow: base.glow,
+    plume: base.plume || (leader && band >= 2),
+    banner: base.banner || (leader && band >= 5),
+    aura: Math.min(1.4, base.aura + over * 0.1),
+    scale: Math.min(1.24, base.scale + over * 0.02) * (leader ? 1.06 : 1),
+    label: base.label,
+  };
+}
+
+/** Boss-room / floor-boss theme colour (keyword-matched, stable). */
+export function bossThemeColor(theme: string | undefined | null): string {
+  const t = (theme ?? '').toLowerCase();
+  if (/fire|flame|ember|ash|magma|forge/.test(t)) return '#ff7a1a';
+  if (/frost|ice|winter|grave|bone|death|tomb/.test(t)) return '#7fe7ff';
+  if (/fung|spore|moss|rot|swamp/.test(t)) return '#59ffc0';
+  if (/gold|treasure|greed|vault/.test(t)) return '#ffd94d';
+  if (/blood|war|rage|iron|blade/.test(t)) return '#ff4455';
+  if (/void|shadow|dark|night|dream/.test(t)) return '#9a6bff';
+  if (/water|drown|deep|tide/.test(t)) return '#2fd8c8';
+  if (/rune|arcane|star|moon/.test(t)) return '#c44dff';
+  return '#ffb84d';
+}
+
+/** Aura ring + orbiting motes; intensity scales size/opacity/count. */
+function addAura(group: Group, color: string, intensity: number): void {
+  if (intensity <= 0) return;
+  const ring = voxelBox(
+    colorMaterial(color, {
+      basic: true,
+      transparent: true,
+      opacity: Math.min(0.75, 0.25 + intensity * 0.4),
+    }),
+    1.05 + intensity * 0.35,
+    0.04,
+    1.05 + intensity * 0.35,
+    0,
+    0.03,
+    0,
+    Math.PI / 4,
+  );
+  ring.name = 'threat-aura';
+  group.add(ring);
+  const motes = Math.round(3 + intensity * 5);
+  for (let i = 0; i < motes; i++) {
+    const a = (i / motes) * Math.PI * 2;
+    const mote = voxelSphere(
+      colorMaterial(color, { basic: true, transparent: true, opacity: 0.85 }),
+      0.045 + intensity * 0.03,
+      Math.cos(a) * (0.5 + intensity * 0.18),
+      0.55 + (i % 3) * 0.42,
+      Math.sin(a) * (0.5 + intensity * 0.18),
+    );
+    mote.name = 'threat-aura';
+    group.add(mote);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Monsters                                                            */
 /* ------------------------------------------------------------------ */
 
-export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
+export interface MonsterMeshOptions {
+  /** Floor boss: imposing, theme-coloured, banner + aura. */
+  floorBoss?: boolean;
+  bossTheme?: string;
+}
+
+export function buildMonsterMesh(
+  species: MonsterSpecies,
+  stage: 1 | 2,
+  opts: MonsterMeshOptions = {},
+): Group {
   const g = new Group();
   const parts: CreatureParts = {};
   let topY = 1;
@@ -388,6 +524,20 @@ export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
   if (stage === 2) {
     bossify(g, topY, species === 'gargoyle' || species === 'spider' ? 'horns' : 'crown');
   }
+  if (opts.floorBoss) {
+    // Floor boss: distinct from a promoted boss — theme banner, aura,
+    // extra bulk, crown AND horns whatever the species.
+    const theme = bossThemeColor(opts.bossTheme);
+    g.scale.multiplyScalar(1.3);
+    crown(g, topY + 0.08, 1.25);
+    horns(g, topY, 0.36, theme);
+    cbox(g, '#3a2c1c', 0.08, 1.9, 0.08, 0, topY + 0.35, -0.42);
+    cbox(g, theme, 0.72, 0.95, 0.05, 0, topY + 0.55, -0.45);
+    const seal = voxelSphere(colorMaterial('#ffffff', { basic: true }), 0.13, 0, topY + 0.62, -0.45);
+    g.add(seal);
+    addAura(g, theme, 1.15);
+    g.userData.floorBoss = true;
+  }
   g.userData.parts = parts;
   // Local (pre-boss-scale) height: the HP bar is a child of the scaled group.
   g.userData.topY = topY;
@@ -448,6 +598,10 @@ export interface IntruderMeshOptions {
   inspector?: boolean;
   /** Guild enforcement elite: dark armour, red plume, back banner. */
   enforcement?: boolean;
+  /** Party threat level: drives armour/plume/aura via threatAppearance. */
+  threatLevel?: number;
+  /** Party leader: plume/banner a band early, slightly larger. */
+  leader?: boolean;
 }
 
 export function buildIntruderMesh(
@@ -456,6 +610,23 @@ export function buildIntruderMesh(
   opts: IntruderMeshOptions = {},
 ): Group {
   const look = lookFor(role, name);
+  // Threat gear overrides role colours (inspector/enforcement keep
+  // their guild look). Role still decides hat/gear silhouette.
+  const threat =
+    opts.threatLevel !== undefined && !opts.inspector && !opts.enforcement
+      ? threatAppearance(opts.threatLevel, { leader: opts.leader })
+      : null;
+  if (threat) {
+    look.torso = threat.armor;
+    look.accent = threat.accent;
+    if (look.hat === 'helmet' || look.hat === 'cap') look.hatColor = threat.armor;
+    if (threat.band === 1) look.legs = '#4d4030'; // ragged browns
+  }
+  const weaponScale = threat?.weaponScale ?? 1;
+  const weaponMat =
+    threat && threat.glow >= 0.5
+      ? colorMaterial(threat.accent, { basic: true })
+      : null;
   const g = new Group();
   const parts: CreatureParts = {};
 
@@ -493,7 +664,9 @@ export function buildIntruderMesh(
     case 'helmet': {
       cbox(head, look.hatColor, 0.52, 0.3, 0.5, 0, 0.2, 0);
       cbox(head, look.hatColor, 0.54, 0.08, 0.52, 0, 0.06, 0); // brim
-      if (look.accent) cbox(head, look.accent, 0.1, 0.3, 0.44, 0, 0.46, 0); // plume
+      // Plume only when threat/leader earns it (or pre-threat guild look).
+      if (threat ? threat.plume : look.accent)
+        cbox(head, look.accent ?? '#a63d40', 0.1, 0.34, 0.48, 0, 0.48, 0);
       break;
     }
     case 'hood': {
@@ -541,20 +714,25 @@ export function buildIntruderMesh(
 
   switch (look.gear) {
     case 'sword-shield': {
-      cbox(armR, '#b9bec9', 0.07, 0.62, 0.03, 0, -0.92, 0.06);
+      const bladeLen = 0.62 * weaponScale;
+      if (weaponMat) box(armR, weaponMat, 0.08, bladeLen, 0.035, 0, -0.62 - bladeLen / 2, 0.06);
+      else cbox(armR, '#b9bec9', 0.07, bladeLen, 0.03, 0, -0.62 - bladeLen / 2, 0.06);
       cbox(armR, '#c9a227', 0.22, 0.06, 0.06, 0, -0.62, 0.06);
       const shield = cbox(armL, look.accent ?? '#7a4a2b', 0.44, 0.56, 0.07, -0.08, -0.42, 0.14);
       shield.rotation.y = 0.25;
       break;
     }
-    case 'dagger':
-      cbox(armR, '#b9bec9', 0.05, 0.34, 0.02, 0, -0.78, 0.05);
+    case 'dagger': {
+      const bladeLen = 0.34 * weaponScale;
+      if (weaponMat) box(armR, weaponMat, 0.06, bladeLen, 0.03, 0, -0.62 - bladeLen / 2, 0.05);
+      else cbox(armR, '#b9bec9', 0.05, bladeLen, 0.02, 0, -0.62 - bladeLen / 2, 0.05);
       break;
+    }
     case 'staff': {
       cbox(armR, '#5c4023', 0.06, 1.5, 0.06, 0.06, -0.35, 0.06);
       const staffGlow = voxelSphere(
         colorMaterial(look.accent ?? '#7fe7ff', { basic: true }),
-        0.12,
+        0.12 * (0.8 + weaponScale * 0.35),
         0.06,
         0.48,
         0.06,
@@ -577,13 +755,31 @@ export function buildIntruderMesh(
       break;
     }
     case 'bow': {
-      const bow = cbox(armL, '#5c4023', 0.05, 0.95, 0.05, -0.05, -0.45, 0.16);
+      const bow = cbox(armL, '#5c4023', 0.05, 0.95 * weaponScale, 0.05, -0.05, -0.45, 0.16);
       bow.rotation.z = 0.12;
       cbox(g, '#4a3520', 0.16, 0.5, 0.16, 0.18, 0.98, -0.26); // quiver
       break;
     }
     case 'none':
       break;
+  }
+
+  if (threat) {
+    // Plume for non-helmet silhouettes, banner + aura at high bands,
+    // and the band's slight scale (scene reads group.scale.x).
+    if (threat.plume && look.hat !== 'helmet') {
+      cbox(head, threat.accent, 0.1, 0.36, 0.46, 0, 0.52, -0.04);
+    }
+    if (threat.banner) {
+      cbox(g, '#3a2c1c', 0.07, 1.6, 0.07, 0, 1.45, -0.32);
+      cbox(g, threat.accent, 0.56, 0.78, 0.05, 0, 1.82, -0.34);
+      cbox(g, threat.armor, 0.2, 0.2, 0.06, 0, 1.9, -0.34);
+      g.userData.topY = 2.25;
+    }
+    addAura(g, threat.accent, threat.aura);
+    g.scale.multiplyScalar(threat.scale);
+    g.userData.threatBand = threat.band;
+    g.userData.threatLabel = threat.label;
   }
 
   if (opts.inspector) {
@@ -615,6 +811,7 @@ export function buildIntruderMesh(
   }
 
   g.userData.parts = parts;
-  if (!opts.inspector && !opts.enforcement) g.userData.topY = 1.7;
+  if (!opts.inspector && !opts.enforcement && g.userData.topY === undefined)
+    g.userData.topY = 1.7;
   return g;
 }

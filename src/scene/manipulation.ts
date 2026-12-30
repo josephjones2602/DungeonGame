@@ -30,6 +30,7 @@
  * | tablet     | pull up stat screen       | any: pull up stat screen |
  * | station    | practice the station      | any: practice            |
  * | statPanel  | close stat screen         | any: close               |
+ * | drop       | read plot drop            | any: read/collect        |
  */
 import type { ToolId } from './keymap.js';
 
@@ -43,7 +44,8 @@ export type ManipulateKind =
   | 'core'
   | 'entrance'
   | 'item'
-  | 'decoration';
+  | 'decoration'
+  | 'drop';
 
 export type ClickKind =
   | ManipulateKind
@@ -73,7 +75,8 @@ export type ClickAction =
   | 'dig'
   | 'toggle-stat-screen'
   | 'close-stat-screen'
-  | 'practice';
+  | 'practice'
+  | 'read-drop';
 
 /** The action a click on `kind` means while `tool` is selected. */
 export function clickActionFor(kind: ClickKind, tool: ToolId): ClickAction {
@@ -112,13 +115,15 @@ export function clickActionFor(kind: ClickKind, tool: ToolId): ClickAction {
       return 'practice';
     case 'statPanel':
       return 'close-stat-screen';
+    case 'drop':
+      return 'read-drop';
   }
 }
 
 /** Every click kind the scene/controls must wire (audit list). */
 export const CLICK_KINDS: readonly ClickKind[] = [
   'monster', 'adventurer', 'trap', 'gate', 'room', 'discovery', 'core',
-  'entrance', 'item', 'decoration', 'ghost', 'tablet', 'station',
+  'entrance', 'item', 'decoration', 'ghost', 'tablet', 'station', 'drop',
   'statPanel',
 ];
 

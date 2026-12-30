@@ -46,6 +46,26 @@ import {
   fallbackStatScreen,
   paginateStatScreen,
 } from '../src/scene/statScreen';
+import { bossThemeColor, threatAppearance } from '../src/scene/creatures';
+import {
+  FLOOR_DROP,
+  baseFloorOf,
+  deepestKnownFloor,
+  droppedItemsOf,
+  engineCandidates,
+  engineFootprint,
+  floorYOffset,
+  lockLabelFor,
+  normalizeFootprint,
+  roomCells,
+} from '../src/scene/contract';
+import {
+  attackerColor,
+  frameDungeon,
+  markerKindForCreature,
+  markerStyleFor,
+  threatPips,
+} from '../src/scene/overview';
 
 describe('KEYMAP completeness', () => {
   it('binds every tool to 1-9 in order', () => {
@@ -426,5 +446,205 @@ describe('stat screen model', () => {
     expect(all).toContain('GUILD INSPECTOR');
     expect(all).toContain('The Way Stays Open');
     expect(all).toContain('discovered');
+  });
+});
+
+
+describe('floors/shapes/overview keys', () => {
+  it('binds M overview, R reroll, [ ] floor focus, B boss, N stair', () => {
+    expect(bindingById('zoom-out')?.codes).toEqual(['KeyM']);
+    expect(bindingForKey('KeyM', false)?.id).toBe('zoom-out');
+    expect(bindingById('reroll-shape')?.codes).toEqual(['KeyR']);
+    expect(bindingForKey('KeyR', false)?.id).toBe('reroll-shape');
+    expect(bindingById('floor-up')?.codes).toEqual(['BracketLeft', 'PageUp']);
+    expect(bindingById('floor-down')?.codes).toEqual(['BracketRight', 'PageDown']);
+    expect(bindingForKey('BracketRight', false)?.id).toBe('floor-down');
+    expect(bindingForKey('PageUp', false)?.id).toBe('floor-up');
+    expect(bindingById('designate-boss')?.codes).toEqual(['KeyB']);
+    expect(bindingById('build-stair')?.codes).toEqual(['KeyN']);
+    // C/V resonance keys untouched by the new bindings.
+    expect(bindingForKey('KeyC', false)?.id).toBe('crouch');
+    expect(bindingForKey('KeyV', false)?.id).toBe('jump');
+  });
+});
+
+describe('threat appearance bands', () => {
+  it('ragged -> leather -> iron -> steel+plume -> gilded -> radiant', () => {
+    const bands = [1, 2, 3, 4, 5, 6].map((t) => threatAppearance(t));
+    expect(bands.map((b) => b.label)).toEqual([
+      'ragged', 'leather', 'iron', 'steel', 'gilded', 'radiant',
+    ]);
+    expect(bands[0].plume).toBe(false);
+    expect(bands[0].aura).toBe(0);
+    expect(bands[0].glow).toBe(0);
+    expect(bands[3].plume).toBe(true); // steel earns the plume
+    expect(bands[4].glow).toBeGreaterThan(0.5); // gilded glow weapon
+    expect(bands[5].banner).toBe(true); // radiant banner + aura
+    expect(bands[5].aura).toBeGreaterThanOrEqual(1);
+    // Weapon, aura, and scale grow monotonically with threat.
+    for (let i = 1; i < bands.length; i++) {
+      expect(bands[i].weaponScale).toBeGreaterThan(bands[i - 1].weaponScale);
+      expect(bands[i].scale).toBeGreaterThan(bands[i - 1].scale);
+      expect(bands[i].aura).toBeGreaterThanOrEqual(bands[i - 1].aura);
+    }
+    // Armour colour actually changes every band (readable in overview).
+    expect(new Set(bands.map((b) => b.armor)).size).toBe(6);
+  });
+
+  it('clamps, defaults missing threat to ragged, grows past 6 capped', () => {
+    expect(threatAppearance(undefined).band).toBe(1);
+    expect(threatAppearance(0).band).toBe(1);
+    expect(threatAppearance(9).band).toBe(6);
+    expect(threatAppearance(9).aura).toBeGreaterThan(threatAppearance(6).aura);
+    expect(threatAppearance(30).aura).toBeLessThanOrEqual(1.4);
+    expect(threatAppearance(30).scale).toBeLessThanOrEqual(1.24);
+  });
+
+  it('leaders stand out: plume early, banner at gilded, larger', () => {
+    expect(threatAppearance(2, { leader: true }).plume).toBe(true);
+    expect(threatAppearance(2).plume).toBe(false);
+    expect(threatAppearance(5, { leader: true }).banner).toBe(true);
+    expect(threatAppearance(3, { leader: true }).scale)
+      .toBeGreaterThan(threatAppearance(3).scale);
+  });
+
+  it('boss theme colours are stable per keyword', () => {
+    expect(bossThemeColor('ember forge')).toBe('#ff7a1a');
+    expect(bossThemeColor('frost tomb')).toBe('#7fe7ff');
+    expect(bossThemeColor(undefined)).toBe('#ffb84d');
+    expect(bossThemeColor('fungal rot')).toBe(bossThemeColor('spore swamp'));
+  });
+});
+
+describe('overview markers + framing', () => {
+  it('assigns attacker/defender/boss/core/entrance/drop markers', () => {
+    expect(markerKindForCreature({ side: 'intruder' })).toBe('attacker');
+    expect(markerKindForCreature({ side: 'monster', faction: 'rival' }))
+      .toBe('attacker');
+    expect(markerKindForCreature({ side: 'monster', faction: 'dungeon' }))
+      .toBe('defender');
+    expect(markerKindForCreature({
+      side: 'monster', faction: 'dungeon', isFloorBoss: true,
+    })).toBe('boss');
+    // Attackers red/orange, defenders teal, core gold, entrance cyan.
+    expect(markerStyleFor('attacker').color).toMatch(/^#ff/);
+    expect(attackerColor(7)).toBe('#ff7a1a');
+    expect(markerStyleFor('defender').color).toBe('#2fd8c8');
+    expect(markerStyleFor('core').color).toBe('#ffd94d');
+    expect(markerStyleFor('entrance').color).toBe('#7fe7ff');
+    expect(threatPips(3)).toContain('◆◆◆');
+    expect(threatPips(undefined)).toBe('');
+  });
+
+  it('frames every floor: eye rises/pulls back as dungeon grows', () => {
+    const small = frameDungeon([{ x: 0, z: 0, floor: 0 }]);
+    const wide = frameDungeon([
+      { x: -4, z: -4, floor: 0 }, { x: 4, z: 4, floor: 0 },
+    ]);
+    const deep = frameDungeon([
+      { x: 0, z: -2, floor: 0 }, { x: 0, z: 2, floor: 2 },
+    ]);
+    expect(wide.radius).toBeGreaterThan(small.radius);
+    expect(wide.eye.y).toBeGreaterThan(small.eye.y);
+    expect(wide.eye.z).toBeGreaterThan(small.eye.z);
+    expect(deep.floors).toEqual([0, 2]);
+    // Centre sits between stacked floors; eye above and south of it.
+    expect(deep.center.y).toBeLessThan(0);
+    expect(deep.eye.y).toBeGreaterThan(deep.center.y);
+    expect(deep.eye.z).toBeGreaterThan(deep.center.z);
+    // Empty dungeon still frames the origin.
+    expect(frameDungeon([]).floors).toEqual([0]);
+  });
+});
+
+describe('floor/shape contract helpers', () => {
+  const room = (over: Record<string, unknown>) => ({
+    id: 'r', kind: 'chamber', name: 'R', x: 0, z: 0, floor: 0,
+    cells: [{ x: 0, z: 0 }], ...over,
+  }) as never;
+
+  it('floor Y offsets stack downward from the base floor', () => {
+    expect(FLOOR_DROP).toBe(7);
+    expect(floorYOffset(0, 0)).toBe(0);
+    expect(floorYOffset(1, 0)).toBe(-7);
+    expect(floorYOffset(2, 0)).toBe(-14);
+    expect(baseFloorOf([room({ floor: 1 }), room({ floor: 0 })])).toBe(0);
+    expect(baseFloorOf([])).toBe(0);
+  });
+
+  it('roomCells returns footprint, de-duplicated, anchor fallback', () => {
+    expect(roomCells(room({
+      cells: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }],
+    }))).toEqual([{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }]);
+    expect(roomCells(room({ x: 3, z: -2, cells: [] })))
+      .toEqual([{ x: 3, z: -2 }]);
+  });
+
+  it('lock label is derived wording except entrance/tutorial', () => {
+    expect(lockLabelFor(room({ kind: 'chamber' }))).toContain('adventurers near');
+    expect(lockLabelFor(room({ kind: 'entrance' }))).toContain('sealed');
+    expect(lockLabelFor(room({ kind: 'tutorial' }))).toContain('sealed');
+  });
+
+  it('ghost footprint normalisation + engineFootprint precedence', () => {
+    expect(normalizeFootprint([{ x: 1, z: 2 }, { x: 1, z: 2 }], { x: 0, z: 0 }))
+      .toEqual([{ x: 1, z: 2 }]);
+    expect(normalizeFootprint({ cells: [{ x: 2, z: 0 }] }, { x: 0, z: 0 }))
+      .toEqual([{ x: 2, z: 0 }]);
+    expect(normalizeFootprint(undefined, { x: 4, z: 5 }))
+      .toEqual([{ x: 4, z: 5 }]);
+    const engine = {
+      footprintFor: () => ({
+        cells: [{ x: 0, z: 1 }, { x: 1, z: 1 }],
+        shapeId: 'domino', manaCost: 22, dpCost: 3,
+      }),
+    } as never;
+    const fp = engineFootprint(engine, 'chamber', 0, 1, { floor: 1, reroll: 2 });
+    expect(fp.cells).toHaveLength(2);
+    expect(fp.shapeId).toBe('domino');
+    expect(fp.manaCost).toBe(22);
+    // Falls back to canBuildAt footprint, then the anchor cell.
+    const bare = {} as never;
+    expect(engineFootprint(bare, 'chamber', 0, 1, {}, {
+      ok: true, message: '', footprint: [{ x: 0, z: 1 }, { x: 0, z: 2 }],
+    }).cells).toHaveLength(2);
+    expect(engineFootprint(bare, 'chamber', 0, 1, {}).cells)
+      .toEqual([{ x: 0, z: 1 }]);
+  });
+
+  it('candidates filter to the focus floor', () => {
+    const hint = { kind: 'quiet', strength: 0, label: 'quiet' };
+    const engine = {
+      candidateCells: () => [
+        { x: 1, z: 0, floor: 0, hint },
+        { x: 1, z: 0, floor: 1, hint },
+        { x: 2, z: 0, hint }, // unfloored: base floor only
+      ],
+    } as never;
+    expect(engineCandidates(engine, 0, 0).map((c) => c.x)).toEqual([1, 2]);
+    expect(engineCandidates(engine, 1, 0).map((c) => c.x)).toEqual([1]);
+  });
+
+  it('drops hide collected; deepest floor follows unlocks', () => {
+    const state = {
+      rooms: [room({ floor: 0 }), room({ floor: 1 })],
+      floorsUnlocked: 1,
+      droppedItems: [
+        { id: 'a', name: 'Letter', roomId: 'r', floor: 1, pos: { x: 0, z: 0 },
+          plotTitle: 'Orders', plotText: '...', partyName: 'P',
+          partyThreat: 5, partyStrength: 40, collected: false },
+        { id: 'b', name: 'Note', roomId: 'r', floor: 0, pos: { x: 0, z: 0 },
+          plotTitle: '', plotText: '', partyName: '',
+          partyThreat: 1, partyStrength: 5, collected: true },
+      ],
+    } as never;
+    expect(droppedItemsOf(state).map((d) => d.id)).toEqual(['a']);
+    expect(deepestKnownFloor(state)).toBe(1);
+  });
+
+  it('drop clicks read the plot drop with any tool', () => {
+    expect(clickActionFor('drop', 'dig')).toBe('read-drop');
+    expect(clickActionFor('drop', 'speak')).toBe('read-drop');
+    expect(CLICK_KINDS).toContain('drop');
   });
 });

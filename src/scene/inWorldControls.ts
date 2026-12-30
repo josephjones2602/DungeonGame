@@ -21,11 +21,27 @@
  * chamber. Undiscovered elements are never selectable or named — the
  * in-world label shows only an 'undiscovered: N' count.
  *
+ * Floors, shapes, overview: [ ] / PgUp PgDn shift the FOCUS floor —
+ * ghost candidates, footprint previews, and digging all target that
+ * floor, and the desktop rig sinks/rises to its plane (in VR the rig
+ * shifts too; unverified on Quest hardware). R re-rolls the dig shape
+ * (reroll seed passed to canBuildAt/footprintFor/buildAt; the ghost
+ * shows the exact multi-cell footprint and area-scaled costs). B
+ * designates the pointed room as boss room, N builds its stair down.
+ * M toggles the whole-dungeon overview cutaway (VR: B/Y buttons or
+ * thumbstick click): the rig glides to an elevated eye framing every
+ * floor, scene beacons light attackers/defenders/Core/entrance, and
+ * clicking still manipulates/digs through the same raycast proxies
+ * and ghost cells (markers are visual only, never clickable).
+ * Toggling M again restores the exact saved rig pose and focus floor.
+ *
  * VR honesty: Quest has no keyboard. Pointing/clicking everything still
  * works with the last-selected tool (items can be grabbed, the tablet and
- * A/X buttons pull up the stat screen, clicking the panel puts it away),
- * but tool switching, selection cycling, combine picking, phrase choice,
- * and resonant verbs need a keyboard. No VR menus are added back.
+ * A/X buttons pull up the stat screen, clicking the panel puts it away,
+ * B/Y or thumbstick click toggles overview), but tool switching,
+ * selection cycling, combine picking, phrase choice, floor focus,
+ * shape re-roll, boss/stair keys, and resonant verbs need a keyboard.
+ * No VR menus are added back.
  *
  * Total Behavioral Resonance (scene/controls half): this module also runs
  * the behavior sampler — it reads the player pose every frame, aggregates
@@ -103,6 +119,27 @@ import {
   type VerbId,
 } from './keymap.js';
 import { makeTextSprite, truncateText, type TextSprite } from './labels.js';
+import {
+  baseFloorOf,
+  bossGateOf,
+  creatureFloor,
+  deepestKnownFloor,
+  droppedItemsOf,
+  dungeonLevelOf,
+  engineBuild,
+  engineBuildStair,
+  engineCandidates,
+  engineCanBuild,
+  engineDesignateBoss,
+  engineFootprint,
+  engineReadDrop,
+  engineRoomEditable,
+  floorYOffset,
+  isPermanentLock,
+  roomCells,
+  roomFloor,
+} from './contract.js';
+import { frameDungeon, type DungeonFrame } from './overview.js';
 import {
   colorMaterial,
   disposeObject,
@@ -231,11 +268,19 @@ interface GhostVisual {
   label: TextSprite;
   x: number;
   z: number;
+  floor: number;
   hint: DigHint;
   ok: boolean;
   message: string;
   hovered: boolean;
   phase: number;
+  /** Multi-cell footprint preview subgroup + its rebuild signature. */
+  cellsGroup: Group;
+  footprintKey: string;
+  cellCount: number;
+  shapeId?: string;
+  manaCost?: number;
+  dpCost?: number;
 }
 
 interface PlateVisual {
@@ -244,6 +289,8 @@ interface PlateVisual {
   material: MeshBasicMaterial;
   room: Room;
   flashUntil: number;
+  /** Footprint/floor signature; plate boxes rebuild when it changes. */
+  signature: string;
 }
 
 interface SpeechRecognitionLike {
@@ -264,6 +311,8 @@ export interface InWorldControlsOptions {
   audio?: DungeonAudio;
   /** Animated Core room centre from DungeonScene (tablet/stat anchor). */
   getCoreAnchor?: () => { x: number; y: number; z: number };
+  /** Overview cutaway toggled (scene clips ceilings, lights beacons). */
+  onOverviewChange?: (on: boolean) => void;
 }
 
 interface ProxyVisual {
@@ -320,6 +369,29 @@ export class InWorldControls {
   private statRefreshAt = -1;
   private lastCoreRoomId: string | null = null;
   private panTarget: { x: number; z: number } | null = null;
+  /* Floors / shapes / overview. */
+  private viewFloor = 0;
+  private rerollSeed = 0;
+  private overviewOn = false;
+  private overviewFrame: DungeonFrame | null = null;
+  private overviewScale = 1;
+  private overviewAnim: {
+    from: Vector3;
+    to: Vector3;
+    t: number;
+    returning: boolean;
+  } | null = null;
+  private savedRig: {
+    pos: Vector3;
+    floorRigY: number;
+    wheelLift: number;
+    viewFloor: number;
+  } | null = null;
+  /* Rig Y management: base + floor plane + wheel lift + posture. */
+  private baseRigY = 0;
+  private floorRigY = 0;
+  private wheelLift = 0;
+  private appliedRigY = 0;
   private readonly tmpFwd2 = new Vector3();
 
   /* Behavior sampler state (aggregated per frame, sent ~4Hz). */
@@ -379,6 +451,11 @@ export class InWorldControls {
 
     const state = engine.getState();
     this.latestState = state;
+    this.baseRigY = world.player.position.y;
+    this.appliedRigY = world.player.position.y;
+    const startCore = coreRoomOf(state.rooms, state.coreRoomId);
+    this.viewFloor = startCore ? roomFloor(startCore) : baseFloorOf(state.rooms);
+    this.floorRigY = floorYOffset(this.viewFloor, baseFloorOf(state.rooms));
     this.syncGhosts(state);
     this.syncPlates(state);
     this.syncProxies(state);
@@ -413,7 +490,21 @@ export class InWorldControls {
             x: coreRoom.x * CELL_SIZE,
             z: coreRoom.z * CELL_SIZE + 2.8,
           };
+          // Focus floor follows the Core (even cross-floor) so ghosts
+          // and digging target the floor the player is looking at.
+          const coreFloor = roomFloor(coreRoom);
+          if (coreFloor !== this.viewFloor && !this.overviewOn) {
+            this.viewFloor = coreFloor;
+            this.syncGhosts(next);
+          }
         }
+      }
+      // Clamp focus floor if the dungeon reset under us.
+      const base = baseFloorOf(next.rooms);
+      const deepest = deepestKnownFloor(next);
+      if (this.viewFloor < base || this.viewFloor > deepest) {
+        this.viewFloor = Math.min(deepest, Math.max(base, this.viewFloor));
+        this.syncGhosts(next);
       }
       if (coreRoom) this.lastCoreRoomId = coreRoom.id;
     });
@@ -457,7 +548,7 @@ export class InWorldControls {
       ghost.crystal.rotation.y = time * 1.4 + ghost.phase;
     }
 
-    // Room plates: subtle tint with an edit tool, red flash when sealed.
+    // Room plates: subtle tint with an edit tool, red flash when locked.
     const editActive =
       this.tool === 'trap' ||
       this.tool === 'spawn' ||
@@ -475,9 +566,12 @@ export class InWorldControls {
       this.drawTablet();
     }
 
-    // Desktop pan (non-immersive only; VR uses locomotion).
+    // Desktop pan (non-immersive only; VR uses locomotion). Held in
+    // overview, where the rig pose is the cutaway eye.
     if (
       this.heldKeys.size > 0 &&
+      !this.overviewOn &&
+      !this.overviewAnim &&
       this.world.visibilityState.peek() === VisibilityState.NonImmersive
     ) {
       const speed = (this.heldKeys.has('Shift') ? PAN_SPEED_FAST : PAN_SPEED) * dt;
@@ -487,24 +581,48 @@ export class InWorldControls {
       if (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) pos.z += speed;
       if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) pos.x -= speed;
       if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) pos.x += speed;
-      pos.x = Math.min(15, Math.max(-15, pos.x));
-      pos.z = Math.min(13.5, Math.max(-24, pos.z));
+      pos.x = Math.min(30, Math.max(-30, pos.x));
+      pos.z = Math.min(24, Math.max(-42, pos.z));
     }
 
-    // Desktop posture: hold C crouch / V jump hop, applied as a rig offset
-    // (diff-applied so wheel zoom keeps working). VR posture is real head
-    // height and needs no offset.
-    if (this.world.visibilityState.peek() === VisibilityState.NonImmersive) {
-      let hop = 0;
-      if (this.hopT >= 0) {
-        this.hopT += dt;
-        const k = this.hopT / 0.45;
-        if (k >= 1) this.hopT = -1;
-        else hop = Math.sin(k * Math.PI) * 0.55;
+    // Overview glide: smooth rig move to/from the cutaway eye.
+    if (this.overviewAnim) {
+      const anim = this.overviewAnim;
+      anim.t = Math.min(1, anim.t + dt / 1.15);
+      const ease = anim.t * anim.t * (3 - 2 * anim.t);
+      this.world.player.position.lerpVectors(anim.from, anim.to, ease);
+      if (anim.t >= 1) {
+        this.appliedRigY = this.world.player.position.y;
+        this.overviewAnim = null;
       }
-      const target = (this.crouchHeld ? -0.55 : 0) + hop;
-      this.world.player.position.y += target - this.appliedPostureOffset;
-      this.appliedPostureOffset = target;
+    }
+
+    // Rig Y: base + focus-floor plane (smoothed sink/rise) + wheel
+    // lift + desktop posture (hold C crouch / V jump hop). Diff-applied
+    // so locomotion/wheel keep working. VR posture is real head height;
+    // the floor-plane shift still applies so [ ] focus works in VR.
+    if (!this.overviewOn && !this.overviewAnim) {
+      const state = this.latestState;
+      const targetFloorY = state
+        ? floorYOffset(this.viewFloor, baseFloorOf(state.rooms))
+        : this.floorRigY;
+      this.floorRigY += (targetFloorY - this.floorRigY) * Math.min(1, dt * 2.2);
+      let posture = 0;
+      if (this.world.visibilityState.peek() === VisibilityState.NonImmersive) {
+        let hop = 0;
+        if (this.hopT >= 0) {
+          this.hopT += dt;
+          const k = this.hopT / 0.45;
+          if (k >= 1) this.hopT = -1;
+          else hop = Math.sin(k * Math.PI) * 0.55;
+        }
+        posture = (this.crouchHeld ? -0.55 : 0) + hop;
+      }
+      this.appliedPostureOffset = posture;
+      const desiredRigY =
+        this.baseRigY + this.floorRigY + this.wheelLift + posture;
+      this.world.player.position.y += desiredRigY - this.appliedRigY;
+      this.appliedRigY = desiredRigY;
     }
 
     // Gentle desktop recentre after a Core migration (never in VR).
@@ -522,7 +640,7 @@ export class InWorldControls {
     }
 
     this.followCoreAnchors(dt, time);
-    this.pollVrStatButtons();
+    this.pollVrButtons();
     for (const proxy of this.proxies.values()) {
       if (time < proxy.flashUntil) {
         proxy.material.opacity = 0.32 * Math.max(0, (proxy.flashUntil - time) / 0.45);
@@ -720,6 +838,8 @@ export class InWorldControls {
     ctx.font = 'italic 33px Georgia, "Times New Roman", serif';
     ctx.fillText(illo.subtitle, W / 2, 190);
 
+    const maxLines = Math.max(illo.left.length, illo.right.length);
+    const rowStep = Math.min(56, Math.floor((H - 252 - 120) / Math.max(1, maxLines)));
     const drawColumn = (
       lines: typeof illo.left,
       x: number,
@@ -735,13 +855,13 @@ export class InWorldControls {
           ctx.fillText(line.text, x, y);
           ctx.fillStyle = 'rgba(127,231,255,0.35)';
           ctx.fillRect(x, y + 24, width, 2);
-          y += 58;
+          y += rowStep + 2;
           continue;
         }
         if (line.active) {
           ctx.fillStyle = 'rgba(89,255,192,0.16)';
           ctx.beginPath();
-          ctx.roundRect(x - 14, y - 27, width + 28, 54, 10);
+          ctx.roundRect(x - 14, y - rowStep / 2, width + 28, rowStep - 2, 10);
           ctx.fill();
           ctx.strokeStyle = 'rgba(89,255,192,0.65)';
           ctx.lineWidth = 2;
@@ -770,7 +890,7 @@ export class InWorldControls {
         ctx.fillStyle = line.active ? '#ffffff' : 'rgba(244,236,216,0.92)';
         ctx.font = `${size}px system-ui, sans-serif`;
         ctx.fillText(line.text, x + keyWidth, y);
-        y += 56;
+        y += rowStep;
       }
     };
     drawColumn(illo.left, 84, 740);
@@ -805,8 +925,12 @@ export class InWorldControls {
     if (this.opts.getCoreAnchor) return this.opts.getCoreAnchor();
     const state = this.latestState;
     const room = state ? coreRoomOf(state.rooms, state.coreRoomId) : undefined;
-    return room
-      ? { x: room.x * CELL_SIZE, y: 0, z: room.z * CELL_SIZE }
+    return room && state
+      ? {
+          x: room.x * CELL_SIZE,
+          y: floorYOffset(roomFloor(room), baseFloorOf(state.rooms)),
+          z: room.z * CELL_SIZE,
+        }
       : { x: 0, y: 0, z: 0 };
   }
 
@@ -814,19 +938,19 @@ export class InWorldControls {
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
     if (this.tabletGroup) {
-      this.tabletGroup.position.set(anchor.x + 1.62, 0, anchor.z + 1.02);
+      this.tabletGroup.position.set(anchor.x + 1.62, anchor.y, anchor.z + 1.02);
     }
     if (this.toolLabel) {
-      this.toolLabel.sprite.position.set(anchor.x - 1.4, 3.15, anchor.z - 0.5);
+      this.toolLabel.sprite.position.set(anchor.x - 1.4, anchor.y + 3.15, anchor.z - 0.5);
     }
     if (this.toastLabel) {
-      this.toastLabel.sprite.position.set(anchor.x, 1.1, anchor.z + 1.4);
+      this.toastLabel.sprite.position.set(anchor.x, anchor.y + 1.1, anchor.z + 1.4);
     }
     const coreProxy = this.proxies.get('core');
     if (coreProxy) {
       coreProxy.group.position.set(
         anchor.x + CORE_OFFSET.x,
-        CORE_OFFSET.y,
+        anchor.y + CORE_OFFSET.y,
         anchor.z + CORE_OFFSET.z,
       );
     }
@@ -1012,9 +1136,170 @@ export class InWorldControls {
     }
   }
 
-  private pollVrStatButtons(): void {
-    // IWSDK XR gamepads: A (right) / X (left) toggles the stat screen.
-    // Defensive: any shape mismatch simply means tablet/panel clicks.
+  /**
+   * M key / VR B-Y / thumbstick click: whole-dungeon overview.
+   * Glides the rig to an elevated eye framing every footprint cell on
+   * every floor (frameDungeon), lights scene beacons via
+   * onOverviewChange, and restores the exact saved pose on toggle off.
+   * Clicking in overview still manipulates/digs: proxies, plates, and
+   * ghost cells are ordinary raycast targets; beacons never intercept.
+   */
+  toggleOverview(): void {
+    this.cue();
+    const state = this.engine.getState();
+    if (!this.overviewOn) {
+      const cells = state.rooms.flatMap((room) =>
+        roomCells(room).map((cell) => ({ ...cell, floor: roomFloor(room) })),
+      );
+      const aspect =
+        typeof window !== 'undefined' && window.innerHeight > 0
+          ? window.innerWidth / window.innerHeight
+          : 1.6;
+      this.overviewFrame = frameDungeon(cells, {
+        baseFloor: baseFloorOf(state.rooms),
+        aspect,
+      });
+      this.overviewScale = 1;
+      this.savedRig = {
+        pos: this.world.player.position.clone(),
+        floorRigY: this.floorRigY,
+        wheelLift: this.wheelLift,
+        viewFloor: this.viewFloor,
+      };
+      this.overviewOn = true;
+      this.panTarget = null;
+      this.overviewAnim = {
+        from: this.world.player.position.clone(),
+        to: new Vector3(
+          this.overviewFrame.eye.x,
+          this.overviewFrame.eye.y,
+          this.overviewFrame.eye.z,
+        ),
+        t: 0,
+        returning: false,
+      };
+      this.opts.onOverviewChange?.(true);
+      this.toast(
+        'Whole dungeon: 🔴 attackers · 🩵 defenders · ◆ gold Core · ☀ entrance. Click anything; M returns.',
+      );
+    } else {
+      this.overviewOn = false;
+      this.opts.onOverviewChange?.(false);
+      const saved = this.savedRig;
+      if (saved) {
+        this.floorRigY = saved.floorRigY;
+        this.wheelLift = saved.wheelLift;
+        if (saved.viewFloor !== this.viewFloor) {
+          this.viewFloor = saved.viewFloor;
+          this.syncGhosts(state);
+        }
+        this.overviewAnim = {
+          from: this.world.player.position.clone(),
+          to: saved.pos.clone(),
+          t: 0,
+          returning: true,
+        };
+        this.savedRig = null;
+      }
+      this.toast('Back inside the dungeon.');
+    }
+    this.refreshToolLabel(state);
+  }
+
+  get isOverview(): boolean {
+    return this.overviewOn;
+  }
+
+  /** [ ] / PgUp PgDn: shift focus floor (ghosts + digging + rig). */
+  shiftFloor(dir: 1 | -1): void {
+    this.cue();
+    const state = this.engine.getState();
+    const base = baseFloorOf(state.rooms);
+    const deepest = deepestKnownFloor(state);
+    const next = Math.min(deepest, Math.max(base, this.viewFloor + dir));
+    if (next === this.viewFloor) {
+      const gate = bossGateOf(state);
+      this.toast(
+        dir > 0
+          ? gate?.required
+            ? `No deeper floor yet — designate a boss room (B) for floor ${gate.nextFloor ?? ''}, then build the stair (N).`
+            : 'No deeper floor yet. Grow the dungeon level; every five levels opens a new floor.'
+          : 'Already on the top floor, under the daylight.',
+      );
+      return;
+    }
+    this.viewFloor = next;
+    this.syncGhosts(state);
+    const roomsHere = state.rooms.filter((r) => roomFloor(r) === next).length;
+    this.toast(
+      `Focus floor ${next} — ${roomsHere} room${roomsHere === 1 ? '' : 's'} here. Ghosts and digging target this floor.`,
+    );
+    this.refreshToolLabel(state);
+  }
+
+  /** R: re-roll the dig shape preview (reroll seed for footprintFor). */
+  rerollShape(): void {
+    this.cue();
+    this.rerollSeed += 1;
+    const state = this.engine.getState();
+    this.syncGhosts(state);
+    const hovered = this.hoveredGhostKey
+      ? this.ghosts.get(this.hoveredGhostKey)
+      : undefined;
+    this.toast(
+      hovered
+        ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost}M ${hovered.dpCost ?? this.selectedBuild.dpCost}DP.`
+        : 'Shape re-rolled — hover a ghost cell to see its new footprint.',
+    );
+    this.refreshToolLabel(state);
+  }
+
+  /** B: designate the pointed room as the boss room. */
+  designateBoss(): void {
+    this.cue();
+    const state = this.engine.getState();
+    const room = state.rooms.find((r) => r.id === this.lastRoomId);
+    if (!room) {
+      this.toast('Point at (hover/click) a room first, then B designates it the boss room.');
+      return;
+    }
+    const result = engineDesignateBoss(this.engine, room.id);
+    if (result?.ok) this.noteAction('designate_boss', ['boss'], [room.kind]);
+    this.toast(
+      result?.message ??
+        'Boss rooms are not ready yet — the dungeon has not learned that rite.',
+    );
+    this.refreshToolLabel(this.engine.getState());
+  }
+
+  /** N: build the stair down from the pointed boss room. */
+  buildStair(): void {
+    this.cue();
+    const state = this.engine.getState();
+    const room = state.rooms.find((r) => r.id === this.lastRoomId);
+    if (!room) {
+      this.toast('Point at the boss room first, then N builds its stair down.');
+      return;
+    }
+    const result = engineBuildStair(this.engine, room.id);
+    if (result?.ok) {
+      this.noteAction('build_stair', ['stair', 'floor'], [room.kind]);
+      // Follow the new floor so digging continues down there.
+      const next = this.engine.getState();
+      this.viewFloor = deepestKnownFloor(next);
+      this.syncGhosts(next);
+    }
+    this.toast(
+      result?.message ??
+        'Stairs down are not ready yet — designate a boss room (B) first.',
+    );
+    this.refreshToolLabel(this.engine.getState());
+  }
+
+  private pollVrButtons(): void {
+    // IWSDK XR gamepads: A (right) / X (left) toggles the stat screen;
+    // B (right) / Y (left) / thumbstick click toggles overview.
+    // Defensive: any shape mismatch simply means clicks still work.
     try {
       const input = (this.world as unknown as {
         input?: {
@@ -1028,10 +1313,23 @@ export class InWorldControls {
       }).input;
       const pads = input?.xr?.gamepads;
       if (!pads) return;
-      const pressed =
-        pads.right?.getButtonDown?.('a-button') === true ||
-        pads.left?.getButtonDown?.('x-button') === true;
-      if (pressed) this.toggleStatScreen();
+      const down = (pad: string, ids: string[]): boolean =>
+        ids.some((id) => {
+          try {
+            return pads[pad]?.getButtonDown?.(id) === true;
+          } catch {
+            return false;
+          }
+        });
+      if (down('right', ['a-button']) || down('left', ['x-button'])) {
+        this.toggleStatScreen();
+      }
+      if (
+        down('right', ['b-button', 'thumbstick-button', 'thumbstick']) ||
+        down('left', ['y-button', 'thumbstick-button', 'thumbstick'])
+      ) {
+        this.toggleOverview();
+      }
     } catch {
       // No XR input this frame; clicking still works.
     }
@@ -1086,24 +1384,53 @@ export class InWorldControls {
       proxy.group.position.set(x, y, z);
     };
 
+    const baseFloor = baseFloorOf(state.rooms);
+    const floorYOf = (floor: number): number => floorYOffset(floor, baseFloor);
     for (const m of state.monsters) {
       if (!m.alive) continue;
+      const y =
+        floorYOf(
+          creatureFloor(
+            m as typeof m & { floor?: number },
+            state.rooms,
+            baseFloor,
+          ),
+        ) + 0.85;
       ensure(
         `monster:${m.id}`, 'monster', HIT_VOLUMES.creature,
-        m.pos.x * CELL_SIZE, 0.85, m.pos.z * CELL_SIZE,
+        m.pos.x * CELL_SIZE, y, m.pos.z * CELL_SIZE,
         () => this.manipulateClick('monster', { id: m.id, roomId: m.roomId }),
       );
     }
     for (const intruder of state.intruders) {
       if (!intruder.alive) continue;
+      const y =
+        floorYOf(
+          creatureFloor(
+            intruder as typeof intruder & { floor?: number },
+            state.rooms,
+            baseFloor,
+          ),
+        ) + 0.85;
       ensure(
         `adventurer:${intruder.id}`, 'adventurer', HIT_VOLUMES.creature,
-        intruder.pos.x * CELL_SIZE, 0.85, intruder.pos.z * CELL_SIZE,
+        intruder.pos.x * CELL_SIZE, y, intruder.pos.z * CELL_SIZE,
         () =>
           this.manipulateClick('adventurer', {
             id: intruder.id,
             roomId: intruder.roomId,
           }),
+      );
+    }
+    // Plot drops: click reads/collects (manipulate kind 'drop').
+    for (const drop of droppedItemsOf(state)) {
+      ensure(
+        `drop:${drop.id}`, 'drop', { w: 1.35, h: 1.35, d: 1.35 },
+        drop.pos.x * CELL_SIZE,
+        floorYOf(drop.floor) + 0.62,
+        drop.pos.z * CELL_SIZE,
+        () =>
+          this.manipulateClick('drop', { id: drop.id, roomId: drop.roomId }),
       );
     }
     const trapSpots: ReadonlyArray<readonly [number, number]> = [
@@ -1112,12 +1439,13 @@ export class InWorldControls {
     for (const room of state.rooms) {
       const cx = room.x * CELL_SIZE;
       const cz = room.z * CELL_SIZE;
+      const fy = floorYOf(roomFloor(room));
       if (room.traps > 0 && room.status === 'ready') {
         for (let i = 0; i < Math.min(room.traps, trapSpots.length); i++) {
           const [sx, sz] = trapSpots[i];
           ensure(
             `trap:${room.id}:${i}`, 'trap', HIT_VOLUMES.trap,
-            cx + sx * ROOM_SCALE, 0.5, cz + sz * ROOM_SCALE,
+            cx + sx * ROOM_SCALE, fy + 0.5, cz + sz * ROOM_SCALE,
             () => this.manipulateClick('trap', { roomId: room.id }),
           );
         }
@@ -1125,14 +1453,14 @@ export class InWorldControls {
       if (room.kind === 'locked_gate' && room.status === 'ready') {
         ensure(
           `gate:${room.id}`, 'gate', HIT_VOLUMES.gate,
-          cx, 1.9, cz - 1.55 * ROOM_SCALE,
+          cx, fy + 1.9, cz - 1.55 * ROOM_SCALE,
           () => this.manipulateClick('gate', { roomId: room.id }),
         );
       }
       if (room.discovery && room.status === 'ready') {
         ensure(
           `discovery:${room.id}`, 'discovery', HIT_VOLUMES.discovery,
-          cx, 1.1, cz - 1.1 * ROOM_SCALE,
+          cx, fy + 1.1, cz - 1.1 * ROOM_SCALE,
           () => this.manipulateClick('discovery', { roomId: room.id }),
         );
       }
@@ -1141,7 +1469,7 @@ export class InWorldControls {
         // it and the dungeon notices (resonance).
         ensure(
           `decoration:${room.id}`, 'decoration', HIT_VOLUMES.decoration,
-          cx + 2.2, 1.5, cz - 2.2,
+          cx + 2.2, fy + 1.5, cz - 2.2,
           () => this.manipulateClick('decoration', { roomId: room.id }),
         );
       }
@@ -1154,13 +1482,13 @@ export class InWorldControls {
           const [sx, sz] = spots[i];
           ensure(
             `station:${stationId}`, 'station', HIT_VOLUMES.station,
-            cx + sx * ROOM_SCALE, 1.1, cz + sz * ROOM_SCALE,
+            cx + sx * ROOM_SCALE, fy + 1.1, cz + sz * ROOM_SCALE,
             () => this.practiceStation(stationId, room),
           );
         });
         if (this.tutorialTabletGroup) {
           this.tutorialTabletGroup.visible = true;
-          this.tutorialTabletGroup.position.set(cx - 2.05, 0, cz + 1.9);
+          this.tutorialTabletGroup.position.set(cx - 2.05, fy, cz + 1.9);
           this.tutorialTabletGroup.rotation.y = 0.65;
         }
       }
@@ -1172,14 +1500,15 @@ export class InWorldControls {
     const anchor = this.coreAnchor();
     ensure(
       'core', 'core', HIT_VOLUMES.core,
-      anchor.x + CORE_OFFSET.x, CORE_OFFSET.y, anchor.z + CORE_OFFSET.z,
+      anchor.x + CORE_OFFSET.x, anchor.y + CORE_OFFSET.y, anchor.z + CORE_OFFSET.z,
       () => this.manipulateClick('core', {}),
     );
     const entrance = state.rooms.find((r) => r.kind === 'entrance');
     if (entrance) {
       ensure(
         'entrance', 'entrance', HIT_VOLUMES.entrance,
-        entrance.x * CELL_SIZE, 2.1,
+        entrance.x * CELL_SIZE,
+        floorYOf(roomFloor(entrance)) + 2.1,
         entrance.z * CELL_SIZE - 1.82 * ROOM_SCALE,
         () => this.manipulateClick('entrance', { roomId: entrance.id }),
       );
@@ -1255,6 +1584,26 @@ export class InWorldControls {
       return;
     }
 
+    // Plot drop: read/collect via manipulate kind 'drop'; the toast
+    // carries the plot text + party strength (engine message, or the
+    // drop's own fields as fallback).
+    if (kind === 'drop' && target.id) {
+      const result = engineReadDrop(this.engine, target.id, target.roomId);
+      if (result) {
+        this.toast(result.message);
+      } else {
+        const drop = droppedItemsOf(state).find((d) => d.id === target.id);
+        this.toast(
+          drop
+            ? `✉ ${drop.plotTitle || drop.name} — ${drop.plotText} (${drop.partyName}, threat ${drop.partyThreat}, strength ${drop.partyStrength})`
+            : 'A dropped letter, already read and kept in the lore.',
+        );
+      }
+      this.noteAction('read_drop', ['drop', 'lore'], ['drop']);
+      this.refreshToolLabel(this.engine.getState());
+      return;
+    }
+
     // Engine contract.
     let result: { ok: boolean; message: string } | undefined;
     try {
@@ -1311,9 +1660,18 @@ export class InWorldControls {
       case 'discovery':
         this.toast(
           room
-            ? `${room.name}${room.discovery ? ` — ${room.discovery.replace(/_/g, ' ')}` : ''}${room.locked ? ' · sealed' : ''}. The dungeon tastes what it holds.`
+            ? `${room.name}${room.discovery ? ` — ${room.discovery.replace(/_/g, ' ')}` : ''}${
+                room.locked
+                  ? isPermanentLock(room)
+                    ? ' · 🔒 sealed'
+                    : ' · 🔒 adventurers near — editable again when they move on'
+                  : ''
+              }. The dungeon tastes what it holds.`
             : 'The room hums under your attention.',
         );
+        break;
+      case 'drop':
+        this.toast('A dropped letter rustles in the dark.');
         break;
       case 'core':
         this.toast('The Core pulses. Somewhere above, a surveyor looks up.');
@@ -1411,6 +1769,13 @@ export class InWorldControls {
    */
   private sampleBehavior(dt: number, time: number): void {
     if (dt <= 0) return;
+    // Overview rig pose is a cutaway eye, not a body in the dungeon:
+    // do not feed it to resonance (discrete actions still noteAction).
+    if (this.overviewOn || this.overviewAnim) {
+      this.prevGridX = null;
+      this.prevGridZ = null;
+      return;
+    }
     const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
     const worldAny = this.world as unknown as {
       player: { position: Vector3; head?: { getWorldPosition(v: Vector3): Vector3; getWorldQuaternion(q: Quaternion): Quaternion } };
@@ -1593,7 +1958,7 @@ export class InWorldControls {
     if (this.opts.onToast) {
       this.opts.onToast(message);
     } else if (this.toastLabel) {
-      this.toastLabel.setText(truncateText(message, 110));
+      this.toastLabel.setText(truncateText(message, 240));
       this.toastLabel.setOpacity(1);
       this.toastUntil = this.elapsed + 4.5;
     }
@@ -1658,13 +2023,13 @@ export class InWorldControls {
     const key = toolBinding(tool).display;
     switch (tool) {
       case 'dig':
-        return `[${key}] DIG ${this.selectedBuild.name}: click a ghost cell to excavate. Q/E chooses the room.`;
+        return `[${key}] DIG ${this.selectedBuild.name}: click a ghost footprint to excavate. Q/E room · R shape · [ ] floor.`;
       case 'trap':
         return `[${key}] TRAP: click a room floor to ${this.trapMode === 'add' ? 'place' : 'remove'} a trap. Q/E toggles place/remove.`;
       case 'spawn':
         return `[${key}] SPAWN ${this.selectedMonster.name}: click a room to spawn it there. Q/E chooses the species.`;
       case 'reshape':
-        return `[${key}] RESHAPE into ${this.selectedBuild.name}: click an unsealed room. Q/E chooses the room.`;
+        return `[${key}] RESHAPE into ${this.selectedBuild.name}: click an editable room (not 🔒 adventurers near). Q/E chooses the room.`;
       case 'combine': {
         const discovered = discoveredElementsOf(this.engine.getState());
         return discovered.length === 0
@@ -1861,7 +2226,7 @@ export class InWorldControls {
         const ghost = this.hoveredGhostKey
           ? this.ghosts.get(this.hoveredGhostKey)
           : undefined;
-        if (ghost) this.digAt(ghost.x, ghost.z);
+        if (ghost) this.digAt(ghost.x, ghost.z, ghost.floor);
         else this.toast(this.toolHint('dig'));
         break;
       }
@@ -2008,13 +2373,16 @@ export class InWorldControls {
   /* ---------------------------------------------------------------- */
 
   private syncPlates(state: GameState): void {
+    const baseFloor = baseFloorOf(state.rooms);
     const seen = new Set<string>();
     for (const room of state.rooms) {
       seen.add(room.id);
+      const cells = roomCells(room);
+      const signature =
+        `${roomFloor(room)}|` + cells.map((c) => `${c.x},${c.z}`).join(';');
       let plate = this.plates.get(room.id);
       if (!plate) {
         const group = new Group();
-        group.position.set(room.x * CELL_SIZE, 0, room.z * CELL_SIZE);
         const material = new MeshBasicMaterial({
           color: '#7fe7ff',
           transparent: true,
@@ -2022,9 +2390,6 @@ export class InWorldControls {
           depthWrite: false,
         });
         material.userData.owned = true;
-        // Thin floor plate: item props and ghost cells float above it, so
-        // their rays land first; the plate catches room clicks.
-        group.add(voxelBox(material, 5.6, 0.04, 5.6, 0, 0.02, 0));
         const entity = this.makeClickable(
           group,
           () => {
@@ -2035,11 +2400,35 @@ export class InWorldControls {
             if (hovered) this.lastRoomId = room.id;
           },
         );
-        plate = { entity, group, material, room, flashUntil: -1 };
+        plate = { entity, group, material, room, flashUntil: -1, signature: '' };
         this.plates.set(room.id, plate);
       }
       plate.room = room;
-      plate.group.position.set(room.x * CELL_SIZE, 0, room.z * CELL_SIZE);
+      plate.group.position.set(
+        room.x * CELL_SIZE,
+        floorYOffset(roomFloor(room), baseFloor),
+        room.z * CELL_SIZE,
+      );
+      if (plate.signature !== signature) {
+        plate.signature = signature;
+        // Thin floor plates over every footprint cell: item props and
+        // ghost cells float above them, so their rays land first; the
+        // plates catch room clicks anywhere in the footprint.
+        while (plate.group.children.length > 0) {
+          plate.group.remove(plate.group.children[0]);
+        }
+        for (const cell of cells) {
+          plate.group.add(
+            voxelBox(
+              plate.material,
+              5.6, 0.04, 5.6,
+              (cell.x - room.x) * CELL_SIZE,
+              0.02,
+              (cell.z - room.z) * CELL_SIZE,
+            ),
+          );
+        }
+      }
     }
     for (const [id, plate] of [...this.plates]) {
       if (!seen.has(id)) {
@@ -2061,14 +2450,24 @@ export class InWorldControls {
       return;
     }
     const editTools: ToolId[] = ['dig', 'trap', 'spawn', 'reshape', 'combine'];
-    if (room.locked && editTools.includes(this.tool)) {
-      const plate = this.plates.get(room.id);
-      if (plate) plate.flashUntil = this.elapsed + 0.7;
-      this.toast(
-        room.lockReason ??
-          `Sealed: an adventurer has entered ${room.name}; it can no longer be edited.`,
-      );
-      return;
+    if (editTools.includes(this.tool)) {
+      // Derived lock: roomEditable is the authority; room.locked is
+      // the live mirror. Rooms deeper than every adventurer stay
+      // editable, and everything unlocks when they leave.
+      const editable = engineRoomEditable(this.engine, room.id);
+      const blocked = editable ? !editable.editable : room.locked;
+      if (blocked) {
+        const plate = this.plates.get(room.id);
+        if (plate) plate.flashUntil = this.elapsed + 0.7;
+        this.toast(
+          editable?.reason ??
+            room.lockReason ??
+            (isPermanentLock(room)
+              ? `🔒 ${room.name} is sealed and can never be edited.`
+              : `🔒 Adventurers near ${room.name} — edit it again once they move deeper or leave.`),
+        );
+        return;
+      }
     }
     if (this.tool === 'speak' || this.tool === 'voice' || this.tool === 'pause') {
       // Plain room click with a non-edit tool: harvest/inspect it.
@@ -2122,22 +2521,47 @@ export class InWorldControls {
   /* Ghost dig cells                                                   */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * Ghost dig cells on the FOCUS floor only ([ ] shifts it). Each
+   * ghost previews the exact multi-cell footprint from
+   * footprintFor/canBuildAt for the current reroll seed (R re-rolls),
+   * with area-scaled costs in the hover label.
+   */
   private syncGhosts(state: GameState): void {
-    void state;
-    const candidates = this.engine.candidateCells();
+    const baseFloor = baseFloorOf(state.rooms);
+    const floor = this.viewFloor;
+    const opts = { floor, reroll: this.rerollSeed };
+    const candidates = engineCandidates(this.engine, floor, baseFloor);
     const seen = new Set<string>();
     for (const candidate of candidates) {
-      const key = `${candidate.x},${candidate.z}`;
+      const key = `${floor}:${candidate.x},${candidate.z}`;
       seen.add(key);
-      const check = this.engine.canBuildAt(
+      const check = engineCanBuild(
+        this.engine,
         this.selectedBuild.id,
         candidate.x,
         candidate.z,
+        opts,
       );
+      const footprint = engineFootprint(
+        this.engine,
+        this.selectedBuild.id,
+        candidate.x,
+        candidate.z,
+        opts,
+        check,
+      );
+      const footprintKey =
+        footprint.cells.map((c) => `${c.x},${c.z}`).join(';') +
+        `|${check.ok ? 1 : 0}`;
       let ghost = this.ghosts.get(key);
       if (!ghost) {
         const group = new Group();
-        group.position.set(candidate.x * CELL_SIZE, 0, candidate.z * CELL_SIZE);
+        group.position.set(
+          candidate.x * CELL_SIZE,
+          floorYOffset(floor, baseFloor),
+          candidate.z * CELL_SIZE,
+        );
         const material = new MeshBasicMaterial({
           color: '#57d977',
           transparent: true,
@@ -2145,12 +2569,8 @@ export class InWorldControls {
           depthWrite: false,
         });
         material.userData.owned = true;
-        group.add(voxelBox(material, 5.2, 1.65, 5.2, 0, 0.83, 0));
-        // Top edge frame so the cell reads from above / at a distance.
-        group.add(voxelBox(material, 5.3, 0.13, 0.2, 0, 1.7, -2.55));
-        group.add(voxelBox(material, 5.3, 0.13, 0.2, 0, 1.7, 2.55));
-        group.add(voxelBox(material, 0.2, 0.13, 5.3, -2.55, 1.7, 0));
-        group.add(voxelBox(material, 0.2, 0.13, 5.3, 2.55, 1.7, 0));
+        const cellsGroup = new Group();
+        group.add(cellsGroup);
         const crystal = voxelCone(
           colorMaterial(HINT_COLORS[candidate.hint.kind], { basic: true }),
           0.33,
@@ -2163,14 +2583,14 @@ export class InWorldControls {
         group.add(crystal);
         const label = makeTextSprite('', {
           lineHeight: 0.24,
-          maxWorldWidth: 3.1,
+          maxWorldWidth: 3.4,
           borderColor: HINT_COLORS[candidate.hint.kind],
         });
         label.sprite.position.set(0, 3.5, 0);
         group.add(label.sprite);
         const entity = this.makeClickable(
           group,
-          () => this.digAt(candidate.x, candidate.z),
+          () => this.digAt(candidate.x, candidate.z, floor),
           (hovered) => {
             if (hovered) this.hoveredGhostKey = key;
             else if (this.hoveredGhostKey === key) this.hoveredGhostKey = null;
@@ -2189,24 +2609,51 @@ export class InWorldControls {
           label,
           x: candidate.x,
           z: candidate.z,
+          floor,
           hint: candidate.hint,
           ok: check.ok,
           message: check.message,
           hovered: false,
           phase: phaseFor(key),
+          cellsGroup,
+          footprintKey: '',
+          cellCount: 1,
         };
         this.ghosts.set(key, ghost);
       }
       ghost.hint = candidate.hint;
       ghost.ok = check.ok;
       ghost.message = check.message;
+      ghost.cellCount = footprint.cells.length;
+      ghost.shapeId = footprint.shapeId;
+      ghost.manaCost = footprint.manaCost ?? check.manaCost;
+      ghost.dpCost = footprint.dpCost ?? check.dpCost;
       ghost.material.color.set(check.ok ? '#57d977' : '#ff4455');
+      if (ghost.footprintKey !== footprintKey) {
+        ghost.footprintKey = footprintKey;
+        while (ghost.cellsGroup.children.length > 0) {
+          ghost.cellsGroup.remove(ghost.cellsGroup.children[0]);
+        }
+        // Exact footprint: one translucent cell + top frame per cell.
+        for (const cell of footprint.cells) {
+          const ox = (cell.x - candidate.x) * CELL_SIZE;
+          const oz = (cell.z - candidate.z) * CELL_SIZE;
+          ghost.cellsGroup.add(
+            voxelBox(ghost.material, 5.2, 1.65, 5.2, ox, 0.83, oz),
+          );
+          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz - 2.55));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz + 2.55));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox - 2.55, 1.7, oz));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox + 2.55, 1.7, oz));
+        }
+      }
       this.refreshGhostLabel(ghost);
     }
     for (const [key, ghost] of [...this.ghosts]) {
       if (!seen.has(key)) {
         this.destroyGroup(ghost.entity, ghost.group);
         this.ghosts.delete(key);
+        if (this.hoveredGhostKey === key) this.hoveredGhostKey = null;
         const idx = this.clickables.findIndex((c) => c.entity === ghost.entity);
         if (idx >= 0) this.clickables.splice(idx, 1);
       }
@@ -2222,9 +2669,13 @@ export class InWorldControls {
     const pipText = '●'.repeat(pips) + '○'.repeat(3 - pips);
     if (ghost.hovered) {
       const build = this.selectedBuild;
+      const mana = ghost.manaCost ?? build.manaCost;
+      const dp = ghost.dpCost ?? build.dpCost;
       ghost.label.setText(
-        `${build.name} · ${build.manaCost}M ${build.dpCost}DP\n${ghost.hint.label} ${pipText}\n${
-          ghost.ok ? 'Click to excavate' : truncateText(ghost.message, 64)
+        `${build.name} · ${mana}M ${dp}DP · ${ghost.cellCount} cells${ghost.shapeId ? ` · ${ghost.shapeId}` : ''}\n${ghost.hint.label} ${pipText} · floor ${ghost.floor}\n${
+          ghost.ok
+            ? 'Click to excavate · R re-rolls shape'
+            : truncateText(ghost.message, 64)
         }`,
       );
     } else {
@@ -2232,9 +2683,12 @@ export class InWorldControls {
     }
   }
 
-  private digAt(x: number, z: number): void {
+  private digAt(x: number, z: number, floor: number = this.viewFloor): void {
     this.cue();
-    const result = this.engine.buildAt(this.selectedBuild.id, x, z);
+    const result = engineBuild(this.engine, this.selectedBuild.id, x, z, {
+      floor,
+      reroll: this.rerollSeed,
+    });
     if (result.ok) {
       if (result.roomId) this.lastRoomId = result.roomId;
       this.markTutorialStation('dig');
@@ -2299,7 +2753,7 @@ export class InWorldControls {
     switch (this.tool) {
       case 'dig':
         selection = `${build.name} · ${build.manaCost}M ${build.dpCost}DP`;
-        hint = 'Click a ghost cell · Q/E room';
+        hint = 'Click a ghost footprint · Q/E room · R shape';
         break;
       case 'trap':
         selection =
@@ -2314,7 +2768,7 @@ export class InWorldControls {
         break;
       case 'reshape':
         selection = `→ ${build.name} · ${build.manaCost}M ${build.dpCost}DP`;
-        hint = 'Click an unsealed room · Q/E room';
+        hint = 'Click an editable room · Q/E room';
         break;
       case 'combine': {
         const undiscovered = COMBINE_ELEMENTS.length - discovered.length;
@@ -2376,9 +2830,20 @@ export class InWorldControls {
       emissionFactor(state.manaEmission, state.mana),
     );
     const paused = state.paused ? ' · ⏸ PAUSED' : '';
+    const level = dungeonLevelOf(state);
+    const gate = bossGateOf(state);
+    const floorLine =
+      `Floor ${this.viewFloor} ([ ] shift · M ${this.overviewOn ? 'return' : 'whole dungeon'} · R shape)` +
+      (level !== undefined ? ` · ⬆ LV ${level}` : '') +
+      (gate?.required
+        ? ` · 👑 B boss room for floor ${gate.nextFloor ?? ''}`
+        : gate?.bossRoomId
+          ? ' · 👑 N stair down'
+          : '');
     this.toolLabel.setText(
       `[${key}] ${toolName} · ${selection}${paused}\n${hint}\nCore ${glow}` +
         (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : '') +
+        `\n${floorLine}` +
         '\nTab/G stat screen · click anything to manipulate it',
     );
   }
@@ -2438,6 +2903,26 @@ export class InWorldControls {
       case 'stat-screen':
         event.preventDefault(); // Tab must not move browser focus
         this.toggleStatScreen();
+        break;
+      case 'zoom-out':
+        this.toggleOverview();
+        break;
+      case 'reroll-shape':
+        this.rerollShape();
+        break;
+      case 'floor-up':
+        event.preventDefault();
+        this.shiftFloor(-1);
+        break;
+      case 'floor-down':
+        event.preventDefault();
+        this.shiftFloor(1);
+        break;
+      case 'designate-boss':
+        this.designateBoss();
+        break;
+      case 'build-stair':
+        this.buildStair();
         break;
       case 'cycle-prev':
         this.cue();
@@ -2504,7 +2989,23 @@ export class InWorldControls {
     event.preventDefault();
     const pos = this.world.player.position;
     const dir = event.deltaY > 0 ? 1 : -1; // wheel down = pull back / rise
-    pos.y = Math.min(10, Math.max(0, pos.y + dir * 0.6));
-    pos.z = Math.min(13.5, Math.max(-24, pos.z + dir * 0.8));
+    if (this.overviewOn && this.overviewFrame && !this.overviewAnim) {
+      // Overview: wheel dollies the cutaway eye toward/away from centre.
+      this.overviewScale = Math.min(
+        1.8,
+        Math.max(0.45, this.overviewScale * (dir > 0 ? 1.12 : 0.89)),
+      );
+      const { center, eye } = this.overviewFrame;
+      pos.set(
+        center.x + (eye.x - center.x) * this.overviewScale,
+        center.y + (eye.y - center.y) * this.overviewScale,
+        center.z + (eye.z - center.z) * this.overviewScale,
+      );
+      this.appliedRigY = pos.y;
+      return;
+    }
+    if (this.overviewAnim) return;
+    this.wheelLift = Math.min(10, Math.max(0, this.wheelLift + dir * 0.6));
+    pos.z = Math.min(24, Math.max(-42, pos.z + dir * 0.8));
   }
 }

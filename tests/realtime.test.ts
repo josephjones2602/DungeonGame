@@ -155,7 +155,7 @@ describe('entrance, arrivals, and pathing', () => {
     state = engine.getState();
     const tunnel = state.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!;
     expect(tunnel.locked).toBe(true);
-    expect(tunnel.lockReason).toMatch(/entered/);
+    expect(tunnel.lockReason).toMatch(/occupied|between you and the entrance/);
     expect(state.recentEvents.some((e) => e.type === 'room_locked' && e.roomId === TUNNEL_ROOM_ID)).toBe(true);
     const core = state.rooms.find((r) => r.id === CORE_ROOM_ID)!;
     expect(core.locked).toBe(true);
@@ -252,7 +252,7 @@ describe('room edit-lock', () => {
     expect(engine.repurposeRoom(TUNNEL_ROOM_ID, 'build_torchlit_hall').ok).toBe(false);
   });
 
-  it('delving outward from a locked room is allowed; spawn falls back clearly', () => {
+  it('delving deeper than adventurers is allowed; shallow digging is not; spawn falls back clearly', () => {
     const engine = glowingEngine();
     // No defenders: the intruder locks tunnel and core.
     tickUntil(engine, (s) => s.rooms.find((r) => r.id === CORE_ROOM_ID)!.locked);
@@ -260,13 +260,25 @@ describe('room edit-lock', () => {
     const refused = engine.spawnMonster('slime');
     expect(refused.ok).toBe(false);
     expect(refused.message).toMatch(/unlocked room/i);
-    // But the rock beyond the locked entrance can still be dug.
-    const dug = engine.buildAt('build_corridor', 1, -2);
+    // Shallow rock beside the entrance is at/above their depth: refused.
+    let shallow = engine.buildAt('build_corridor', 1, -2);
+    for (let reroll = 0; reroll < 30 && !/between you/i.test(shallow.message); reroll++) {
+      shallow = engine.buildAt('build_corridor', 1, -2, { reroll });
+    }
+    expect(shallow.ok).toBe(false);
+    expect(shallow.message).toMatch(/between you and the entrance/i);
+    // But delving deeper than the deepest adventurer is allowed, even
+    // outward from the locked, occupied core chamber.
+    const dug = engine.buildAt('build_corridor', 1, 0);
     expect(dug.ok).toBe(true);
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     const room = engine.getState().rooms.find((r) => r.id === dug.roomId)!;
     expect(room.status).toBe('ready');
-    expect(engine.spawnMonster('slime', room.id).ok).toBe(true);
+    // The core reseated in the deeper room and the party followed it
+    // in, so the room is now occupied-locked.
+    expect(engine.getState().coreRoomId).toBe(room.id);
+    expect(engine.roomEditable(room.id).editable).toBe(false);
+    expect(engine.roomEditable(room.id).reason).toMatch(/occupied|between you/i);
   });
 });
 
@@ -319,9 +331,11 @@ describe('delving', () => {
     let after = engine.candidateCells().map((c) => `${c.x},${c.z}`);
     expect(after).not.toContain('1,0');
     expect(after).not.toContain('2,0');
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     after = engine.candidateCells().map((c) => `${c.x},${c.z}`);
-    expect(after).toContain('2,0');
+    // The ready footprint (which includes 2,0) is a digging front now.
+    expect(after).not.toContain('2,0');
+    expect(after).toContain('3,0');
   });
 
   it('excavation completion applies the discovery effect', () => {
@@ -346,11 +360,14 @@ describe('delving', () => {
   it('a rival dungeon contests the room until its servants are destroyed', () => {
     // Find a seed hiding a rival dungeon in the first diggable cell.
     let seed = 1;
-    while (discoveryForCell(seed, 1, 0) !== 'rival_dungeon') seed += 1;
+    while (
+      discoveryForCell(seed, 1, 0) !== 'rival_dungeon'
+      || !fixtureEngine(seed).canBuildAt('build_corridor', 1, 0).ok
+    ) seed += 1;
     const engine = fixtureEngine(seed);
     const dug = engine.buildAt('build_corridor', 1, 0);
     expect(dug.ok).toBe(true);
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     let state = engine.getState();
     const room = state.rooms.find((r) => r.id === dug.roomId)!;
     expect(room.discovery).toBe('rival_dungeon');

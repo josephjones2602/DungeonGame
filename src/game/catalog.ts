@@ -1,7 +1,8 @@
 /**
  * Static catalogs: what the core can build, spawn, absorb, and combine.
- * The dungeon starts bare (12 mana / 0 DP, nothing else): a corridor
- * costs 10 mana / 0 DP so the first dig is immediate, and ambient regen
+ * The dungeon starts bare (12 mana / 0 DP, nothing else): a
+ * minimum-size corridor footprint costs 10 mana / 0 DP so the first
+ * dig is immediate (footprint area scales costs; see shapes.ts), and ambient regen
  * (~0.35 mana/s, ~0.15 DP/s at the bare start, growing with rooms)
  * makes a second room or a slime affordable within roughly half a
  * minute. Later costs are unchanged from the original economy.

@@ -5,10 +5,12 @@
  *
  * Sections: Combinations (discovered elements, known recipes,
  * undiscovered count only — never their names), Names (monsters,
- * adventurers present by party, characters met), Abilities
- * (affinities, resonance bands + verbs, core powers), Discovered
- * (elements, rooms, delving finds, blueprints), and Story & Guild
- * Rules (chapter, rules once known, kill count, mana-spent gate).
+ * adventurers present by party with threat/strength, characters
+ * met), Abilities (dungeon level, floors, boss gate, affinities,
+ * resonance bands + verbs, core powers), Discovered (elements,
+ * rooms by floor with footprints, delving finds, blueprints), Lore
+ * (collected plot fragments and uncollected drops), and Story &
+ * Guild Rules (chapter, rules once known, kill count, mana gate).
  */
 import { COMBINE_ELEMENTS } from './catalog';
 import { CHARACTERS } from './data';
@@ -95,7 +97,11 @@ function namesSection(state: GameState): StatScreenSection {
       : leader.isEnforcement
         ? 'ENFORCEMENT TEAM'
         : `party of ${members.length}`;
-    lines.push(`  [${tag}] led by ${leader.name}, ${leader.role}`);
+    lines.push(
+      `  [${tag}] ${leader.partyName ?? 'Unnamed party'} — threat level ${leader.threatLevel ?? '?'}`
+      + ` (dungeon level ${state.dungeonLevel ?? 1}), party strength ${leader.partyStrength ?? '?'},`
+      + ` led by ${leader.name}, ${leader.role}`,
+    );
     for (const m of members) {
       const room = state.rooms.find((r) => r.id === m.roomId);
       lines.push(
@@ -120,6 +126,42 @@ function namesSection(state: GameState): StatScreenSection {
 
 function abilitiesSection(state: GameState): StatScreenSection {
   const lines: string[] = [];
+  const level = state.dungeonLevel ?? 1;
+  const spent = Math.floor(state.manaSpentTotal ?? 0);
+  lines.push(
+    `Dungeon level: ${level} (1 + floor(mana spent / 200); ${spent} mana spent, `
+    + `next level at ${level * 200}). Parties arrive at threat level ${level}.`,
+  );
+  const floors = (state.floorsUnlocked ?? 0) + 1;
+  lines.push(`Floors: ${floors} open (deepest floor ${floors}).`);
+  const bossGate = state.bossGate;
+  if (bossGate) {
+    const needed = 5 * bossGate.nextFloor;
+    if (bossGate.bossRoomId) {
+      const bossRoom = state.rooms.find((r) => r.id === bossGate.bossRoomId);
+      lines.push(
+        `Boss gate: satisfied — ${bossGate.bossName ?? 'the guardian'} guards `
+        + `${bossRoom?.name ?? 'the boss room'}${bossGate.bossTheme ? ` (${bossGate.bossTheme})` : ''}. `
+        + (level >= needed
+          ? `Build the stair down from there to open floor ${bossGate.nextFloor + 1}.`
+          : `The stair to floor ${bossGate.nextFloor + 1} needs dungeon level ${needed} (now ${level}).`),
+      );
+    } else if (bossGate.required) {
+      lines.push(
+        `Boss gate: REQUIRED — designate an imposing boss room (footprint 4+ cells) `
+        + `on floor ${floors}, then build the stair down to floor ${bossGate.nextFloor + 1}.`,
+      );
+    } else {
+      lines.push(
+        `Boss gate: floor ${bossGate.nextFloor + 1} needs dungeon level ${needed} (now ${level}) `
+        + 'and a designated boss room guarding the stair.',
+      );
+    }
+  }
+  lines.push(
+    'Editing: rooms deeper than every adventurer inside stay editable; occupied rooms '
+    + 'and rooms at or above the deepest adventurer are locked until they move or leave.',
+  );
   lines.push('Affinities:');
   for (const key of AFFINITIES) {
     const value = Math.round(state.affinities[key]);
@@ -177,11 +219,16 @@ function discoveredSection(state: GameState): StatScreenSection {
   );
   lines.push(`Rooms (${state.rooms.length}):`);
   for (const room of state.rooms) {
+    const area = room.cells?.length ?? 1;
     const bits = [
       titleCase(room.kind),
+      `floor ${(room.floor ?? 0) + 1}`,
+      `${area} cell(s), ${area * 36} m²${room.shapeId ? `, ${room.shapeId}` : ''}`,
       room.status === 'excavating' ? 'excavating' : null,
       room.id === state.coreRoomId ? 'CORE' : null,
-      room.locked ? 'sealed' : null,
+      room.isBossRoom ? `BOSS ROOM${room.bossTheme ? ` (${room.bossTheme})` : ''}` : null,
+      room.stairToFloor !== undefined ? `stair to floor ${room.stairToFloor + 1}` : null,
+      room.locked ? 'locked (adventurers at/above its depth)' : 'editable',
       room.traps > 0 ? `${room.traps} trap(s)${room.trapArmed === false ? ' disarmed' : ''}` : null,
       room.contested ? 'CONTESTED' : null,
       room.discovery ? DISCOVERY_LABELS[room.discovery] : null,
@@ -205,6 +252,36 @@ function discoveredSection(state: GameState): StatScreenSection {
     );
   }
   return { heading: 'Discovered', lines };
+}
+
+function loreSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const lore = state.loreCollection ?? [];
+  const drops = (state.droppedItems ?? []).filter((d) => !d.collected);
+  if (lore.length === 0 && drops.length === 0) {
+    lines.push('No plot fragments yet. The dead sometimes drop what they were carrying — click a drop to read it.');
+  }
+  if (drops.length > 0) {
+    lines.push(`Uncollected drops (${drops.length}):`);
+    for (const drop of drops) {
+      const room = state.rooms.find((r) => r.id === drop.roomId);
+      lines.push(
+        `  ${drop.name} — "${drop.plotTitle}", in ${room?.name ?? 'the dark'} `
+        + `(floor ${drop.floor + 1}), carried by ${drop.partyName} `
+        + `(threat ${drop.partyThreat}, strength ${drop.partyStrength})`,
+      );
+    }
+  }
+  if (lore.length > 0) {
+    lines.push(`Collected lore (${lore.length}):`);
+    for (const entry of lore) {
+      lines.push(
+        `  "${entry.title}" — carried by ${entry.partyName} `
+        + `(threat ${entry.partyThreat}, strength ${entry.partyStrength}): ${entry.text}`,
+      );
+    }
+  }
+  return { heading: 'Lore', lines };
 }
 
 function storySection(state: GameState): StatScreenSection {
@@ -267,6 +344,7 @@ export function buildStatScreen(state: GameState): StatScreen {
       namesSection(state),
       abilitiesSection(state),
       discoveredSection(state),
+      loreSection(state),
       storySection(state),
     ],
   };

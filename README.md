@@ -20,8 +20,9 @@ Core, the entrance, items, decorations, tutorial stations, ghost cells, and
 the rune tablet beside the Core (which lists the keyboard controls; a
 duplicate stands in the tutorial alcove). **Tab/G pulls up a read-only stat
 screen** in front of you. The dungeon is continual (real-time, not
-turn-based), has a physical entrance adventurers walk in through, seals any
-room an adventurer has entered against further editing, and hides delving
+turn-based), has a physical entrance adventurers walk in through, locks
+rooms against editing while adventurers are at or beyond them (rooms deeper
+than every adventurer stay editable), and hides delving
 discoveries in the earth you excavate. There is no arrival countdown — and
 nobody comes at all until you have **spent 67 mana in total** and the
 surface discovers you; after that, parties of 3–5 are drawn by your mana
@@ -139,6 +140,11 @@ and a plain click always does something meaningful.
 | `Shift+3` | Vertical Awareness — targets the last pointed room, else the Core chamber |
 | `Shift+4` | Kinetic Shockwave — targets the last pointed room, else the Core chamber |
 | `Shift+5` | Rock Kinship — the loose rocks answer |
+| `M` | Zoom out to the whole-dungeon overview / return (VR: B/Y or thumbstick click). Attackers glow red-orange, defenders teal, Core gold, entrance cyan — all visible through walls; clicking still manipulates and digs; wheel dollies |
+| `R` | Re-roll the ghost room's random shape |
+| `[` / `PgUp`, `]` / `PgDn` | Shift focus floor up/down (ghosts and digging target the focus floor) |
+| `B` | Designate the pointed room as the boss room (needed before descending) |
+| `N` | Build the stair down from the boss room (once the boss gate is satisfied) |
 
 Pressing the current tool's number key again cycles its selection (or
 toggles voice / promotes the best monster). Locked or resting resonant
@@ -167,7 +173,8 @@ keyboard.
 | Stat panel | Put it away | — |
 
 Every click flashes its target, plays a cue, and whispers what happened.
-Sealed rooms still refuse edits — the refusal itself is the feedback.
+Rooms at or behind the adventurers' depth refuse edits — the refusal
+itself is the feedback, and the lock lifts as they retreat or leave.
 
 ### Stat screen (read-only)
 
@@ -177,8 +184,10 @@ It shows the engine's `buildStatScreen(state)` sections — **Combinations**
 (discovered elements, known recipes, undiscovered count), **Names**
 (monsters, adventurers by party, characters met), **Abilities**
 (affinities, resonance, verbs), **Discovered** (elements, rooms, delving
-finds, blueprints), and **Story & Guild Rules** (chapter, rules once
-known, kill count, the 67-mana gate). There are **no action buttons**:
+finds, blueprints), **Lore** (plot items dropped by the dead, with the
+party that carried them), and **Story & Guild Rules** (dungeon level,
+floors, boss gate, chapter, rules once known, kill count, the 67-mana
+gate). There are **no action buttons**:
 `Q`/`E` pages, `Tab`/`G`/`Esc`/clicking the panel closes it, and all
 actions stay in the dungeon, by clicking things. Opening it checks off
 the tutorial's stat-screen station.
@@ -255,12 +264,50 @@ the tutorial's stat-screen station.
   monsters in real time, and flee back out the entrance with rumors. The
   kingdom's threat escalates; if intruders reach the Core, they damage it.
   You can act at any moment (Space pauses).
-- **Sealed rooms**: the moment an adventurer enters a room, that room is
-  sealed forever — red runes mark it, and you can no longer place/remove
-  traps, spawn monsters, reshape it, or place combinations there. Plan your
-  defenses before they arrive. Delving *outward* from a sealed room is still
-  allowed (the new room is outside it), and talking, affinity verbs, and
-  Core powers always work. The entrance itself can never be edited.
+- **Editing behind the adventurers' backs**: a room can be edited only
+  while no adventurer is in it **and** it lies deeper in the dungeon than
+  every adventurer currently inside (depth = path distance from the
+  entrance; lower floors are always deeper). Rooms between the party and
+  the entrance stay locked while they are inside — red runes mark them —
+  but everything deeper than them is yours to reshape, trap, and stock
+  even mid-raid. When the party retreats, flees, or dies, the locks lift
+  room by room. Delving follows the same rule: you may only excavate
+  deeper than the deepest adventurer. Talking, affinity verbs, and Core
+  powers always work anywhere. The entrance itself can never be edited.
+- **Random room shapes**: every excavated room gets a random footprint —
+  halls, L/T/U bends, grand chambers of 2–6 cells (never smaller than
+  2 cells = 72m²; no cramped 1×1 rooms). The ghost preview shows the
+  exact footprint, shape, and area-scaled cost before you commit; `R`
+  re-rolls the shape. Bigger rooms cost more, take longer, and delve
+  richer.
+- **Dungeon levels and threat**: every **200 mana spent** is a dungeon
+  level (level = 1 + mana spent ÷ 200). Arriving parties match your
+  level exactly as their **threat level** — tougher, faster, braver,
+  better rewarded — and they *look* it: ragged browns at threat 1, leather
+  at 2, iron at 3, steel and plumes at 4, gilded glowing weapons at 5,
+  radiant bannered terrors at 6+. Leaders wear the plume and banner first,
+  with threat pips over their heads.
+- **The dead drop stories**: every dead adventurer has a **30% chance**
+  to drop a plot item — a Concord order, a guild badge, a journal page, a
+  sketch of your Core — stamped with their party's name, threat, and
+  strength. Click it to read and collect it into the stat screen's Lore
+  section; the fragments foreshadow the Inspector, name the guild's
+  officers, and explain why they came.
+- **Floors and the boss room**: at dungeon level **5** (then 10, 15…),
+  you may build a new floor lower down — but first you must set up an
+  **imposing boss room** on your deepest floor: point at a grand room
+  (4+ cells) and press `B`. The boss that takes residence is inspired by
+  your actions and theme so far — dominant affinity, top resonance, how
+  you kill, what you have combined — with a name, form, and dressing to
+  match. Only then does `N` cut the stair down from the boss room to a
+  fresh landing below, where delving begins again and the Core migrates
+  to the new back of the dungeon. Parties must fight through the boss to
+  descend; a slain boss reforms after a minute at a mana/DP price.
+- **Zoom out**: `M` (VR: B/Y or thumbstick click) glides you up to see
+  the whole dungeon at once, floors stacked below, ceilings clipped,
+  attackers lit red-orange and defenders teal through the walls, Core
+  gold, entrance cyan. Clicking still manipulates and digs from up there;
+  `M` again returns you to exactly where you were.
 - **Talk**: when a storylet fires (on arrivals, discoveries, room seals,
   kills), speak with `6` (Speak: `Q`/`E` phrase, `Enter`/`F` to whisper),
   `7`+`F` (Voice), or type in the whisper box — bluff, bribe, threaten,
@@ -364,8 +411,7 @@ The LLM never mutates game state directly.
   mirrored into an ECS component (`DungeonCoreState`) for IWSDK tooling.
 - **Real-time engine**: `engine.tick(dt)` fixed-steps at 0.1s (seeded RNG,
   no wall clock), so the sim is deterministic and testable; rendering feeds
-  it frame deltas. Adventurer/monster positions are continuous; rooms lock
-  on first adventurer entry; excavation reveals seeded delving discoveries
+  it frame deltas. Adventurer/monster positions are continuous; rooms lock by depth against adventurers inside; excavation reveals seeded delving discoveries
   (`src/game/delving.ts`).
 - **Behavioral resonance** (`src/game/resonance.ts`): 26 hidden vectors
   across spatial, physical, object, and social families, fed by a pose
@@ -402,5 +448,7 @@ The LLM never mutates game state directly.
   locomotion/IWER on some setups; VR locomotion defaults do the heavy
   lifting in-headset.
 - Balance is tuned for a forgiving ~20-minute arc, not competitive play;
-  a strong defender posted in the tunnel can intercept adventurers in the
-  entrance before deeper rooms ever seal.
+  party pacing, threat scaling, boss and enforcement balance are
+  simulation-tuned, not playtested; lower floors stack beneath upper
+  ones in the overview, so through-wall beacons and the focus-floor view
+  do the readability work.

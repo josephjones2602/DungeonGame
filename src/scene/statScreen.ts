@@ -214,7 +214,7 @@ export function fallbackStatScreen(
         heading: 'ROOMS & LOOT',
         lines: [
           ...(state.rooms ?? []).map(
-            (r) => `${r.name ?? r.kind ?? 'room'}${r.locked ? ' 🔒 sealed' : ''}${r.traps ? ` · ${r.traps} trap(s)` : ''}${r.discovery ? ` · ${r.discovery}` : ''}`,
+            (r) => `${r.name ?? r.kind ?? 'room'}${r.locked ? ' 🔒 adventurers near' : ''}${r.traps ? ` · ${r.traps} trap(s)` : ''}${r.discovery ? ` · ${r.discovery}` : ''}`,
           ),
           `Inventory: ${(state.inventory ?? []).map((i) => `${i.name ?? 'item'}${(i.count ?? 1) > 1 ? ` x${i.count}` : ''}`).join(', ') || 'empty'}`,
           `Blueprints: ${(state.blueprints ?? []).join(', ') || 'none'}`,

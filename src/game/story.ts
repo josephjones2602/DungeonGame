@@ -186,6 +186,36 @@ export const STORY_BEATS: Record<string, StoryBeat> = {
     text: 'The enforcement team is broken, and the hill goes very quiet. In her office, Maud Vellum stares at the report for a long time, then writes a new heading in the ledger: "Not a hole. A power. Negotiate accordingly." The Concord will be more careful — and so, perhaps, should you.',
     memoryTag: 'enforcement_repelled',
   },
+  dungeon_level_up: {
+    id: 'dungeon_level_up',
+    chapter: CHAPTERS[1],
+    text: 'The dungeon deepens a grade. Somewhere above, a clerk updates a table: parties sent against it will now be exactly this strong, in exactly this gear. The hill is being taken seriously.',
+    memoryTag: 'dungeon_levelled',
+  },
+  boss_gate: {
+    id: 'boss_gate',
+    chapter: CHAPTERS[2],
+    text: 'The stone below is ready to open, but tradition — and the Concord charter — demand an imposing room and a guardian at the stair first. Designate a boss room, deep and wide, and let the dungeon show what it has become.',
+    memoryTag: 'boss_gate_required',
+  },
+  boss_designated: {
+    id: 'boss_designated',
+    chapter: CHAPTERS[2],
+    text: 'The boss room takes its theme from everything the dungeon has done: its affinities, its keeper\'s habits, its kills, its combinations. The guardian stands in the dressing like a thesis statement.',
+    memoryTag: 'boss_designated',
+  },
+  stair_down: {
+    id: 'stair_down',
+    chapter: CHAPTERS[3],
+    text: 'The stair opens downward, past the guardian, into a landing no sunlight has ever graded. The core slides deeper at once. Parties will have to descend now — the exam has a second page.',
+    memoryTag: 'stair_down_opened',
+  },
+  first_lore: {
+    id: 'first_lore',
+    chapter: CHAPTERS[1],
+    text: 'The dead carry paperwork. The dungeon reads what fell with them — orders, letters, ledgers — and files it in the stone. Knowing what the surface thinks is a kind of armour.',
+    memoryTag: 'first_lore_collected',
+  },
   ending: {
     id: 'ending',
     chapter: CHAPTERS[5],

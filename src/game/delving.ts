@@ -1,7 +1,7 @@
 /**
  * Delving: what the rock hides.
  *
- * Every cell's discovery is a pure function of (seed, x, z) — deterministic
+ * Every cell's discovery is a pure function of (seed, x, z, floor) — deterministic
  * and order-independent, so digging cells in any order (or previewing hints)
  * can never change what a cell contains. Deeper cells (further from the
  * core) hide richer and riskier things. Hints only ever reveal a category,
@@ -68,12 +68,13 @@ export function discoveryForCell(
   x: number,
   z: number,
   bias?: DelvingBias,
+  floor = 0,
 ): DiscoveryKind {
-  const weights = discoveryWeights(cellDepth(x, z)).map(
+  const weights = discoveryWeights(cellDepth(x, z) + floor * 4).map(
     ([kind, w]) => [kind, w * (bias?.weights?.[kind] ?? 1)] as [DiscoveryKind, number],
   );
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
-  let roll = cellHash(seed, x, z) * total;
+  let roll = cellHash(seed + floor * 1000003, x, z) * total;
   for (const [kind, weight] of weights) {
     roll -= weight;
     if (roll < 0) return kind;
@@ -104,9 +105,15 @@ const HINT_WORD: Record<DigHintKind, string> = {
  * The category hint sensed through the rock at a cell. Strength (and the
  * label's intensity) grows with depth: deep cells announce themselves.
  */
-export function hintForCell(seed: number, x: number, z: number, bias?: DelvingBias): DigHint {
-  const depth = cellDepth(x, z);
-  const kind = HINT_FOR_DISCOVERY[discoveryForCell(seed, x, z, bias)];
+export function hintForCell(
+  seed: number,
+  x: number,
+  z: number,
+  bias?: DelvingBias,
+  floor = 0,
+): DigHint {
+  const depth = cellDepth(x, z) + floor * 4;
+  const kind = HINT_FOR_DISCOVERY[discoveryForCell(seed, x, z, bias, floor)];
   const strength = Math.min(1, 0.25 + depth * 0.07 + (bias?.strengthBonus ?? 0));
   const intensity = strength < 0.45 ? 'faint' : strength < 0.75 ? 'clear' : 'strong';
   const label = kind === 'quiet' ? HINT_WORD.quiet : `${intensity} ${HINT_WORD[kind]}`;

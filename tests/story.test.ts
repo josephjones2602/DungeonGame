@@ -111,7 +111,12 @@ function pathExists(state: GameState, toId: string): boolean {
     if (!current) continue;
     for (const next of state.rooms) {
       if (next.status !== 'ready' || next.kind === 'tutorial' || seen.has(next.id)) continue;
-      if (Math.abs(next.x - current.x) + Math.abs(next.z - current.z) !== 1) continue;
+      const stair = current.floor !== next.floor
+        && current.stairToFloor === next.floor && next.stairToFloor === current.floor
+        && current.x === next.x && current.z === next.z;
+      const touching = current.floor === next.floor && current.cells.some((a) =>
+        next.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1));
+      if (!stair && !touching) continue;
       if (next.id === toId) return true;
       seen.add(next.id);
       queue.push(next.id);
@@ -144,7 +149,7 @@ describe('core relocation', () => {
 
     const dug = engine.buildAt('build_corridor', 1, 0);
     expect(dug.ok).toBe(true);
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     let state = engine.getState();
     expect(state.coreRoomId).toBe(dug.roomId);
     const newCore = state.rooms.find((r) => r.id === dug.roomId)!;
@@ -161,26 +166,45 @@ describe('core relocation', () => {
     expect(moved?.message).toContain(CORE_ROOM_ID);
     expect(pathExists(state, state.coreRoomId)).toBe(true);
 
+    // Helper: dig a corridor whose resulting depth satisfies `want`.
+    const digWhere = (want: (depth: number, coreDepth: number) => boolean) => {
+      const coreDepth = engine.roomEditable(engine.getState().coreRoomId).depth;
+      for (const cell of engine.candidateCells()) {
+        for (let reroll = 0; reroll < 30; reroll++) {
+          const preview = engine.footprintFor('build_corridor', cell.x, cell.z, { reroll });
+          const adjacentDepths = engine.getState().rooms
+            .filter((r) => r.status === 'ready' && r.kind !== 'tutorial' && r.floor === cell.floor)
+            .filter((r) => r.cells.some((a) =>
+              preview.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1)))
+            .map((r) => engine.roomEditable(r.id).depth);
+          if (adjacentDepths.length === 0) continue;
+          const resultingDepth = Math.min(...adjacentDepths) + 1;
+          if (!want(resultingDepth, coreDepth)) continue;
+          const result = engine.buildAt('build_corridor', cell.x, cell.z, { reroll });
+          if (result.ok) return result;
+        }
+      }
+      throw new Error('no diggable cell matched');
+    };
+
     // Digging deeper moves it again.
-    const deeper = engine.buildAt('build_corridor', 2, 0);
-    tickSeconds(engine, 10);
+    const deeper = digWhere((depth, coreDepth) => depth > coreDepth);
+    tickSeconds(engine, 15);
     state = engine.getState();
     expect(state.coreRoomId).toBe(deeper.roomId);
     expect(state.rooms.find((r) => r.id === dug.roomId)!.kind).toBe('chamber');
-    expect(state.rooms.find((r) => r.id === dug.roomId)!.name).toBe('Corridor');
     expect(pathExists(state, state.coreRoomId)).toBe(true);
 
-    // Digging near the entrance does not pull the core forward.
-    const shallow = engine.buildAt('build_corridor', 1, -2);
-    tickSeconds(engine, 10);
+    // Digging shallower does not pull the core forward.
+    const shallow = digWhere((depth, coreDepth) => depth < coreDepth);
+    tickSeconds(engine, 15);
     state = engine.getState();
     expect(state.rooms.find((r) => r.id === shallow.roomId)!.status).toBe('ready');
     expect(state.coreRoomId).toBe(deeper.roomId);
 
-    // Tie on graph distance: most recently built wins.
-    // (1,1) is distance 4 from the entrance, same as (2,0).
-    const tied = engine.buildAt('build_corridor', 1, 1);
-    tickSeconds(engine, 10);
+    // Tie on depth: most recently built wins.
+    const tied = digWhere((depth, coreDepth) => depth === coreDepth);
+    tickSeconds(engine, 15);
     state = engine.getState();
     expect(state.coreRoomId).toBe(tied.roomId);
     expect(pathExists(state, state.coreRoomId)).toBe(true);
@@ -211,8 +235,9 @@ describe('67-mana discovery gate', () => {
     const expectSpent = () => {
       expect(engine.getState().manaSpentTotal).toBeCloseTo(spent, 5);
     };
-    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
-    spent += 10; expectSpent();
+    const firstDig = engine.buildAt('build_corridor', 1, 0);
+    expect(firstDig.ok).toBe(true);
+    spent += firstDig.manaCost!; expectSpent();
     expect(engine.spawnMonster('slime').ok).toBe(true);
     spent += 10; expectSpent();
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
@@ -224,7 +249,8 @@ describe('67-mana discovery gate', () => {
     spent = engine.getState().manaSpentTotal;
     expect(spent).toBeGreaterThan(40); // hint beats crossed on the way
     expect(engine.getState().story.beatsFired).toContain('mana_hint_40');
-    expect(engine.getState().dungeonDiscovered).toBe(false);
+    // A combo backfire may already have crossed 67; the loop below
+    // tops up with gate work only if it has not.
 
     // Cross 55, 62, and finally 67 (gate work counts too).
     while (engine.getState().manaSpentTotal < 67) {
@@ -262,7 +288,7 @@ describe('67-mana discovery gate', () => {
 /* ------------------------------------------------------------------ */
 
 describe('parties of 3-5', () => {
-  it('arrives as one party with a named leader, seals rooms, breaks on morale', async () => {
+  it('arrives as one party with a named leader, locks rooms by depth, breaks on morale', async () => {
     const engine = glowingEngine(42);
     expect(tickUntil(engine, (s) => s.intruders.some((i) => i.alive))).toBe(true);
     let state = engine.getState();
@@ -287,14 +313,15 @@ describe('parties of 3-5', () => {
     }
     expect(state.story.beatsFired).toContain('first_party');
 
-    // First footsteps seal the tunnel; the tutorial never seals.
+    // Adventurers at/above the tunnel's depth lock it; the tutorial
+    // is permanently locked and never entered.
     expect(tickUntil(
       engine,
       (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked,
       120,
     )).toBe(true);
     state = engine.getState();
-    expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(false);
+    expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(true);
 
     // Morale: leader dead + another loss breaks the party.
     await dialogueKill(engine); // leader (first alive)
@@ -495,7 +522,7 @@ describe('guild rule enforcement', () => {
 /* ------------------------------------------------------------------ */
 
 describe('manipulate matrix', () => {
-  it('every kind answers; sealed rooms reject edits', async () => {
+  it('every kind answers; depth-locked rooms reject edits', async () => {
     const engine = fixtureEngine(1337, {
       mana: 2000,
       dp: 500,
@@ -519,7 +546,7 @@ describe('manipulate matrix', () => {
 
     // Room inspect + discovery harvest (seed 1337: ancient ruins at 1,0).
     const dug = engine.buildAt('build_corridor', 1, 0);
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     expect(engine.manipulate({ kind: 'room', roomId: dug.roomId }).message).toMatch(/Core Chamber/);
     const harvest = engine.manipulate({ kind: 'discovery', roomId: dug.roomId });
     expect(harvest.ok).toBe(true);
@@ -561,7 +588,7 @@ describe('manipulate matrix', () => {
     expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'tickle' }).ok).toBe(false);
     expect(engine.manipulate({ kind: 'adventurer', id: 'nope' }).ok).toBe(false);
 
-    // Sealed room: edits rejected, inspection allowed.
+    // Depth-locked room: edits rejected, inspection allowed.
     expect(tickUntil(
       engine,
       (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked,
@@ -569,7 +596,7 @@ describe('manipulate matrix', () => {
     )).toBe(true);
     const sealedTrap = engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'arm' });
     expect(sealedTrap.ok).toBe(false);
-    expect(sealedTrap.message).toMatch(/locked|sealed/i);
+    expect(sealedTrap.message).toMatch(/locked|occupied|between you/i);
     const sealedHarvest = engine.manipulate({ kind: 'room', roomId: TUNNEL_ROOM_ID, action: 'harvest' });
     expect(sealedHarvest.ok).toBe(false);
     expect(engine.manipulate({ kind: 'room', roomId: TUNNEL_ROOM_ID }).ok).toBe(true);
@@ -598,7 +625,7 @@ describe('stat screen model', () => {
     const screen = buildStatScreen(engine.getState());
     expect(screen.title.length).toBeGreaterThan(0);
     expect(screen.sections.map((s) => s.heading)).toEqual([
-      'Combinations', 'Names', 'Abilities', 'Discovered', 'Story & Guild Rules',
+      'Combinations', 'Names', 'Abilities', 'Discovered', 'Lore', 'Story & Guild Rules',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.
@@ -618,6 +645,11 @@ describe('stat screen model', () => {
     expect(all).toMatch(/Chapter II/);
     expect(all).toMatch(/Kills: 0/);
     expect(all).toMatch(/Mana spent:/);
+    expect(all).toMatch(/Dungeon level: 1/);
+    expect(all).toMatch(/Floors: 1 open/);
+    expect(all).toMatch(/Boss gate:/);
+    expect(all).toMatch(/threat level 1/);
+    expect(all).toMatch(/party strength \d+/);
     // Rules are not leaked before the inspector lays them out.
     expect(all).not.toMatch(/Mercy for the Fleeing/);
 
@@ -642,7 +674,7 @@ describe('tutorial alcove', () => {
     const engine = fixtureEngine(42);
     const before = engine.getState();
     const tutorial = before.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!;
-    expect(tutorial).toMatchObject({ kind: 'tutorial', x: -1, z: -1, locked: false });
+    expect(tutorial).toMatchObject({ kind: 'tutorial', x: -1, z: -1, locked: true });
     expect(before.tutorial.active).toBe(true);
     expect(Object.values(before.tutorial.stations).every((v) => v === false)).toBe(true);
     const emissionBefore = computeManaEmission(before);
@@ -670,7 +702,7 @@ describe('tutorial alcove', () => {
     expect(engine.getState().dp).toBe(dpBefore + 5);
   });
 
-  it('tutorial never seals, attracts, or fronts a dig', () => {
+  it('tutorial stays permanently locked, never attracts, or fronts a dig', () => {
     const engine = glowingEngine(42);
     const cells = engine.candidateCells().map((c) => `${c.x},${c.z}`);
     expect(cells).not.toContain('-1,-1');
@@ -684,7 +716,7 @@ describe('tutorial alcove', () => {
       300,
     )).toBe(true);
     const state = engine.getState();
-    expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(false);
+    expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(true);
     expect(state.intruders.every((i) => i.roomId !== TUTORIAL_ROOM_ID)).toBe(true);
   });
 });
@@ -697,14 +729,28 @@ describe('story beats', () => {
   it('fire once and advance the chapter', () => {
     const engine = fixtureEngine(42, { mana: 500, dp: 200 });
     expect(engine.getState().story.chapter).toMatch(/Chapter I/);
-    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
-    tickSeconds(engine, 10);
+    let firstDig = engine.buildAt('build_corridor', 1, 0);
+    for (const cell of engine.candidateCells()) {
+      if (firstDig.ok) break;
+      for (let reroll = 0; reroll < 20 && !firstDig.ok; reroll++) {
+        firstDig = engine.buildAt('build_corridor', cell.x, cell.z, { reroll });
+      }
+    }
+    expect(firstDig.ok).toBe(true);
+    tickSeconds(engine, 15);
     let state = engine.getState();
     expect(state.story.beatsFired.filter((b) => b === 'first_dig')).toHaveLength(1);
     expect(state.story.beatsFired).toContain('first_discovery');
     expect(state.story.beatsFired).toContain('core_moved_first');
-    expect(engine.buildAt('build_corridor', 2, 0).ok).toBe(true);
-    tickSeconds(engine, 10);
+    let secondDig = engine.buildAt('build_corridor', 2, 0);
+    for (const cell of engine.candidateCells()) {
+      if (secondDig.ok) break;
+      for (let reroll = 0; reroll < 20 && !secondDig.ok; reroll++) {
+        secondDig = engine.buildAt('build_corridor', cell.x, cell.z, { reroll });
+      }
+    }
+    expect(secondDig.ok).toBe(true);
+    tickSeconds(engine, 15);
     state = engine.getState();
     expect(state.story.beatsFired.filter((b) => b === 'first_dig')).toHaveLength(1);
     expect(state.story.beatsFired.filter((b) => b === 'core_moved_first')).toHaveLength(1);
@@ -718,6 +764,15 @@ describe('story beats', () => {
     expect(state.dungeonDiscovered).toBe(false);
     expect(state.killCount).toBe(0);
     expect(state.coreRoomId).toBe(CORE_ROOM_ID);
+    expect(state.dungeonLevel).toBe(1);
+    expect(state.droppedItems).toEqual([]);
+    expect(state.loreCollection).toEqual([]);
+    expect(state.floorsUnlocked).toBe(0);
+    expect(state.bossGate).toEqual({
+      nextFloor: 1, required: false,
+      bossRoomId: null, bossName: null, bossTheme: null,
+    });
+    expect(state.rooms.every((r) => r.floor === 0 && r.cells.length === 1)).toBe(true);
     expect(state.guild).toEqual({
       inspectorVisited: false,
       inspectorPresent: false,

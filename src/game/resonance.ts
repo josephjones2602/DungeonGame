@@ -370,7 +370,7 @@ export const RESONANCE_VERBS: Record<
   },
   vertical_awareness: {
     label: 'Vertical Awareness', vectorIds: ['looking_up_ceiling'],
-    description: 'Drop a ceiling hazard on a room (default: the room with the most intruders), damaging and terrifying intruders there. A Core power: works in sealed rooms.',
+    description: 'Drop a ceiling hazard on a room (default: the room with the most intruders), damaging and terrifying intruders there. A Core power: works even in depth-locked rooms.',
   },
   kinetic_shockwave: {
     label: 'Kinetic Shockwave', vectorIds: ['jumping_repeatedly'],
@@ -378,7 +378,7 @@ export const RESONANCE_VERBS: Record<
   },
   rock_kinship: {
     label: 'Rock Kinship', vectorIds: ['loose_rocks'],
-    description: 'Your handled rocks assemble into a Gravel Golem scout (gargoyle) in the target room (default entrance). One at a time. A Core power: works in sealed rooms.',
+    description: 'Your handled rocks assemble into a Gravel Golem scout (gargoyle) in the target room (default entrance). One at a time. A Core power: works even in depth-locked rooms.',
   },
 };
 

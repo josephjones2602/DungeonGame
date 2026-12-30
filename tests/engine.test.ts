@@ -183,12 +183,16 @@ describe('absorb / buildAt / spawn', () => {
     expect(result.hint).toBeDefined();
     const state = engine.getState();
     expect(state.rooms).toHaveLength(5); // core, tunnel, entrance, tutorial, new
-    expect(state.mana).toBe(50);
+    // Footprint-scaled cost: the previewed cost is what was deducted.
+    expect(result.footprint!.length).toBeGreaterThanOrEqual(2);
+    expect(state.mana).toBe(60 - result.manaCost!);
     expect(state.dp).toBe(25); // corridor costs 0 DP so the bare start can dig
     expect(state.stats.built).toBe(1);
     expect(state.affinities.Trap_Architecture).toBeGreaterThan(0);
     const placed = state.rooms.find((r) => r.id === result.roomId)!;
-    expect(placed).toMatchObject({ x: 1, z: 0, status: 'excavating', discovery: null });
+    expect(placed).toMatchObject({ x: 1, z: 0, floor: 0, status: 'excavating', discovery: null });
+    expect(placed.cells).toEqual(result.footprint);
+    expect(placed.shapeId).toBeTruthy();
     expect(placed.buildRemaining).toBeGreaterThan(0);
     // Excavation completes in real time and reveals a discovery.
     for (let i = 0; i < 20 && engine.getState().rooms.find((r) => r.id === result.roomId)!.status !== 'ready'; i++) {
@@ -223,9 +227,13 @@ describe('absorb / buildAt / spawn', () => {
 
   it('buildAt and spawn fail on insufficient funds', () => {
     const engine = fixtureEngine();
-    expect(engine.buildAt('build_spawner_den', 1, 0).ok).toBe(true); // 35 mana / 15 dp left
-    expect(engine.buildAt('build_trap_room', -1, 0).ok).toBe(true); // 15 mana / 7 dp left
-    const broke = engine.buildAt('build_library', 0, 1); // needs 20 mana
+    expect(engine.buildAt('build_spawner_den', 1, 0).ok).toBe(true);
+    expect(engine.buildAt('build_trap_room', -1, 0).ok).toBe(true);
+    // Find a library footprint that fits the rock but not the purse.
+    let broke = engine.buildAt('build_library', 0, 1);
+    for (let reroll = 0; reroll < 30 && !/not enough/i.test(broke.message); reroll++) {
+      broke = engine.buildAt('build_library', 0, 1, { reroll });
+    }
     expect(broke.ok).toBe(false);
     expect(broke.message).toMatch(/not enough/i);
     expect(engine.canBuildAt('build_library', 0, 1).ok).toBe(false);

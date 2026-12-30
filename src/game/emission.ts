@@ -57,6 +57,7 @@ export const EMISSION_CONFIG = {
     locked_gate: 1.5,
     alchemy_lab: 4.5,
     runic_chamber: 6,
+    stairwell: 2,
   } as Record<RoomKind, number>,
   /** Extra emission for a ready room carrying a delving-discovery tag. */
   discoveryTagWeights: {
@@ -129,23 +130,30 @@ function fungalResonanceValue(state: GameState): number {
  * Mana regenerated per sim second. This is the single source of truth:
  * the engine's substep adds exactly this rate, and emission counts it.
  */
+/** Footprint area factor: single-cell rooms 1, each extra cell +0.25. */
+export function roomAreaFactor(room: GameState['rooms'][number]): number {
+  return 0.75 + 0.25 * Math.max(1, room.cells?.length ?? 1);
+}
+
 export function manaRegenRate(state: GameState): number {
   // The tutorial alcove is inert: it feeds no regen and emits nothing.
+  // Bigger footprints feed proportionally more (roomAreaFactor).
   const ready = state.rooms.filter((r) => r.status === 'ready' && r.kind !== 'tutorial');
   const ecoRooms = ready.filter(
     (r) => ECO_ROOM_KINDS.includes(r.kind) || r.tags.includes('fungal'),
   ).length;
   // Attuned fungal resonance: eco rooms fruit harder.
   const fungalBonus = fungalResonanceValue(state) >= 30 ? ecoRooms : 0;
-  return (4 + ready.length + ecoRooms * 2 + fungalBonus) / 20;
+  const area = ready.reduce((sum, r) => sum + roomAreaFactor(r), 0);
+  return (4 + area + ecoRooms * 2 + fungalBonus) / 20;
 }
 
 /** Dungeon points regenerated per sim second. */
 export function dpRegenRate(state: GameState): number {
-  const readyCount = state.rooms.filter(
-    (r) => r.status === 'ready' && r.kind !== 'tutorial',
-  ).length;
-  return (2 + Math.floor(readyCount / 3)) / 20;
+  const area = state.rooms
+    .filter((r) => r.status === 'ready' && r.kind !== 'tutorial')
+    .reduce((sum, r) => sum + roomAreaFactor(r), 0);
+  return (2 + Math.floor(area / 3)) / 20;
 }
 
 /**
@@ -160,7 +168,7 @@ export function computeManaEmission(state: GameState): number {
   emission += manaRegenRate(state) * cfg.regenWeight;
   for (const room of state.rooms) {
     if (room.status !== 'ready' || room.kind === 'tutorial') continue;
-    emission += cfg.roomWeights[room.kind] ?? 1;
+    emission += (cfg.roomWeights[room.kind] ?? 1) * roomAreaFactor(room);
     for (const tag of room.tags) {
       emission += cfg.discoveryTagWeights[tag] ?? 0;
     }

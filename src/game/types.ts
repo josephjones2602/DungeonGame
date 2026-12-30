@@ -52,7 +52,9 @@ export type RoomKind =
   | 'spawner_den'
   | 'locked_gate'
   | 'alchemy_lab'
-  | 'runic_chamber';
+  | 'runic_chamber'
+  /** Stair landing on a lower floor; connects via stairToFloor. */
+  | 'stairwell';
 
 export const CORE_ROOM_ID = 'room_core';
 export const TUTORIAL_ROOM_ID = 'room_tutorial';
@@ -89,12 +91,34 @@ export interface Room {
   /** Grid coordinates; the Core Chamber is always (0,0). */
   x: number;
   z: number;
+  /** Floor index: 0 = first (top) floor, 1 = the floor below, ... */
+  floor: number;
+  /**
+   * Footprint cells on this floor, including the anchor (x, z).
+   * Player-dug rooms are random polyominoes of >= 2 cells (each cell
+   * is 6m x 6m, so the minimum footprint is 72 m²); starting rooms,
+   * entrance, and tutorial are single-cell.
+   */
+  cells: { x: number; z: number }[];
+  /** Footprint shape id from footprintFor (e.g. 'l_tetromino_r1'). */
+  shapeId?: string;
+  /** Designated imposing boss room guarding the stair to the next floor. */
+  isBossRoom?: boolean;
+  /** Boss theme derived at designation (affinity/resonance/kill style). */
+  bossTheme?: string;
+  /** If set, a stair in this room leads to that floor index. */
+  stairToFloor?: number;
   level: number;
   tags: string[];
   /**
-   * Edit-lock: once an intruder has entered a room it can never be
-   * reshaped again (no traps, spawns, combinations, or repurposing).
-   * The entrance is locked from the start.
+   * DERIVED edit-lock, refreshed whenever adventurer positions change:
+   * locked iff the room is currently not editable because of
+   * adventurers — occupied by one, or at depth <= the deepest
+   * adventurer inside (adventurers between it and the entrance) —
+   * or it is the entrance/tutorial, which are permanently locked.
+   * Rooms deeper than every adventurer stay editable, and once the
+   * dungeon empties everything (except entrance/tutorial) unlocks.
+   * Scene reads this for trim; roomEditable() is the authority.
    */
   locked: boolean;
   lockReason?: string;
@@ -147,6 +171,12 @@ export interface Monster {
   quirk: string;
   deeds: number;
   roomId: string;
+  /** Floor index the monster is currently on (matches its room). */
+  floor: number;
+  /** Floor boss guarding a boss room / stair. */
+  isFloorBoss?: boolean;
+  /** Boss theme, when isFloorBoss. */
+  bossTheme?: string;
   alive: boolean;
   faction: 'dungeon' | 'rival';
   homeRoomId: string;
@@ -201,6 +231,19 @@ export interface Intruder {
   path: string[];
   /** Party this adventurer arrived with (parties of 3-5; inspector is solo). */
   partyId: string;
+  /**
+   * Threat level of the party: exactly the dungeon level at arrival
+   * for normal parties (inspector = dungeon level, enforcement =
+   * dungeon level + 3). Scales HP/damage/speed/morale/gear/rewards
+   * and appearance.
+   */
+  threatLevel: number;
+  /** Party strength rating from threat + size + leader. */
+  partyStrength: number;
+  /** Party name, e.g. "Halloway's Lanterns". */
+  partyName: string;
+  /** Floor index the adventurer is currently on (matches its room). */
+  floor: number;
   /** Named-character party leader (morale anchor). */
   isPartyLeader?: boolean;
   /** Guild inspector: protected envoy, unkillable. */
@@ -209,6 +252,41 @@ export interface Intruder {
   isEnforcement?: boolean;
   /** Marked by the core: monsters prioritize this intruder. */
   marked?: boolean;
+}
+
+/** A plot fragment dropped by a dead adventurer (30% chance per death). */
+export interface DroppedItem {
+  id: string;
+  /** Item name, e.g. "Sealed Concord Orders". */
+  name: string;
+  roomId: string;
+  floor: number;
+  pos: { x: number; z: number };
+  plotTitle: string;
+  plotText: string;
+  partyName: string;
+  partyThreat: number;
+  partyStrength: number;
+  collected: boolean;
+}
+
+/** Boss gate for the next floor (see GameState.bossGate). */
+export interface BossGate {
+  nextFloor: number;
+  required: boolean;
+  bossRoomId: string | null;
+  bossName: string | null;
+  bossTheme: string | null;
+}
+
+/** A collected plot fragment, kept in the dungeon's lore collection. */
+export interface LoreEntry {
+  id: string;
+  title: string;
+  text: string;
+  partyName: string;
+  partyThreat: number;
+  partyStrength: number;
 }
 
 export interface InventoryItem {
@@ -454,6 +532,25 @@ export interface GameState {
   tutorial: TutorialState;
   /** Named character ids the dungeon has met (party leaders). */
   charactersMet: string[];
+  /**
+   * Dungeon level: 1 + floor(manaSpentTotal / 200). Party threat
+   * level equals this exactly. Derived; kept in state for display.
+   */
+  dungeonLevel: number;
+  /** Plot fragments lying where adventurers died (collected or not). */
+  droppedItems: DroppedItem[];
+  /** Plot fragments the dungeon has read and kept. */
+  loreCollection: LoreEntry[];
+  /** Highest floor index available (0 = only the first floor). */
+  floorsUnlocked: number;
+  /**
+   * Boss gate for the next floor: required=true once the level gate
+   * (dungeonLevel >= 5 * nextFloor) is met and no boss room has been
+   * designated yet. designateBossRoom satisfies it (required=false,
+   * bossRoomId/bossName/bossTheme set); buildStairDown then opens
+   * the floor and resets the gate for the floor after.
+   */
+  bossGate: BossGate;
   aiMode: 'mock' | 'live';
   resonance: ResonanceState;
 }
@@ -648,7 +745,7 @@ export interface ActionResult {
 export interface ManipulateTarget {
   kind:
     | 'monster' | 'adventurer' | 'trap' | 'gate' | 'room'
-    | 'discovery' | 'core' | 'entrance' | 'item' | 'decoration';
+    | 'discovery' | 'core' | 'entrance' | 'item' | 'decoration' | 'drop';
   id?: string;
   roomId?: string;
   action?: string;
@@ -658,17 +755,83 @@ export interface GameEngine {
   getState(): GameState;
   subscribe(listener: (state: GameState) => void): () => void;
   absorbItem(itemId: string): ActionResult;
-  /** Validate a placement without mutating; always reports the dig hint. */
-  canBuildAt(optionId: string, x: number, z: number): ActionResult & { hint?: DigHint };
+  /**
+   * Validate a placement without mutating; always reports the dig
+   * hint, the deterministic footprint that would be excavated, and
+   * its area-scaled costs. opts.floor defaults to 0; opts.reroll
+   * (default 0) re-rolls the footprint shape deterministically.
+   */
+  canBuildAt(
+    optionId: string,
+    x: number,
+    z: number,
+    opts?: { floor?: number; reroll?: number },
+  ): ActionResult & {
+    hint?: DigHint;
+    footprint?: { x: number; z: number }[];
+    shapeId?: string;
+    manaCost?: number;
+    dpCost?: number;
+  };
   /** Begin excavating a room at a player-chosen cell adjacent to a ready room. */
   buildAt(
     optionId: string,
     x: number,
     z: number,
-  ): ActionResult & { roomId?: string; hint?: DigHint };
-  digHint(x: number, z: number): DigHint;
-  /** Empty cells adjacent to ready rooms, each with its dig hint. */
-  candidateCells(): Array<{ x: number; z: number; hint: DigHint }>;
+    opts?: { floor?: number; reroll?: number },
+  ): ActionResult & {
+    roomId?: string;
+    hint?: DigHint;
+    footprint?: { x: number; z: number }[];
+    shapeId?: string;
+    manaCost?: number;
+    dpCost?: number;
+  };
+  digHint(x: number, z: number, floor?: number): DigHint;
+  /**
+   * Empty cells adjacent to ready rooms, each with its dig hint and
+   * floor. With no floor argument, cells on every unlocked floor.
+   */
+  candidateCells(
+    floor?: number,
+  ): Array<{ x: number; z: number; floor: number; hint: DigHint }>;
+  /**
+   * Deterministic footprint preview: exactly what buildAt would
+   * excavate for the same (optionId, x, z, opts), with area-scaled
+   * costs. Pure; throws on an unknown build option.
+   */
+  footprintFor(
+    optionId: string,
+    x: number,
+    z: number,
+    opts?: { floor?: number; reroll?: number },
+  ): {
+    cells: { x: number; z: number }[];
+    shapeId: string;
+    manaCost: number;
+    dpCost: number;
+  };
+  /**
+   * Depth-based editability: editable iff no adventurer is in the
+   * room and its depth (BFS from the entrance, stair edges count,
+   * lower floors deeper) exceeds every adventurer currently inside.
+   * Inspector and enforcement count as adventurers. Entrance and
+   * tutorial are never editable.
+   */
+  roomEditable(roomId: string): { editable: boolean; reason: string; depth: number };
+  /**
+   * Designate an imposing room (footprint >= 4 cells) on the current
+   * deepest floor as the boss room: spawns or promotes a themed
+   * floor boss there and satisfies the boss gate for the next floor.
+   */
+  designateBossRoom(roomId: string): ActionResult;
+  /**
+   * Build the stair down from the designated boss room. Requires the
+   * boss gate satisfied and dungeonLevel >= 5 * nextFloor. Creates
+   * the stair plus a landing room on the next floor and increments
+   * floorsUnlocked.
+   */
+  buildStairDown(roomId: string): ActionResult;
   placeTrap(roomId: string): ActionResult;
   removeTrap(roomId: string): ActionResult;
   repurposeRoom(roomId: string, optionId: string): ActionResult;
@@ -686,13 +849,15 @@ export interface GameEngine {
   /**
    * Use a resonance verb ('mycelial_sight' | 'gatekeeper' |
    * 'vertical_awareness' | 'kinetic_shockwave' | 'rock_kinship').
-   * Core powers: allowed in sealed rooms; gatekeeper affects the entrance.
+   * Core powers: allowed even in rooms adventurers have locked;
+   * gatekeeper affects the entrance.
    */
   useResonanceVerb(verbId: string, roomId?: string): ActionResult;
   /**
    * Context manipulation for click-everything controls. Respects the
-   * sealed-room lock, costs, cooldowns, and discovery gating; every
-   * result carries a clear message (invalid/sealed explains why).
+   * depth-based edit lock, costs, cooldowns, and discovery gating;
+   * every result carries a clear message (invalid/locked explains
+   * why). Kind 'drop' reads and collects a plot fragment.
    */
   manipulate(target: ManipulateTarget): ActionResult;
   /**

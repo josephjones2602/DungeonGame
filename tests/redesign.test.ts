@@ -150,6 +150,8 @@ function readyRoom(kind: Room['kind'], tags: string[] = [], traps = 0): Room {
     name: kind,
     x: roomCounter,
     z: 5,
+    floor: 0,
+    cells: [{ x: roomCounter, z: 5 }],
     level: 1,
     tags,
     locked: false,
@@ -179,6 +181,7 @@ function fixtureMonster(species: Monster['species'], maxHp: number, stage: 1 | 2
     quirk: 'fixture',
     deeds: 0,
     roomId: CORE_ROOM_ID,
+    floor: 0,
     alive: true,
     faction: 'dungeon',
     homeRoomId: CORE_ROOM_ID,
@@ -331,9 +334,20 @@ describe('empty start', () => {
 
   it('first dig is immediate; second room / first slime within ~40s', () => {
     const engine = fixtureEngine(42);
-    // Time-to-first-affordable-dig is 0s: corridor is 10 mana / 0 DP.
-    expect(engine.canBuildAt('build_corridor', 1, 0).ok).toBe(true);
-    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
+    // Time-to-first-affordable-dig is 0s: some candidate anchor/reroll
+    // gives a minimum-size corridor for 10 mana / 0 DP (72 m²).
+    let dug: ReturnType<typeof engine.buildAt> | null = null;
+    for (const cell of engine.candidateCells()) {
+      for (let reroll = 0; reroll < 20 && !dug?.ok; reroll++) {
+        const preview = engine.canBuildAt('build_corridor', cell.x, cell.z, { reroll });
+        if (preview.ok && preview.manaCost === 10) {
+          dug = engine.buildAt('build_corridor', cell.x, cell.z, { reroll });
+        }
+      }
+      if (dug?.ok) break;
+    }
+    expect(dug?.ok).toBe(true);
+    expect(dug?.footprint).toHaveLength(2);
     expect(engine.getState().mana).toBeCloseTo(2, 5);
     expect(engine.getState().dp).toBe(0);
 
@@ -341,9 +355,13 @@ describe('empty start', () => {
     const fresh = fixtureEngine(42);
     expect(fresh.canBuildAt('build_mossy_ruins', 1, 0).ok).toBe(false);
     // ...but ambient regen (0.35 mana/s, 0.15 DP/s bare, growing with
-    // rooms) makes it affordable well inside a minute.
+    // rooms) makes some mossy-ruins footprint affordable inside a minute.
     tickSeconds(fresh, 40);
-    expect(fresh.canBuildAt('build_mossy_ruins', 1, 0).ok).toBe(true);
+    const mossyAffordable = fresh.candidateCells().some((cell) =>
+      Array.from({ length: 20 }, (_, reroll) =>
+        fresh.canBuildAt('build_mossy_ruins', cell.x, cell.z, { reroll }).ok,
+      ).some(Boolean));
+    expect(mossyAffordable).toBe(true);
 
     const slimeEngine = fixtureEngine(42);
     tickSeconds(slimeEngine, 30);
@@ -634,11 +652,11 @@ describe('element discovery', () => {
   it('discovery via a delving outcome', () => {
     // Seed 1337 hides ancient ruins at (1, 0).
     expect(discoveryForCell(1337, 1, 0)).toBe('ancient_ruins');
-    const engine = fixtureEngine(1337);
+    const engine = fixtureEngine(1337, { mana: 100, dp: 50 });
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
     // Shaping the corridor itself teaches iron before excavation ends.
     expect(engine.getState().discoveredElements).toContain('iron');
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     const state = engine.getState();
     expect(state.discoveredElements).toContain('mirror');
     expect(state.discoveredElements).toContain('gravity_rune');
@@ -705,7 +723,7 @@ describe('element discovery', () => {
     const engine = fixtureEngine(1337, { mana: 200, dp: 100 });
     expect(engine.combine(['iron', 'gravity_rune']).ok).toBe(false);
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
-    tickSeconds(engine, 10);
+    tickSeconds(engine, 15);
     expect(engine.getState().discoveredElements).toEqual(
       expect.arrayContaining(['iron', 'gravity_rune']),
     );
@@ -721,10 +739,13 @@ describe('element discovery', () => {
     expect(outcomes).toHaveLength(8);
     for (const outcome of outcomes) {
       let seed = 1;
-      while (discoveryForCell(seed, 1, 0) !== outcome) seed += 1;
-      const engine = fixtureEngine(seed);
+      while (
+        discoveryForCell(seed, 1, 0) !== outcome
+        || !fixtureEngine(seed, { mana: 200, dp: 100 }).canBuildAt('build_corridor', 1, 0).ok
+      ) seed += 1;
+      const engine = fixtureEngine(seed, { mana: 200, dp: 100 });
       expect(engine.buildAt('build_corridor', 1, 0).ok, outcome).toBe(true);
-      tickSeconds(engine, 10);
+      tickSeconds(engine, 15);
       for (const item of [...engine.getState().inventory]) {
         engine.absorbItem(item.id);
       }
@@ -758,7 +779,15 @@ describe('element discovery', () => {
     expect(engine.spawnMonster('slime').ok).toBe(true); // slime_core
     expect(engine.getState().resonance.suggestedCombo).toBeNull(); // iron missing
 
-    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true); // iron
+    // Dig a corridor somewhere it fits; shaping it teaches iron.
+    let corridorDug = false;
+    for (const cell of engine.candidateCells()) {
+      for (let reroll = 0; reroll < 20 && !corridorDug; reroll++) {
+        corridorDug = engine.buildAt('build_corridor', cell.x, cell.z, { reroll }).ok;
+      }
+      if (corridorDug) break;
+    }
+    expect(corridorDug).toBe(true); // iron
     const state = engine.getState();
     expect(state.resonance.suggestedCombo).toEqual(['explosive_spore', 'iron', 'slime_core']);
     expect(state.recentEvents.some((e) => e.type === 'resonance_combo')).toBe(true);

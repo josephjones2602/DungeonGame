@@ -7,6 +7,12 @@
  * follows. This module is pure (no DOM, no Three) so it can be unit
  * tested directly.
  *
+ * Whole-dungeon overview is M (VR: B/Y or thumbstick click), R re-rolls
+ * the dig shape preview, [ ] / PgUp PgDn shift the focus floor (ghost
+ * cells and digging follow it; the desktop rig sinks/rises with it),
+ * B designates the pointed room as the boss room, and N builds the
+ * stair down from it.
+ *
  * There are no clickable tool widgets in the dungeon any more: tools are
  * chosen on the keyboard, and pointing (mouse ray or VR controller ray /
  * poke) manipulates whatever it lands on — ghost cells dig, creatures,
@@ -95,7 +101,7 @@ export const KEYMAP: readonly KeyBinding[] = [
   tool(1, 'dig', 'Dig', 'click a ghost cell to excavate'),
   tool(2, 'trap', 'Trap', 'click a room · Q/E place/remove'),
   tool(3, 'spawn', 'Spawn', 'click a room to spawn there'),
-  tool(4, 'reshape', 'Reshape', 'click an unsealed room'),
+  tool(4, 'reshape', 'Reshape', 'click an editable room'),
   tool(5, 'combine', 'Combine', 'Q/E + Enter pick · F fire'),
   tool(6, 'speak', 'Speak', 'Q/E phrase · Enter/F whisper it'),
   tool(7, 'voice', 'Voice', 'F start/stop listening'),
@@ -176,6 +182,54 @@ export const KEYMAP: readonly KeyBinding[] = [
     display: 'Tab / G',
     label: 'Stat screen',
     detail: 'pull up / put away (read-only · Q/E pages)',
+    kind: 'action',
+  },
+  {
+    id: 'zoom-out',
+    codes: ['KeyM'],
+    display: 'M',
+    label: 'Whole-dungeon view',
+    detail: 'cutaway · red attackers, teal defenders',
+    kind: 'action',
+  },
+  {
+    id: 'reroll-shape',
+    codes: ['KeyR'],
+    display: 'R',
+    label: 'Re-roll shape',
+    detail: 'new footprint for the dig ghost',
+    kind: 'action',
+  },
+  {
+    id: 'floor-up',
+    codes: ['BracketLeft', 'PageUp'],
+    display: '[ / PgUp',
+    label: 'Focus floor up',
+    detail: 'view + dig one floor higher',
+    kind: 'action',
+  },
+  {
+    id: 'floor-down',
+    codes: ['BracketRight', 'PageDown'],
+    display: '] / PgDn',
+    label: 'Focus floor down',
+    detail: 'view + dig one floor deeper',
+    kind: 'action',
+  },
+  {
+    id: 'designate-boss',
+    codes: ['KeyB'],
+    display: 'B',
+    label: 'Boss room',
+    detail: 'designate the pointed room',
+    kind: 'action',
+  },
+  {
+    id: 'build-stair',
+    codes: ['KeyN'],
+    display: 'N',
+    label: 'Stair down',
+    detail: 'build stairs in the pointed boss room',
     kind: 'action',
   },
   {
@@ -266,6 +320,11 @@ export const KEY_HINT: string = [
   'hold C crouch',
   'V jump',
   `${bindingById('stat-screen')?.display} stat screen`,
+  `${bindingById('zoom-out')?.display} whole-dungeon view`,
+  `${bindingById('reroll-shape')?.display} re-roll shape`,
+  '[ ] focus floor',
+  `${bindingById('designate-boss')?.display} boss room`,
+  `${bindingById('build-stair')?.display} stair down`,
   'click anything to manipulate it',
   'the carved tablet by the Core lists them all',
 ].join(' · ');
@@ -324,7 +383,7 @@ export function illustrationLines(activeTool?: ToolId): Illustration {
       { heading: true, key: '', text: 'MOVEMENT' },
       ...KEYMAP.filter((b) => b.kind === 'move').map((b) => lineFor(b, activeTool)),
     ],
-    footer: 'Combine only what you have discovered · the brighter the Core glows, the sooner they come',
+    footer: 'M whole dungeon · [ ] floors · R shape · B boss room · N stair down · brighter Core, sooner they come',
   };
 }
 

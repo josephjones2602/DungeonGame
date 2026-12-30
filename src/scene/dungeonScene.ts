@@ -24,8 +24,17 @@
  *
  * Continual sim: creatures walk on continuous pos/heading (lerped here
  * between ~10Hz state notifies), rooms excavate over time (earth mound
- * shrinks), adventurer-entered rooms seal with rune trim, and delving
- * discoveries dress the room they were found in. Editing controls live in
+ * shrinks), and delving discoveries dress the room they were found in.
+ * Rooms are multi-cell footprints (room.cells) stacked on floors
+ * (room.floor, rendered FLOOR_DROP metres lower per level, stairs
+ * connecting them); locked is derived live — trim/label appear while
+ * adventurers make a room uneditable and clear when they move on
+ * (entrance/tutorial stay sealed). Adventurer gear follows threatLevel
+ * (creatures.ts threatAppearance), plot drops glow where adventurers
+ * fell, boss rooms dress by theme, and the whole-dungeon overview
+ * (setOverview, M key in controls) clips ceiling beams, thins the fog,
+ * and lights through-wall beacons: red/orange attackers, teal
+ * defenders, gold Core, cyan entrance. Editing controls live in
  * inWorldControls.ts; status/narrative/toast are floating labels here —
  * there is no screen outside the dungeon.
  *
@@ -99,7 +108,36 @@ import {
 } from './scale.js';
 import { TUTORIAL_STATIONS, TUTORIAL_STATION_LABELS } from './manipulation.js';
 export { CELL_SIZE, WALL_HEIGHT } from './scale.js';
-import { buildIntruderMesh, buildMonsterMesh, type CreatureParts } from './creatures.js';
+import {
+  bossThemeColor,
+  buildIntruderMesh,
+  buildMonsterMesh,
+  threatAppearance,
+  type CreatureParts,
+} from './creatures.js';
+import {
+  baseFloorOf,
+  bossGateOf,
+  cellKey,
+  creatureFloor,
+  droppedItemsOf,
+  dungeonLevelOf,
+  floorYOffset,
+  isPermanentLock,
+  lockLabelFor,
+  loreCountOf,
+  roomCells,
+  roomContract,
+  roomFloor,
+  type DroppedItemLike,
+} from './contract.js';
+import {
+  attackerColor,
+  markerKindForCreature,
+  markerStyleFor,
+  threatPips,
+  type MarkerKind,
+} from './overview.js';
 import { makeTextSprite, truncateText, type TextSprite } from './labels.js';
 import {
   InstanceBatch,
@@ -201,10 +239,12 @@ interface RoomVisual {
   group: Group;
   signature: string;
   lightCount: number;
+  /** Ceiling beams subgroup: clipped away in overview cutaway. */
+  ceiling: Group | null;
   /** Excavating only: earth mound group, scaled down as digging progresses. */
   earthGroup: Group | null;
   earthLabel: TextSprite | null;
-  /** Dedicated (unshared) material pulsed in update: sealed/contested trim. */
+  /** Dedicated (unshared) material pulsed in update: locked/contested trim. */
   pulseMat: MeshBasicMaterial | null;
   pulseBase: number;
 }
@@ -230,6 +270,25 @@ interface CreatureVisual {
   heading: number;
   /** PEOPLE_SCALE (x boss/inspector factors); animation multiplies this. */
   baseScale: number;
+  /** World Y of this creature's floor ground plane. */
+  floorY: number;
+}
+
+interface DropVisual {
+  entity: Entity;
+  group: Group;
+  signature: string;
+  homeY: number;
+  phase: number;
+}
+
+interface MarkerVisual {
+  entity: Entity;
+  group: Group;
+  kind: MarkerKind;
+  /** Creature key to follow ('m:id'/'i:id'), or 'core'/'entrance'/drop id. */
+  follow: string;
+  signature: string;
 }
 
 interface ItemVisual {
@@ -310,6 +369,12 @@ export class DungeonScene {
   private readonly rooms = new Map<string, RoomVisual>();
   private readonly creatures = new Map<string, CreatureVisual>();
   private readonly items = new Map<string, ItemVisual>();
+  private readonly drops = new Map<string, DropVisual>();
+  private readonly markers = new Map<string, MarkerVisual>();
+  /** Topmost floor index present; rendered at y=0, deeper floors below. */
+  private baseFloor = 0;
+  private overviewOn = false;
+  private lastDungeonLevel: number | undefined;
   private flames: FlameVisual[] = [];
   private spinners: SpinnerVisual[] = [];
   private bubbles: BubbleVisual[] = [];
@@ -375,6 +440,7 @@ export class DungeonScene {
   private resSpores: Points | null = null;
   private resSporeMat: PointsMaterial | null = null;
   private resSporeGroup: Group | null = null;
+  private resSporeBaseY = 0;
   private resPebbles: Array<{ mesh: Mesh; angle: number; radius: number; phase: number }> = [];
   private resRuneMat: MeshBasicMaterial | null = null;
   private resTollBowl: Group | null = null;
@@ -435,7 +501,7 @@ export class DungeonScene {
    */
   showToast(message: string): void {
     if (!this.toastLabel || !message) return;
-    this.toastLabel.setText(truncateText(message, 110));
+    this.toastLabel.setText(truncateText(message, 240));
     this.toastLabel.setOpacity(1);
     this.toastUntil = this.elapsed + 4.5;
   }
@@ -447,6 +513,30 @@ export class DungeonScene {
   /** Animated Core glow position (world). */
   get coreGlowPosition(): { x: number; y: number; z: number } {
     return this.corePos;
+  }
+
+  get isOverview(): boolean {
+    return this.overviewOn;
+  }
+
+  /**
+   * Whole-dungeon overview cutaway: ceiling beams clipped, fog thinned,
+   * through-wall beacons lit (attackers red/orange, defenders teal,
+   * floor boss + Core gold, entrance cyan, drops violet). The camera
+   * move itself lives in InWorldControls (M / VR B-Y / thumbstick).
+   */
+  setOverview(on: boolean): void {
+    if (on === this.overviewOn) return;
+    this.overviewOn = on;
+    for (const room of this.rooms.values()) {
+      if (room.ceiling) room.ceiling.visible = !on;
+    }
+    for (const marker of this.markers.values()) {
+      marker.group.visible = on;
+    }
+    const fog = this.world.scene.fog as FogExp2 | null;
+    if (fog) fog.density = on ? 0.005 : 0.02;
+    if (on && this.latestState) this.syncMarkers(this.latestState);
   }
 
   private buildLabels(): void {
@@ -501,7 +591,8 @@ export class DungeonScene {
       this.coreAnchor.lerpVectors(this.coreFrom, this.coreTarget, ease);
       if (this.coreGroup) {
         this.coreGroup.position.copy(this.coreAnchor);
-        this.coreGroup.position.y = Math.sin(t * Math.PI) * 1.5;
+        this.coreGroup.position.y =
+          this.coreAnchor.y + Math.sin(t * Math.PI) * 1.5;
       }
       if (this.coreTrail && this.coreTrailPos && this.coreTrailMat) {
         const n = this.coreTrailPos.length / 3;
@@ -511,6 +602,8 @@ export class DungeonScene {
           this.coreTrailPos[i * 3] =
             this.coreFrom.x + (this.coreTarget.x - this.coreFrom.x) * e;
           this.coreTrailPos[i * 3 + 1] =
+            this.coreFrom.y +
+            (this.coreTarget.y - this.coreFrom.y) * e +
             CORE_OFFSET.y + Math.sin(k * Math.PI) * 1.5 + Math.sin(i * 1.7) * 0.12;
           this.coreTrailPos[i * 3 + 2] =
             this.coreFrom.z + CORE_OFFSET.z +
@@ -532,12 +625,12 @@ export class DungeonScene {
     // Status/toast labels ride with the Core room.
     if (this.statusLabel) {
       this.statusLabel.sprite.position.set(
-        this.coreAnchor.x, 3.5, this.coreAnchor.z + CORE_OFFSET.z,
+        this.coreAnchor.x, this.coreAnchor.y + 3.5, this.coreAnchor.z + CORE_OFFSET.z,
       );
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(
-        this.coreAnchor.x, 0.85, this.coreAnchor.z + 1.1,
+        this.coreAnchor.x, this.coreAnchor.y + 0.85, this.coreAnchor.z + 1.1,
       );
     }
     if (this.resMotes) this.resMotes.position.copy(this.corePos);
@@ -625,9 +718,14 @@ export class DungeonScene {
       const shake = terrified ? Math.sin(time * 34 + c.phase) * 0.02 : 0;
       c.group.position.x += (c.targetX - c.group.position.x) * moveT;
       c.group.position.z += (c.targetZ - c.group.position.z) * moveT;
-      // Feet follow the entrance stairs (spawn is up in the daylight).
-      c.baseY +=
-        (groundHeightAt(c.group.position.x, c.group.position.z) - c.baseY) * moveT;
+      // Feet follow their floor plane (+ entrance stairs on the top
+      // floor, where spawn is up in the daylight).
+      const groundY =
+        c.floorY +
+        (c.floorY === 0
+          ? groundHeightAt(c.group.position.x, c.group.position.z)
+          : 0);
+      c.baseY += (groundY - c.baseY) * moveT;
       c.heading = lerpAngle(c.heading, c.targetHeading, moveT);
       c.group.rotation.y = c.heading + Math.PI;
       if (c.speciesOrRole === 'slime') {
@@ -708,8 +806,21 @@ export class DungeonScene {
           : contract.guild?.enforcementActive
             ? '\n⚔ GUILD ENFORCEMENT COMING'
             : '';
+        const level = dungeonLevelOf(state);
+        const gate = bossGateOf(state);
+        const lore = loreCountOf(state);
+        const levelLine =
+          level !== undefined
+            ? `\n⬆ DUNGEON LV ${level}` +
+              (gate?.required
+                ? ` · 👑 designate a boss room (B) for floor ${gate.nextFloor ?? ''}`
+                : gate?.bossRoomId
+                  ? ` · 👑 ${gate.bossName ?? 'boss'} guards the stair (N)`
+                  : '') +
+              (lore > 0 ? ` · ✉ lore ${lore}` : '')
+            : '';
         this.statusLabel.setText(
-          `MANA ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · THREAT ${Math.round(state.threat)}\nCORE ${Math.ceil(state.coreHp)}/${state.coreMaxHp}${paused}${ending}\n${discoveryLine}${guildLine}`,
+          `MANA ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · THREAT ${Math.round(state.threat)}\nCORE ${Math.ceil(state.coreHp)}/${state.coreMaxHp}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
         );
       }
     }
@@ -720,7 +831,7 @@ export class DungeonScene {
         ? this.creatures.get(this.narrativeAnchorKey)
         : undefined;
       const tx = anchor ? anchor.group.position.x : this.corePos.x;
-      const ty = anchor ? anchor.topY + 0.85 : this.coreAnchor.y + 4.7;
+      const ty = anchor ? anchor.baseY + anchor.topY + 0.85 : this.coreAnchor.y + 4.7;
       const tz = anchor ? anchor.group.position.z : this.corePos.z;
       const pos = this.narrativeLabel.sprite.position;
       pos.x += (tx - pos.x) * moveT;
@@ -731,6 +842,49 @@ export class DungeonScene {
     // Toast fade.
     if (this.toastLabel && this.toastLabel.opacity > 0 && time > this.toastUntil) {
       this.toastLabel.setOpacity(Math.max(0, this.toastLabel.opacity - dt * 1.4));
+    }
+
+    // Plot drops: hover, spin slowly, glow pulse via scale.
+    for (const drop of this.drops.values()) {
+      drop.group.position.y =
+        drop.homeY + Math.sin(time * 2.2 + drop.phase) * 0.09;
+      drop.group.rotation.y = time * 0.9 + drop.phase;
+    }
+
+    // Overview beacons follow their creatures/Core/entrance/drops.
+    if (this.overviewOn) {
+      for (const marker of this.markers.values()) {
+        if (marker.follow === 'core') {
+          marker.group.position.set(this.corePos.x, this.coreAnchor.y, this.corePos.z);
+        } else if (marker.follow === 'entrance') {
+          const entrance = state?.rooms.find((r) => r.kind === 'entrance');
+          if (entrance) {
+            marker.group.position.set(
+              entrance.x * CELL_SIZE,
+              floorYOffset(roomFloor(entrance), this.baseFloor),
+              entrance.z * CELL_SIZE,
+            );
+          }
+        } else if (marker.follow.startsWith('drop:')) {
+          const drop = this.drops.get(marker.follow.slice(5));
+          if (drop) {
+            marker.group.position.set(
+              drop.group.position.x, drop.homeY - 0.55, drop.group.position.z,
+            );
+          }
+        } else {
+          const creature = this.creatures.get(marker.follow);
+          if (creature) {
+            marker.group.position.set(
+              creature.group.position.x,
+              creature.baseY,
+              creature.group.position.z,
+            );
+          }
+        }
+        const pulse = 1 + Math.sin(time * 4 + marker.group.position.x) * 0.12;
+        marker.group.scale.set(pulse, 1, pulse);
+      }
     }
 
     // Inventory props: bob, click-to-absorb (desktop), grab-to-Core (VR).
@@ -783,6 +937,8 @@ export class DungeonScene {
     for (const room of this.rooms.values()) this.destroyVisual(room.entity, room.group);
     for (const c of this.creatures.values()) this.destroyVisual(c.entity, c.group);
     for (const item of this.items.values()) this.destroyVisual(item.entity, item.group);
+    for (const drop of this.drops.values()) this.destroyVisual(drop.entity, drop.group);
+    for (const marker of this.markers.values()) this.destroyVisual(marker.entity, marker.group);
     for (const entity of this.staticEntities) {
       if (entity.object3D) {
         disposeObject(entity.object3D);
@@ -799,6 +955,8 @@ export class DungeonScene {
     this.rooms.clear();
     this.creatures.clear();
     this.items.clear();
+    this.drops.clear();
+    this.markers.clear();
     this.world.scene.fog = null;
     this.world.scene.background = null;
   }
@@ -808,24 +966,27 @@ export class DungeonScene {
   /* ---------------------------------------------------------------- */
 
   private sync(state: GameState, cue: boolean): void {
-    // Core follows state.coreRoomId (authoritative; kind fallback).
+    this.baseFloor = baseFloorOf(state.rooms);
+    // Core follows state.coreRoomId (authoritative; kind fallback),
+    // across floors: the anchor Y is the core room's floor plane.
     const coreRoom = coreRoomOf(state.rooms, contractOf(state).coreRoomId);
     if (coreRoom) {
       const tx = coreRoom.x * CELL_SIZE;
       const tz = coreRoom.z * CELL_SIZE;
+      const ty = floorYOffset(roomFloor(coreRoom), this.baseFloor);
       if (!this.seenCoreRoom) {
         this.seenCoreRoom = true;
         this.coreRoomId = coreRoom.id;
-        this.coreAnchor.set(tx, 0, tz);
-        this.coreTarget.set(tx, 0, tz);
-        this.coreFrom.set(tx, 0, tz);
-        this.coreGroup?.position.set(tx, 0, tz);
+        this.coreAnchor.set(tx, ty, tz);
+        this.coreTarget.set(tx, ty, tz);
+        this.coreFrom.set(tx, ty, tz);
+        this.coreGroup?.position.set(tx, ty, tz);
       } else if (coreRoom.id !== this.coreRoomId) {
         this.coreRoomId = coreRoom.id;
         this.coreFrom.copy(this.coreAnchor);
-        this.coreTarget.set(tx, 0, tz);
+        this.coreTarget.set(tx, ty, tz);
         this.coreMigrationT = 0;
-        this.audio.playCue('rumble', { x: tx, y: 1.5, z: tz });
+        this.audio.playCue('rumble', { x: tx, y: ty + 1.5, z: tz });
         this.dustUntil = this.elapsed + 2.4;
         this.corePulseUntil = this.elapsed + 1.4;
         this.showToast('The dungeon rumbles — the Core withdraws to the very back…');
@@ -834,9 +995,29 @@ export class DungeonScene {
     if (cue && this.prevState) this.cueDiffs(this.prevState, state);
     else this.lastEvent = state.recentEvents[state.recentEvents.length - 1] ?? null;
     this.latestState = state;
+    // Dungeon level feedback: flash + whisper when the level rises
+    // (party threat rises with it; their gear shows it on arrival).
+    const level = dungeonLevelOf(state);
+    if (
+      cue &&
+      level !== undefined &&
+      this.lastDungeonLevel !== undefined &&
+      level > this.lastDungeonLevel
+    ) {
+      this.corePulseUntil = this.elapsed + 1.8;
+      this.audio.playCue('combo', {
+        x: this.corePos.x, y: this.corePos.y, z: this.corePos.z,
+      });
+      this.showToast(
+        `⬆ Dungeon level ${level} — the deep places stir, and stronger parties will come.`,
+      );
+    }
+    if (level !== undefined) this.lastDungeonLevel = level;
     this.syncRooms(state);
     this.syncCreatures(state);
     this.syncItems(state);
+    this.syncDrops(state);
+    if (this.overviewOn) this.syncMarkers(state);
     this.syncNarrativeLabel(state);
     this.syncResonance(state);
     this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
@@ -884,7 +1065,11 @@ export class DungeonScene {
     }
     if (next.rooms.length > prev.rooms.length) {
       const added = next.rooms[next.rooms.length - 1];
-      this.audio.playCue('build', { x: added.x * CELL_SIZE, y: 1, z: added.z * CELL_SIZE });
+      this.audio.playCue('build', {
+        x: added.x * CELL_SIZE,
+        y: floorYOffset(roomFloor(added), this.baseFloor) + 1,
+        z: added.z * CELL_SIZE,
+      });
     }
     if (next.monsters.length > prev.monsters.length) {
       const added = next.monsters[next.monsters.length - 1];
@@ -944,11 +1129,15 @@ export class DungeonScene {
         ? next.rooms.find((r) => r.id === event.roomId)
         : undefined;
       const at = room
-        ? { x: room.x * CELL_SIZE, y: 1.2, z: room.z * CELL_SIZE }
+        ? {
+            x: room.x * CELL_SIZE,
+            y: floorYOffset(roomFloor(room), this.baseFloor) + 1.2,
+            z: room.z * CELL_SIZE,
+          }
         : undefined;
       // Engine event types (kill/combination/spawn/ending are covered by
       // the stat diffs above, so they are not re-cued here).
-      if (/emission|discover|inspector|guild|core_moved|story|tutorial/.test(event.type) && event.message) {
+      if (/emission|discover|inspector|guild|core_moved|story|tutorial|dungeon_level|level_up|floor|boss|stair|drop|plot/.test(event.type) && event.message) {
         priorityMessages.push(event.message);
       }
       const cueForType: Record<string, 'build' | 'hit' | 'death' | 'combo' | 'resonance_band' | undefined> = {
@@ -971,6 +1160,13 @@ export class DungeonScene {
         enforcement: 'death',
         tutorial_station: 'combo',
         story_beat: 'resonance_band',
+        dungeon_level: 'combo',
+        level_up: 'combo',
+        floor_unlocked: 'build',
+        boss_designated: 'death',
+        stair_built: 'build',
+        plot_drop: 'resonance_band',
+        drop_collected: 'combo',
       };
       let cue = cueForType[event.type];
       // Resonance whispers: distinct soft cue + in-world toast, priority
@@ -1020,28 +1216,56 @@ export class DungeonScene {
   }
 
   private syncRooms(state: GameState): void {
-    const occupied = new Set(state.rooms.map((r) => `${r.x},${r.z}`));
+    // Occupancy per floor: footprint cells -> owning room id. A cell
+    // edge is OPEN (no wall) toward the same room, a DOOR toward
+    // another room on the same floor, SOLID toward empty rock.
+    const occupied = new Map<string, string>();
+    for (const room of state.rooms) {
+      const floor = roomFloor(room);
+      for (const cell of roomCells(room)) {
+        occupied.set(cellKey(cell.x, cell.z, floor), room.id);
+      }
+    }
     const seen = new Set<string>();
     for (const room of state.rooms) {
       seen.add(room.id);
-      const mask =
-        (occupied.has(`${room.x},${room.z - 1}`) ? 1 : 0) |
-        (occupied.has(`${room.x},${room.z + 1}`) ? 2 : 0) |
-        (occupied.has(`${room.x - 1},${room.z}`) ? 4 : 0) |
-        (occupied.has(`${room.x + 1},${room.z}`) ? 8 : 0);
+      const floor = roomFloor(room);
+      const cells = roomCells(room);
+      // Packed per-cell masks: door bits 1/2/4/8 (N/S/W/E), open << 4.
+      const cellMasks = new Map<string, number>();
+      for (const cell of cells) {
+        let packed = 0;
+        const sides: Array<[number, number, number]> = [
+          [0, -1, 1], [0, 1, 2], [-1, 0, 4], [1, 0, 8],
+        ];
+        for (const [dx, dz, bit] of sides) {
+          const owner = occupied.get(cellKey(cell.x + dx, cell.z + dz, floor));
+          if (owner === room.id) packed |= bit << 4;
+          else if (owner !== undefined) packed |= bit;
+        }
+        cellMasks.set(cellKey(cell.x, cell.z), packed);
+      }
       const tutorialSig =
         (room.kind as string) === 'tutorial'
           ? TUTORIAL_STATIONS.map(
               (id) => (contractOf(state).tutorial?.stations?.[id] ? '1' : '0'),
             ).join('')
           : '';
+      const contract = roomContract(room);
+      const cellsSig = cells.map((c) => cellKey(c.x, c.z)).join(';');
+      const masksSig = [...cellMasks.values()].join(',');
+      // locked is derived live: including it rebuilds trim/label the
+      // moment adventurers make the room uneditable (or clear out).
       const signature =
-        `${room.kind}|${room.level}|${mask}|${room.locked ? 1 : 0}` +
-        `|${room.status}|${room.discovery ?? ''}|${room.traps}|${room.contested ? 1 : 0}|${tutorialSig}`;
+        `${room.kind}|${room.level}|f${floor}|b${this.baseFloor}|${cellsSig}|${masksSig}` +
+        `|${room.locked ? 1 : 0}|${room.status}|${room.discovery ?? ''}|${room.traps}` +
+        `|${room.contested ? 1 : 0}|${tutorialSig}` +
+        `|${contract.isBossRoom ? 1 : 0}|${contract.bossTheme ?? ''}` +
+        `|${contract.stairToFloor ?? ''}|${contract.shapeId ?? ''}`;
       const existing = this.rooms.get(room.id);
       if (existing && existing.signature === signature) continue;
       if (existing) this.removeRoom(room.id, existing);
-      this.rooms.set(room.id, this.buildRoom(room, mask, signature));
+      this.rooms.set(room.id, this.buildRoom(room, cellMasks, signature));
     }
     for (const [id, visual] of [...this.rooms]) {
       if (!seen.has(id)) {
@@ -1078,6 +1302,9 @@ export class DungeonScene {
         partyId?: string;
         inspector?: boolean;
         enforcement?: boolean;
+        floorY?: number;
+        leaderLabel?: string;
+        bossLabel?: string;
       } = {},
     ): void => {
       seen.add(key);
@@ -1154,6 +1381,23 @@ export class DungeonScene {
           );
           group.add(disc);
         }
+        if (extra.leaderLabel || extra.bossLabel) {
+          const label = makeTextSprite(
+            (extra.bossLabel ?? extra.leaderLabel) as string,
+            {
+              lineHeight: 0.15,
+              maxWorldWidth: 2.4,
+              color: extra.bossLabel ? '#ffe9a8' : '#ffd9c8',
+              borderColor: extra.bossLabel
+                ? 'rgba(255, 184, 77, 0.85)'
+                : 'rgba(255, 85, 34, 0.75)',
+              depthTest: false,
+            },
+          );
+          label.sprite.position.set(0, authoredTopY + 0.95, 0);
+          label.sprite.scale.multiplyScalar(1.7);
+          group.add(label.sprite);
+        }
         if (extra.inspector || extra.enforcement) {
           const label = makeTextSprite(
             extra.inspector ? '⚖ GUILD INSPECTOR' : '⚔ GUILD ENFORCEMENT',
@@ -1171,8 +1415,11 @@ export class DungeonScene {
           label.sprite.scale.multiplyScalar(1.7);
           group.add(label.sprite);
         }
-        // Spawn exactly at the sim position (no lerp in from the origin).
-        const spawnY = groundHeightAt(targetX, targetZ);
+        // Spawn exactly at the sim position (no lerp in from origin),
+        // on the creature's floor plane.
+        const floorY = extra.floorY ?? 0;
+        const spawnY =
+          floorY + (floorY === 0 ? groundHeightAt(targetX, targetZ) : 0);
         group.position.set(targetX, spawnY, targetZ);
         group.rotation.y = heading + Math.PI;
         const entity = this.world.createTransformEntity(group);
@@ -1195,10 +1442,12 @@ export class DungeonScene {
           targetHeading: heading,
           heading,
           baseScale,
+          floorY,
         };
         this.creatures.set(key, visual);
       }
       visual.emotionalState = emotionalState;
+      visual.floorY = extra.floorY ?? visual.floorY;
       visual.targetX = targetX;
       visual.targetZ = targetZ;
       visual.targetHeading = heading;
@@ -1212,9 +1461,18 @@ export class DungeonScene {
 
     for (const m of state.monsters) {
       if (!m.alive) continue;
+      const ext = m as typeof m & {
+        floor?: number;
+        isFloorBoss?: boolean;
+        bossTheme?: string;
+      };
+      const floorY = floorYOffset(
+        creatureFloor(ext, state.rooms, this.baseFloor),
+        this.baseFloor,
+      );
       place(
         `m:${m.id}`,
-        `${m.species}|${m.stage}|${m.faction}`,
+        `${m.species}|${m.stage}|${m.faction}|${ext.isFloorBoss ? 'floorboss' : ''}|${ext.bossTheme ?? ''}`,
         'monster',
         m.species,
         m.fear > 60 ? 'terrified' : 'wary',
@@ -1222,7 +1480,17 @@ export class DungeonScene {
         m.pos,
         m.heading,
         m.faction === 'rival',
-        () => buildMonsterMesh(m.species, m.stage),
+        () =>
+          buildMonsterMesh(m.species, m.stage, {
+            floorBoss: ext.isFloorBoss === true,
+            bossTheme: ext.bossTheme,
+          }),
+        {
+          floorY,
+          bossLabel: ext.isFloorBoss
+            ? `👑 ${m.name}${ext.bossTheme ? ` · ${ext.bossTheme}` : ''}`
+            : undefined,
+        },
       );
     }
     const partySlots = new Map<string, number>();
@@ -1232,14 +1500,21 @@ export class DungeonScene {
       const ext = intruder as typeof intruder & {
         partyId?: string;
         isInspector?: boolean;
+        isEnforcement?: boolean;
+        isPartyLeader?: boolean;
+        threatLevel?: number;
+        partyStrength?: number;
+        partyName?: string;
+        floor?: number;
       };
       const inspector = ext.isInspector === true;
       const enforcement =
         !inspector &&
-        guild?.enforcementActive === true &&
-        /enforc|guild|inquisitor|blade|executioner/i.test(
-          `${intruder.role} ${intruder.name} ${ext.partyId ?? ''}`,
-        );
+        (ext.isEnforcement === true ||
+          (guild?.enforcementActive === true &&
+            /enforc|guild|inquisitor|blade|executioner/i.test(
+              `${intruder.role} ${intruder.name} ${ext.partyId ?? ''}`,
+            )));
       let formation: readonly [number, number] | undefined;
       if (ext.partyId) {
         const slot = partySlots.get(ext.partyId) ?? 0;
@@ -1249,9 +1524,15 @@ export class DungeonScene {
           Math.floor(slot / 3) * 0.68 - 0.34,
         ];
       }
+      const leader = ext.isPartyLeader === true;
+      const threat = threatAppearance(ext.threatLevel, { leader });
+      const floorY = floorYOffset(
+        creatureFloor(ext, state.rooms, this.baseFloor),
+        this.baseFloor,
+      );
       place(
         `i:${intruder.id}`,
-        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}`,
+        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}|t${threat.band}|${leader ? 'leader' : ''}`,
         'intruder',
         intruder.role,
         intruder.emotionalState,
@@ -1263,9 +1544,25 @@ export class DungeonScene {
           buildIntruderMesh(
             inspector ? `${intruder.role} inspector` : intruder.role,
             intruder.name,
-            { inspector, enforcement },
+            {
+              inspector,
+              enforcement,
+              threatLevel: ext.threatLevel,
+              leader,
+            },
           ),
-        { formation, partyId: ext.partyId, inspector, enforcement },
+        {
+          formation,
+          partyId: ext.partyId,
+          inspector,
+          enforcement,
+          floorY,
+          // Threat pips over the party leader: danger at a glance.
+          leaderLabel:
+            leader && !inspector
+              ? `⚔ ${ext.partyName ?? intruder.name} ${threatPips(ext.threatLevel)} ${threat.label}`
+              : undefined,
+        },
       );
     }
     for (const [key, visual] of [...this.creatures]) {
@@ -1322,7 +1619,7 @@ export class DungeonScene {
       const radius = 1.85;
       visual.home.set(
         this.corePos.x + Math.cos(angle) * radius,
-        1.05,
+        this.coreAnchor.y + 1.05,
         this.corePos.z + Math.sin(angle) * radius * 0.72,
       );
       if (!visual.entity.hasComponent(Grabbed)) {
@@ -1333,6 +1630,168 @@ export class DungeonScene {
       if (!seen.has(id)) {
         this.destroyVisual(visual.entity, visual.group);
         this.items.delete(id);
+      }
+    }
+  }
+
+  /**
+   * Plot drops: glowing letter/badge props where adventurers fell.
+   * Clicking one (proxy in inWorldControls) reads/collects it via
+   * manipulate kind 'drop'; collected drops disappear from state and
+   * from here.
+   */
+  private syncDrops(state: GameState): void {
+    const seen = new Set<string>();
+    for (const drop of droppedItemsOf(state)) {
+      seen.add(drop.id);
+      const signature = `${drop.name}|${drop.plotTitle}|${drop.partyThreat}`;
+      let visual = this.drops.get(drop.id);
+      if (!visual || visual.signature !== signature) {
+        if (visual) this.destroyVisual(visual.entity, visual.group);
+        const group = buildDropProp(drop);
+        const entity = this.world.createTransformEntity(group);
+        visual = {
+          entity,
+          group,
+          signature,
+          homeY: 0,
+          phase: phaseFor(drop.id),
+        };
+        this.drops.set(drop.id, visual);
+      }
+      visual.homeY =
+        floorYOffset(drop.floor, this.baseFloor) + 0.62;
+      visual.group.position.set(
+        drop.pos.x * CELL_SIZE,
+        visual.homeY,
+        drop.pos.z * CELL_SIZE,
+      );
+    }
+    for (const [id, visual] of [...this.drops]) {
+      if (!seen.has(id)) {
+        this.destroyVisual(visual.entity, visual.group);
+        this.drops.delete(id);
+      }
+    }
+  }
+
+  /**
+   * Overview beacons: through-wall beams + diamonds (depthTest false,
+   * high render order). Attackers red/orange by threat, defenders
+   * teal, floor boss and Core gold, entrance cyan, drops violet.
+   * Positions follow in update(); rebuilt only when membership/kind
+   * changes.
+   */
+  private syncMarkers(state: GameState): void {
+    const seen = new Set<string>();
+    const ensure = (
+      key: string,
+      kind: MarkerKind,
+      follow: string,
+      color: string,
+      label?: string,
+    ): void => {
+      seen.add(key);
+      const signature = `${kind}|${color}|${label ?? ''}`;
+      const existing = this.markers.get(key);
+      if (existing && existing.signature === signature) return;
+      if (existing) this.destroyVisual(existing.entity, existing.group);
+      const style = markerStyleFor(kind);
+      const group = new Group();
+      const beamMat = new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.4,
+        depthTest: false,
+        depthWrite: false,
+      });
+      beamMat.userData.owned = true;
+      const beam = voxelBox(beamMat, 0.16, style.beamHeight, 0.16, 0, style.beamHeight / 2, 0);
+      beam.renderOrder = 90;
+      group.add(beam);
+      const diamondMat = new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        depthWrite: false,
+      });
+      diamondMat.userData.owned = true;
+      const diamond = voxelBox(
+        diamondMat, style.size, style.size, style.size,
+        0, style.beamHeight + 0.45, 0, Math.PI / 4,
+      );
+      diamond.rotation.x = Math.PI / 4;
+      diamond.renderOrder = 91;
+      group.add(diamond);
+      const ring = voxelBox(
+        beamMat, 1.25, 0.07, 1.25, 0, 0.06, 0, Math.PI / 4,
+      );
+      ring.renderOrder = 90;
+      group.add(ring);
+      if (label) {
+        const sprite = makeTextSprite(label, {
+          lineHeight: 0.3,
+          maxWorldWidth: 3.4,
+          color: '#ffffff',
+          borderColor: color,
+          depthTest: false,
+        });
+        sprite.sprite.position.set(0, style.beamHeight + 1.25, 0);
+        sprite.sprite.renderOrder = 92;
+        group.add(sprite.sprite);
+      }
+      group.visible = this.overviewOn;
+      const entity = this.world.createTransformEntity(group);
+      this.markers.set(key, { entity, group, kind, follow, signature });
+    };
+
+    ensure('core', 'core', 'core', markerStyleFor('core').color, '◆ CORE');
+    if (state.rooms.some((r) => r.kind === 'entrance')) {
+      ensure(
+        'entrance', 'entrance', 'entrance',
+        markerStyleFor('entrance').color, '☀ ENTRANCE',
+      );
+    }
+    for (const intruder of state.intruders) {
+      if (!intruder.alive) continue;
+      const ext = intruder as typeof intruder & { threatLevel?: number };
+      ensure(
+        `i:${intruder.id}`,
+        markerKindForCreature({ side: 'intruder' }),
+        `i:${intruder.id}`,
+        attackerColor(ext.threatLevel),
+      );
+    }
+    for (const monster of state.monsters) {
+      if (!monster.alive) continue;
+      const ext = monster as typeof monster & { isFloorBoss?: boolean };
+      const kind = markerKindForCreature({
+        side: 'monster',
+        faction: monster.faction,
+        isFloorBoss: ext.isFloorBoss === true,
+        boss: monster.boss,
+      });
+      ensure(
+        `m:${monster.id}`,
+        kind,
+        `m:${monster.id}`,
+        kind === 'attacker'
+          ? attackerColor(undefined)
+          : markerStyleFor(kind).color,
+        kind === 'boss' ? `👑 ${monster.name}` : undefined,
+      );
+    }
+    for (const drop of droppedItemsOf(state)) {
+      ensure(
+        `drop:${drop.id}`, 'drop', `drop:${drop.id}`,
+        markerStyleFor('drop').color, '✉',
+      );
+    }
+    for (const [key, marker] of [...this.markers]) {
+      if (!seen.has(key)) {
+        this.destroyVisual(marker.entity, marker.group);
+        this.markers.delete(key);
       }
     }
   }
@@ -1589,8 +2048,13 @@ export class DungeonScene {
     // Spore anchor: first fungal room, else the Core.
     if (this.resSporeGroup) {
       const fungal = state.rooms.find((room) => room.kind === 'fungal_cavern');
-      if (fungal) this.resSporeGroup.position.set(fungal.x * CELL_SIZE, 0, fungal.z * CELL_SIZE);
-      else this.resSporeGroup.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
+      if (fungal) {
+        this.resSporeBaseY = floorYOffset(roomFloor(fungal), this.baseFloor);
+        this.resSporeGroup.position.set(fungal.x * CELL_SIZE, this.resSporeBaseY, fungal.z * CELL_SIZE);
+      } else {
+        this.resSporeBaseY = this.coreAnchor.y;
+        this.resSporeGroup.position.set(this.coreAnchor.x, this.coreAnchor.y, this.coreAnchor.z);
+      }
     }
     // Motes: count + colours from the top habits' bands.
     if (this.resMotes && r) {
@@ -1614,10 +2078,10 @@ export class DungeonScene {
 
   private updateResonance(dt: number, time: number): void {
     if (this.resCrackGroup) {
-      this.resCrackGroup.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
+      this.resCrackGroup.position.set(this.coreAnchor.x, this.coreAnchor.y, this.coreAnchor.z);
     }
     if (this.resDust) {
-      this.resDust.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
+      this.resDust.position.set(this.coreAnchor.x, this.coreAnchor.y, this.coreAnchor.z);
     }
     // Orbiting motes (positions rewritten in place; no allocation).
     if (this.resMotes && this.resMotePos && this.resMoteCount > 0) {
@@ -1638,14 +2102,14 @@ export class DungeonScene {
     if (this.resSporeMat && this.resSporeGroup) {
       this.resSporeMat.opacity = this.resFungal * 0.85;
       this.resSporeGroup.rotation.y = time * 0.07;
-      this.resSporeGroup.position.y = Math.sin(time * 0.5) * 0.08;
+      this.resSporeGroup.position.y = this.resSporeBaseY + Math.sin(time * 0.5) * 0.08;
     }
     for (const pebble of this.resPebbles) {
       const pull = this.resRocks * (0.16 + 0.14 * Math.sin(time * 3.1 + pebble.phase));
       const radius = pebble.radius - Math.max(0, pull);
       pebble.mesh.position.x = this.corePos.x + Math.cos(pebble.angle) * radius;
       pebble.mesh.position.z = this.corePos.z + Math.sin(pebble.angle) * radius;
-      pebble.mesh.position.y = 0.06 + this.resRocks * Math.abs(Math.sin(time * 5 + pebble.phase)) * 0.05;
+      pebble.mesh.position.y = this.coreAnchor.y + 0.06 + this.resRocks * Math.abs(Math.sin(time * 5 + pebble.phase)) * 0.05;
       pebble.mesh.rotation.y += dt * this.resRocks * 1.6;
     }
     if (this.resRuneMat) {
@@ -1680,7 +2144,14 @@ export class DungeonScene {
           print.visible = true;
           print.position.set(
             intruder.pos.x * CELL_SIZE + Math.cos(intruder.heading) * side,
-            0.06,
+            floorYOffset(
+              creatureFloor(
+                intruder as typeof intruder & { floor?: number },
+                state.rooms,
+                this.baseFloor,
+              ),
+              this.baseFloor,
+            ) + 0.06,
             intruder.pos.z * CELL_SIZE - Math.sin(intruder.heading) * side +
               (foot === 0 ? 0.12 : -0.12),
           );
@@ -1774,15 +2245,32 @@ export class DungeonScene {
     return MAX_POINT_LIGHTS - used;
   }
 
-  private buildRoom(room: Room, mask: number, signature: string): RoomVisual {
+  /**
+   * Build one room: union shell over its footprint cells on its floor.
+   * Authored at 4m per cell / 3m walls, scaled 1.5x to 6m / 4.5m;
+   * extra footprint cells offset by 4 authored metres each. Group Y is
+   * the floor plane (deeper floors render below). Kind props dress the
+   * anchor cell; boss/stair dressing spans the footprint.
+   */
+  private buildRoom(
+    room: Room,
+    cellMasks: Map<string, number>,
+    signature: string,
+  ): RoomVisual {
     const mats = getVoxelMaterials();
+    const cells = roomCells(room);
+    const contract = roomContract(room);
     const group = new Group();
-    group.position.set(room.x * CELL_SIZE, 0, room.z * CELL_SIZE);
-    // Authored at 4m/3m walls; scaled to 6m cells / 4.5m walls. Props,
-    // stairs, banners, torches, and in-room labels all grow together;
-    // draw calls and instancing are unchanged.
+    group.position.set(
+      room.x * CELL_SIZE,
+      floorYOffset(roomFloor(room), this.baseFloor),
+      room.z * CELL_SIZE,
+    );
     group.scale.setScalar(ROOM_SCALE);
-    const rng = mulberry32(room.x * 73856093 ^ room.z * 19349663 ^ room.kind.length * 83492791);
+    const rng = mulberry32(
+      room.x * 73856093 ^ room.z * 19349663 ^ room.kind.length * 83492791 ^
+        roomFloor(room) * 2654435761,
+    );
     let lightCount = 0;
     const usedByOthers = MAX_POINT_LIGHTS - this.lightBudgetLeft();
     const wantLight = (): boolean => {
@@ -1794,91 +2282,132 @@ export class DungeonScene {
     const floorMat = floorMaterialFor(room.kind, mats);
     const wallMat = wallMaterialFor(room.kind, mats);
     const batch = new InstanceBatch();
-
-    // Floor: 4x4 one-metre tiles, top surface at y=0.
-    for (let ix = 0; ix < 4; ix++) {
-      for (let iz = 0; iz < 4; iz++) {
-        const checker = (ix + iz) % 2 === 0;
-        batch.add(
-          checker ? floorMat : mats.rockDark,
-          -1.5 + ix,
-          -0.25,
-          -1.5 + iz,
-          1,
-          0.5,
-          1,
-        );
-      }
-    }
-
-    // Walls: perimeter voxel blocks, door gaps (2 wide, lintel on top)
-    // wherever a neighbouring room exists. mask: 1=N(-z) 2=S(+z) 4=W 8=E.
-    // The entrance always opens north (-z) through a full-height arch to
-    // the stairs/daylight, and connects +z to the tunnel via the mask.
     const isEntrance = room.kind === 'entrance';
-    const sides: Array<{ dx: number; dz: number; door: boolean }> = [
-      { dx: 0, dz: -1, door: (mask & 1) !== 0 || isEntrance },
-      { dx: 0, dz: 1, door: (mask & 2) !== 0 },
-      { dx: -1, dz: 0, door: (mask & 4) !== 0 },
-      { dx: 1, dz: 0, door: (mask & 8) !== 0 },
-    ];
-    for (const side of sides) {
-      const isArchSide = isEntrance && side.dz === -1;
-      for (let i = 0; i < 4; i++) {
-        const along = -1.5 + i;
-        const isDoorCell = side.door && (i === 1 || i === 2);
-        for (let level = 0; level < WALL_HEIGHT; level++) {
-          if (isDoorCell && (level < 2 || isArchSide)) continue;
-          const mat = rng() < 0.14 ? mats.rockDark : wallMat;
-          const x = side.dx !== 0 ? side.dx * 1.82 : along;
-          const z = side.dz !== 0 ? side.dz * 1.82 : along;
+
+    for (const cell of cells) {
+      const ox = (cell.x - room.x) * 4;
+      const oz = (cell.z - room.z) * 4;
+      const packed = cellMasks.get(cellKey(cell.x, cell.z)) ?? 0;
+      const doorMask = packed & 15;
+      const openMask = (packed >> 4) & 15;
+      const isAnchor = cell.x === room.x && cell.z === room.z;
+
+      // Floor: 4x4 one-metre tiles per cell, top surface at y=0.
+      for (let ix = 0; ix < 4; ix++) {
+        for (let iz = 0; iz < 4; iz++) {
+          const checker = (ix + iz + cell.x + cell.z) % 2 === 0;
           batch.add(
-            mat,
-            x,
-            0.5 + level,
-            z,
-            side.dx !== 0 ? 0.36 : 1,
+            checker ? floorMat : mats.rockDark,
+            ox - 1.5 + ix,
+            -0.25,
+            oz - 1.5 + iz,
             1,
-            side.dz !== 0 ? 0.36 : 1,
+            0.5,
+            1,
           );
         }
       }
-      // Door frame posts (the entrance arch gets rock pillars instead).
-      if (side.door && !isArchSide) {
-        for (const s of [-1.05, 1.05]) {
-          const x = side.dx !== 0 ? side.dx * 1.82 : s;
-          const z = side.dz !== 0 ? side.dz * 1.82 : s;
-          batch.add(mats.woodDark, x, 1, z, 0.22, 2, 0.22);
+
+      // Walls per cell edge: open (same room) = no wall, door (other
+      // room) = 2-wide gap + lintel + posts, solid = full wall. The
+      // entrance anchor always opens north through its arch.
+      const sides: Array<{ dx: number; dz: number; bit: number }> = [
+        { dx: 0, dz: -1, bit: 1 },
+        { dx: 0, dz: 1, bit: 2 },
+        { dx: -1, dz: 0, bit: 4 },
+        { dx: 1, dz: 0, bit: 8 },
+      ];
+      for (const side of sides) {
+        if ((openMask & side.bit) !== 0) continue;
+        const isArchSide = isEntrance && isAnchor && side.dz === -1;
+        const door = (doorMask & side.bit) !== 0 || isArchSide;
+        for (let i = 0; i < 4; i++) {
+          const along = -1.5 + i;
+          const isDoorCell = door && (i === 1 || i === 2);
+          for (let level = 0; level < WALL_HEIGHT; level++) {
+            if (isDoorCell && (level < 2 || isArchSide)) continue;
+            const mat = rng() < 0.14 ? mats.rockDark : wallMat;
+            const x = ox + (side.dx !== 0 ? side.dx * 1.82 : along);
+            const z = oz + (side.dz !== 0 ? side.dz * 1.82 : along);
+            batch.add(
+              mat,
+              x,
+              0.5 + level,
+              z,
+              side.dx !== 0 ? 0.36 : 1,
+              1,
+              side.dz !== 0 ? 0.36 : 1,
+            );
+          }
+        }
+        if (door && !isArchSide) {
+          for (const post of [-1.05, 1.05]) {
+            const x = ox + (side.dx !== 0 ? side.dx * 1.82 : post);
+            const z = oz + (side.dz !== 0 ? side.dz * 1.82 : post);
+            batch.add(mats.woodDark, x, 1, z, 0.22, 2, 0.22);
+          }
         }
       }
     }
     batch.buildInto(group);
 
-    // Ceiling beams (open top: light + VR comfort, still reads as a
-    // dungeon). The entrance stays open to the sky.
+    // Ceiling beams per cell (open top otherwise). Grouped so the
+    // overview cutaway can clip them; entrance stays open to sky.
+    let ceiling: Group | null = null;
     if (!isEntrance) {
-      for (const bx of [-1.2, 0, 1.2]) {
-        group.add(voxelBox(mats.woodDark, 0.24, 0.24, 3.9, bx, WALL_HEIGHT + 0.12, 0));
+      ceiling = new Group();
+      for (const cell of cells) {
+        const ox = (cell.x - room.x) * 4;
+        const oz = (cell.z - room.z) * 4;
+        for (const bx of [-1.2, 0, 1.2]) {
+          ceiling.add(
+            voxelBox(mats.woodDark, 0.24, 0.24, 3.9, ox + bx, WALL_HEIGHT + 0.12, oz),
+          );
+        }
       }
+      ceiling.visible = !this.overviewOn;
+      group.add(ceiling);
     }
 
     let earthGroup: Group | null = null;
     let earthLabel: TextSprite | null = null;
     if (room.status === 'excavating') {
-      // Still being dug: earth + scaffold instead of kind dressing.
-      // Discovery/props appear when status flips to ready (rebuild).
       ({ earthGroup, earthLabel } = this.addExcavation(room, group, rng));
     } else {
       this.addRoomProps(room, group, rng, wantLight);
+      // Extra footprint cells get corner pillars + rubble so big rooms
+      // do not read as one dressed cell with empty wings.
+      for (const cell of cells) {
+        if (cell.x === room.x && cell.z === room.z) continue;
+        const ox = (cell.x - room.x) * 4;
+        const oz = (cell.z - room.z) * 4;
+        group.add(voxelBox(mats.rockDark, 0.4, WALL_HEIGHT, 0.4, ox - 1.5, WALL_HEIGHT / 2, oz - 1.5));
+        group.add(voxelBox(mats.rockDark, 0.4, WALL_HEIGHT, 0.4, ox + 1.5, WALL_HEIGHT / 2, oz + 1.5));
+        for (let i = 0; i < 4; i++) {
+          const size = 0.14 + rng() * 0.3;
+          group.add(voxelBox(
+            rng() < 0.5 ? mats.rock : mats.rockDark,
+            size, size * 0.7, size,
+            ox + (rng() - 0.5) * 3, size * 0.32, oz + (rng() - 0.5) * 3,
+            rng() * Math.PI,
+          ));
+        }
+      }
       if (room.discovery) this.addDiscovery(room, group, rng);
       if (room.traps > 0) this.addTraps(room, group);
+      if (contract.isBossRoom) this.addBossDressing(room, group, wantLight);
+      if (contract.stairToFloor !== undefined) {
+        this.addStairDown(room, group, contract.stairToFloor);
+      }
+      if (room.kind === 'stairwell') this.addStairwellProps(room, group);
     }
 
-    // Edit-lock / contested trim (pulsed in update via a dedicated mat).
+    // Derived edit-lock / contested trim (pulsed in update). The label
+    // never says sealed-forever except for entrance/tutorial.
     let pulseMat: MeshBasicMaterial | null = null;
     let pulseBase = 0.85;
     if (room.locked) {
-      pulseMat = this.addSealedTrim(group);
+      pulseMat = this.addSealedTrim(group, room);
       pulseBase = 0.8;
     }
     if (room.contested) {
@@ -1887,7 +2416,162 @@ export class DungeonScene {
     }
 
     const entity = this.world.createTransformEntity(group);
-    return { entity, group, signature, lightCount, earthGroup, earthLabel, pulseMat, pulseBase };
+    return {
+      entity, group, signature, lightCount, ceiling,
+      earthGroup, earthLabel, pulseMat, pulseBase,
+    };
+  }
+
+  /** Footprint bounds in authored metres, relative to the anchor cell. */
+  private footprintBounds(room: Room): {
+    minX: number; maxX: number; minZ: number; maxZ: number;
+    cx: number; cz: number;
+  } {
+    const cells = roomCells(room);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const cell of cells) {
+      const ox = (cell.x - room.x) * 4;
+      const oz = (cell.z - room.z) * 4;
+      minX = Math.min(minX, ox - 2);
+      maxX = Math.max(maxX, ox + 2);
+      minZ = Math.min(minZ, oz - 2);
+      maxZ = Math.max(maxZ, oz + 2);
+    }
+    return {
+      minX, maxX, minZ, maxZ,
+      cx: (minX + maxX) / 2,
+      cz: (minZ + maxZ) / 2,
+    };
+  }
+
+  /**
+   * Boss room dressing: imposing themed banners, braziers, pillars,
+   * and a glowing ring sized to the footprint. Theme colour comes
+   * from bossTheme (fire/frost/fungal/gold/blood/void/...).
+   */
+  private addBossDressing(
+    room: Room,
+    group: Group,
+    wantLight: () => boolean,
+  ): void {
+    const mats = getVoxelMaterials();
+    const contract = roomContract(room);
+    const theme = bossThemeColor(contract.bossTheme);
+    const b = this.footprintBounds(room);
+    // Glowing ring at the footprint centre.
+    const ringSize = Math.max(2.2, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.62);
+    group.add(
+      voxelBox(
+        colorMaterial(theme, { basic: true, transparent: true, opacity: 0.5 }),
+        ringSize, 0.05, ringSize, b.cx, 0.04, b.cz, Math.PI / 4,
+      ),
+    );
+    // Corner pillars with theme caps + banners on the north wall line.
+    for (const [x, z] of [
+      [b.minX + 0.45, b.minZ + 0.45],
+      [b.maxX - 0.45, b.minZ + 0.45],
+      [b.minX + 0.45, b.maxZ - 0.45],
+      [b.maxX - 0.45, b.maxZ - 0.45],
+    ] as const) {
+      group.add(voxelBox(mats.rockDark, 0.5, WALL_HEIGHT, 0.5, x, WALL_HEIGHT / 2, z));
+      group.add(voxelBox(colorMaterial(theme, { basic: true }), 0.56, 0.22, 0.56, x, WALL_HEIGHT - 0.12, z));
+    }
+    const bannerCount = Math.max(2, Math.min(5, roomCells(room).length));
+    for (let i = 0; i < bannerCount; i++) {
+      const x = b.minX + ((i + 0.5) / bannerCount) * (b.maxX - b.minX);
+      group.add(voxelBox(colorMaterial(theme), 0.62, 1.7, 0.06, x, 1.95, b.minZ + 0.24));
+      group.add(voxelBox(mats.gold, 0.24, 0.24, 0.07, x, 2.25, b.minZ + 0.24, Math.PI / 4));
+    }
+    // Braziers flanking the centre (flames via the torch system).
+    this.addTorch(room, group, b.cx - ringSize * 0.62, 0.55, b.cz, wantLight, theme);
+    this.addTorch(room, group, b.cx + ringSize * 0.62, 0.55, b.cz, wantLight, theme);
+    const gate = this.latestState ? bossGateOf(this.latestState) : null;
+    const bossName =
+      gate?.bossRoomId === room.id && gate.bossName ? gate.bossName : null;
+    const label = makeTextSprite(
+      bossName
+        ? `👑 BOSS — ${bossName}`
+        : `👑 BOSS ROOM${contract.bossTheme ? ` · ${contract.bossTheme}` : ''}`,
+      {
+        lineHeight: 0.2,
+        maxWorldWidth: 2.6,
+        color: '#ffe9a8',
+        borderColor: 'rgba(255, 184, 77, 0.8)',
+        depthTest: false,
+      },
+    );
+    label.sprite.position.set(b.cx, 3.35, b.cz);
+    group.add(label.sprite);
+  }
+
+  /** Stair visual: descending steps into a dark, glowing-edged pit. */
+  private addStairDown(room: Room, group: Group, toFloor: number): void {
+    const mats = getVoxelMaterials();
+    const b = this.footprintBounds(room);
+    const sx = b.maxX - 1.15;
+    const sz = b.maxZ - 1.15;
+    // Pit mouth + steps sinking below the floor plane.
+    group.add(voxelBox(colorMaterial('#06040c', { basic: true }), 1.7, 0.08, 1.7, sx, 0.03, sz));
+    for (let i = 0; i < 6; i++) {
+      group.add(
+        voxelBox(
+          i % 2 ? mats.rock : mats.rockDark,
+          1.5 - i * 0.12, 0.16, 0.3,
+          sx, -0.12 - i * 0.24, sz - 0.62 + i * 0.24,
+        ),
+      );
+    }
+    group.add(
+      voxelBox(
+        colorMaterial('#ffb84d', { basic: true, transparent: true, opacity: 0.65 }),
+        1.85, 0.06, 1.85, sx, 0.06, sz, Math.PI / 4,
+      ),
+    );
+    for (const dx of [-0.95, 0.95]) {
+      group.add(voxelBox(mats.woodDark, 0.16, 1.15, 0.16, sx + dx, 0.57, sz - 0.85));
+      group.add(
+        voxelBox(colorMaterial('#ffc46b', { basic: true }), 0.2, 0.26, 0.2, sx + dx, 1.25, sz - 0.85),
+      );
+    }
+    const label = makeTextSprite(`⬇ STAIR TO FLOOR ${toFloor}`, {
+      lineHeight: 0.17,
+      maxWorldWidth: 2.0,
+      color: '#ffe9b8',
+      borderColor: 'rgba(255, 184, 77, 0.7)',
+      depthTest: false,
+    });
+    label.sprite.position.set(sx, 2.15, sz);
+    group.add(label.sprite);
+  }
+
+  /** Stairwell landing dressing on the lower floor. */
+  private addStairwellProps(room: Room, group: Group): void {
+    const mats = getVoxelMaterials();
+    // Steps rising toward the ceiling hole + lantern posts.
+    for (let i = 0; i < 6; i++) {
+      group.add(
+        voxelBox(
+          i % 2 ? mats.rock : mats.rockDark,
+          1.5 - i * 0.1, 0.2, 0.32,
+          0, 0.14 + i * 0.3, 0.85 - i * 0.3,
+        ),
+      );
+    }
+    group.add(
+      voxelBox(
+        colorMaterial('#7fe7ff', { basic: true, transparent: true, opacity: 0.35 }),
+        1.8, 0.06, 1.8, 0, WALL_HEIGHT - 0.05, -0.6, Math.PI / 4,
+      ),
+    );
+    const label = makeTextSprite('⬆ STAIRWELL', {
+      lineHeight: 0.17,
+      maxWorldWidth: 1.7,
+      color: '#c8f4ff',
+      borderColor: 'rgba(127, 231, 255, 0.65)',
+      depthTest: false,
+    });
+    label.sprite.position.set(0, 2.6, 0);
+    group.add(label.sprite);
   }
 
   /** Glowing floor-perimeter strips; returns the dedicated pulse material. */
@@ -1913,41 +2597,53 @@ export class DungeonScene {
   }
 
   /**
-   * Sealed-rune trim for edit-locked rooms: red/grey glowing perimeter,
-   * corner lock blocks, and a SEALED label. Adventurers seal a room by
-   * entering it; the entrance is sealed from the start.
+   * Derived-lock trim: red glowing perimeter over the footprint bounds,
+   * corner lock blocks, and a live label — "🔒 adventurers near" while
+   * adventurers make the room uneditable (it clears when they leave or
+   * go deeper), "🔒 sealed" only for entrance/tutorial. Rebuilt via
+   * the room signature whenever room.locked flips.
    */
-  private addSealedTrim(group: Group): MeshBasicMaterial {
+  private addSealedTrim(group: Group, room: Room): MeshBasicMaterial {
     const mats = getVoxelMaterials();
-    const mat = this.addPerimeterTrim(group, '#ff4455', 1.72, 0.8);
+    const b = this.footprintBounds(room);
+    const permanent = isPermanentLock(room);
+    const mat = new MeshBasicMaterial({
+      color: '#ff4455',
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    });
+    mat.userData.owned = true;
+    const inset = 0.28;
+    const w = b.maxX - b.minX - inset * 2;
+    const d = b.maxZ - b.minZ - inset * 2;
+    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.minZ + inset));
+    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.maxZ - inset));
+    group.add(voxelBox(mat, 0.14, 0.07, d, b.minX + inset, 0.045, b.cz));
+    group.add(voxelBox(mat, 0.14, 0.07, d, b.maxX - inset, 0.045, b.cz));
     for (const [x, z] of [
-      [-1.55, -1.55],
-      [1.55, -1.55],
-      [-1.55, 1.55],
-      [1.55, 1.55],
+      [b.minX + 0.45, b.minZ + 0.45],
+      [b.maxX - 0.45, b.minZ + 0.45],
+      [b.minX + 0.45, b.maxZ - 0.45],
+      [b.maxX - 0.45, b.maxZ - 0.45],
     ] as const) {
       group.add(voxelBox(mats.rockDark, 0.34, 0.72, 0.34, x, 0.36, z));
       group.add(voxelBox(mats.iron, 0.4, 0.16, 0.4, x, 0.8, z));
       group.add(
         voxelBox(
           colorMaterial('#ff4455', { basic: true }),
-          0.16,
-          0.22,
-          0.1,
-          x,
-          0.52,
-          z,
-          Math.PI / 4,
+          0.16, 0.22, 0.1, x, 0.52, z, Math.PI / 4,
         ),
       );
     }
-    const label = makeTextSprite('🔒 SEALED', {
+    const label = makeTextSprite(lockLabelFor(room), {
       lineHeight: 0.17,
-      maxWorldWidth: 1.4,
+      maxWorldWidth: permanent ? 1.4 : 2.1,
       color: '#ffb3ba',
       borderColor: 'rgba(255, 68, 85, 0.65)',
+      depthTest: false,
     });
-    label.sprite.position.set(0, 2.78, 0);
+    label.sprite.position.set(b.cx, 2.78, b.cz);
     group.add(label.sprite);
     return mat;
   }
@@ -2035,6 +2731,11 @@ export class DungeonScene {
         ? Math.min(1, Math.max(0, room.buildRemaining / room.buildTotal))
         : 1;
     earthGroup.scale.y = 0.12 + 0.88 * frac;
+    // Mound spans the whole footprint being excavated.
+    const bounds = this.footprintBounds(room);
+    earthGroup.scale.x = Math.max(1, (bounds.maxX - bounds.minX) / 4);
+    earthGroup.scale.z = Math.max(1, (bounds.maxZ - bounds.minZ) / 4);
+    earthGroup.position.set(bounds.cx, 0, bounds.cz);
     group.add(earthGroup);
 
     // Scaffold timbers around the dig face.
@@ -2062,7 +2763,8 @@ export class DungeonScene {
       color: '#ffe9b8',
       borderColor: 'rgba(201, 162, 39, 0.65)',
     });
-    earthLabel.sprite.position.set(0, 3.55, 0);
+    const labelBounds = this.footprintBounds(room);
+    earthLabel.sprite.position.set(labelBounds.cx, 3.55, labelBounds.cz);
     group.add(earthLabel.sprite);
     return { earthGroup, earthLabel };
   }
@@ -3068,6 +3770,40 @@ function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material
     default:
       return mats.rock;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Plot drop props                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Glowing letter with wax seal + floating plot badge. */
+function buildDropProp(drop: DroppedItemLike): Group {
+  const g = new Group();
+  const parchment = colorMaterial('#f0e6cc', {
+    emissive: '#8a6a2b',
+    emissiveIntensity: 0.55,
+  });
+  const letter = voxelBox(parchment, 0.62, 0.08, 0.46, 0, 0, 0, 0.35);
+  letter.rotation.z = 0.18;
+  g.add(letter);
+  g.add(voxelBox(colorMaterial('#c44dff', { basic: true }), 0.16, 0.1, 0.16, 0, 0.06, 0, Math.PI / 4));
+  g.add(voxelBox(colorMaterial('#7a2b3a'), 0.5, 0.05, 0.08, 0, 0.05, 0.12, 0.35));
+  const ring = voxelBox(
+    colorMaterial('#c44dff', { basic: true, transparent: true, opacity: 0.55 }),
+    0.95, 0.04, 0.95, 0, -0.5, 0, Math.PI / 4,
+  );
+  g.add(ring);
+  const title = drop.plotTitle || drop.name;
+  const label = makeTextSprite(`✉ ${truncateText(title, 34)}`, {
+    lineHeight: 0.16,
+    maxWorldWidth: 2.2,
+    color: '#f3d8ff',
+    borderColor: 'rgba(196, 77, 255, 0.75)',
+    depthTest: false,
+  });
+  label.sprite.position.set(0, 0.62, 0);
+  g.add(label.sprite);
+  return g;
 }
 
 /* ------------------------------------------------------------------ */
