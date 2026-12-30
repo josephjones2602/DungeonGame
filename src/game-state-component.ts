@@ -11,6 +11,11 @@ export const DungeonCoreState = createComponent('DungeonCoreState', {
   dp: { type: Types.Float32, default: 25 },
   threat: { type: Types.Float32, default: 1 },
   coreHp: { type: Types.Float32, default: 100 },
-  turn: { type: Types.Int32, default: 1 },
+  /** Continual simulation clock, in seconds (there are no turns). */
+  time: { type: Types.Float32, default: 0 },
+  paused: { type: Types.Boolean, default: false },
   infamy: { type: Types.Float32, default: 0 },
+  rooms: { type: Types.Int32, default: 3 },
+  /** Rooms sealed forever because an adventurer has entered them. */
+  lockedRooms: { type: Types.Int32, default: 1 },
 });

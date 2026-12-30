@@ -87,31 +87,6 @@
       }
     },
     {
-      "id": "dungeon-panel",
-      "name": "Dungeon Core Panel",
-      "content": {
-        "type": "asset",
-        "asset": "dungeon-panel"
-      },
-      "transform": {
-        "position": [
-          1.7,
-          1.45,
-          -1.9
-        ],
-        "rotationDeg": [
-          -4,
-          -42,
-          0
-        ],
-        "scale": 1
-      },
-      "components": {
-        "PokeInteractable": {},
-        "RayInteractable": {}
-      }
-    },
-    {
       "id": "key-light",
       "name": "Core Key Light",
       "transform": {

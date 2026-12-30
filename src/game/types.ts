@@ -34,6 +34,7 @@ export const AFFINITY_THRESHOLD = 30;
 export const AFFINITY_DOMINANCE = 70;
 
 export type RoomKind =
+  | 'entrance'
   | 'core_chamber'
   | 'starter_tunnel'
   | 'corridor'
@@ -49,6 +50,33 @@ export type RoomKind =
   | 'alchemy_lab'
   | 'runic_chamber';
 
+export const CORE_ROOM_ID = 'room_core';
+export const TUNNEL_ROOM_ID = 'room_tunnel';
+export const ENTRANCE_ROOM_ID = 'room_entrance';
+
+/** What delving into a cell can uncover when excavation completes. */
+export type DiscoveryKind =
+  | 'empty'
+  | 'minerals'
+  | 'ancient_ruins'
+  | 'rival_dungeon'
+  | 'fungal_grotto'
+  | 'treasure_cache'
+  | 'hazard'
+  | 'buried_relic';
+
+/** Category-only hint sensed through the rock before digging a cell. */
+export type DigHintKind = 'quiet' | 'glint' | 'echo' | 'damp' | 'danger';
+
+export interface DigHint {
+  x: number;
+  z: number;
+  kind: DigHintKind;
+  /** 0..1, grows with depth (distance from the core). */
+  strength: number;
+  label: string;
+}
+
 export interface Room {
   id: string;
   kind: RoomKind;
@@ -58,6 +86,28 @@ export interface Room {
   z: number;
   level: number;
   tags: string[];
+  /**
+   * Edit-lock: once an intruder has entered a room it can never be
+   * reshaped again (no traps, spawns, combinations, or repurposing).
+   * The entrance is locked from the start.
+   */
+  locked: boolean;
+  lockReason?: string;
+  status: 'ready' | 'excavating';
+  /** Sim seconds of excavation left (0 when ready). */
+  buildRemaining: number;
+  /** Total excavation time the room started with (0 for starting rooms). */
+  buildTotal: number;
+  /** Player-placed traps in this room (0..3). */
+  traps: number;
+  /** Sim time at which this room's traps may trigger again. */
+  trapCooldownUntil: number;
+  /** Sim time at which this room's periodic effect (e.g. hazard vent) fires. */
+  effectCooldownUntil: number;
+  /** Delving discovery, revealed when excavation completes; null until then. */
+  discovery: DiscoveryKind | null;
+  /** True while a rival dungeon holds this room. */
+  contested: boolean;
 }
 
 export type MonsterSpecies =
@@ -85,6 +135,17 @@ export interface Monster {
   deeds: number;
   roomId: string;
   alive: boolean;
+  faction: 'dungeon' | 'rival';
+  homeRoomId: string;
+  /** Continuous position in grid coordinates (room centers are integers). */
+  pos: { x: number; z: number };
+  /**
+   * Facing in radians, three.js yaw convention: 0 faces -z (toward the
+   * entrance), so a model whose forward is -z can use rotation.y = heading.
+   */
+  heading: number;
+  /** Sim seconds until this monster may attack again. */
+  attackCooldown: number;
 }
 
 export type EmotionalState =
@@ -112,6 +173,15 @@ export interface Intruder {
   loyalty: number;
   alive: boolean;
   emotionalState: EmotionalState;
+  /** Continuous position in grid coordinates (room centers are integers). */
+  pos: { x: number; z: number };
+  /** Facing in radians; 0 faces -z, rotation.y = heading for -z-forward models. */
+  heading: number;
+  goal: 'core' | 'loot' | 'flee' | 'explore';
+  /** Sim seconds until this intruder may attack again. */
+  attackCooldown: number;
+  /** Remaining room ids to walk through, destination last, current room excluded. */
+  path: string[];
 }
 
 export interface InventoryItem {
@@ -127,12 +197,16 @@ export interface InventoryItem {
 
 export interface LogEntry {
   turn: number;
+  /** Sim time (seconds) when this was logged. */
+  time: number;
   text: string;
   kind: 'event' | 'combat' | 'build' | 'narrative' | 'system' | 'ending';
 }
 
 export interface NarrativeEntry {
   turn: number;
+  /** Sim time (seconds) when this beat fired. */
+  time: number;
   storyletId: string;
   title: string;
   narration: string;
@@ -153,6 +227,8 @@ export interface CombinationResult {
   stability: number;
   effect: string;
   affinity: AffinityKey;
+  /** Room the combination was created in, when created through the engine. */
+  roomId?: string;
 }
 
 export interface GameStats {
@@ -164,12 +240,32 @@ export interface GameStats {
   bossPromotions: number;
   intrudersRepelled: number;
   liesTold: number;
+  discoveries: number;
+}
+
+/** A discrete sim event for scene/UI reactions (sounds, flashes, toasts). */
+export interface GameEvent {
+  /** Sim time (seconds) when the event happened. */
+  time: number;
+  type: string;
+  message: string;
+  roomId?: string;
 }
 
 export interface GameState {
   mana: number;
   dp: number;
+  /** Derived era counter: floor(time / 20) + 1. Storylet conditions use it. */
   turn: number;
+  /** Sim seconds elapsed. Real-time; there are no turns to advance. */
+  time: number;
+  paused: boolean;
+  /** Delving seed: determines what every cell hides. */
+  seed: number;
+  /** Sim seconds until the next intruder party arrives at the entrance. */
+  nextArrivalIn: number;
+  /** Most recent discrete events, oldest first, capped at 50. */
+  recentEvents: GameEvent[];
   threat: number;
   infamy: number;
   coreHp: number;
@@ -383,13 +479,31 @@ export interface GameEngine {
   getState(): GameState;
   subscribe(listener: (state: GameState) => void): () => void;
   absorbItem(itemId: string): ActionResult;
-  build(optionId: string): ActionResult;
-  spawnMonster(species: MonsterSpecies): ActionResult;
-  advanceTurn(): ActionResult;
+  /** Validate a placement without mutating; always reports the dig hint. */
+  canBuildAt(optionId: string, x: number, z: number): ActionResult & { hint?: DigHint };
+  /** Begin excavating a room at a player-chosen cell adjacent to a ready room. */
+  buildAt(
+    optionId: string,
+    x: number,
+    z: number,
+  ): ActionResult & { roomId?: string; hint?: DigHint };
+  digHint(x: number, z: number): DigHint;
+  /** Empty cells adjacent to ready rooms, each with its dig hint. */
+  candidateCells(): Array<{ x: number; z: number; hint: DigHint }>;
+  placeTrap(roomId: string): ActionResult;
+  removeTrap(roomId: string): ActionResult;
+  repurposeRoom(roomId: string, optionId: string): ActionResult;
+  spawnMonster(species: MonsterSpecies, roomId?: string): ActionResult;
   submitPlayerInput(text: string): Promise<ActionResult>;
   quickReply(outcome: string): Promise<ActionResult>;
-  combine(elementIds: string[]): ActionResult & { result?: CombinationResult };
+  combine(
+    elementIds: string[],
+    roomId?: string,
+  ): ActionResult & { result?: CombinationResult };
   promoteBoss(monsterId: string): ActionResult;
   setAiMode(mode: 'mock' | 'live'): void;
+  setPaused(paused: boolean): void;
+  /** Advance the continual simulation by dt sim seconds (clamped to 5). */
+  tick(dtSeconds: number): void;
   reset(seed?: number): void;
 }

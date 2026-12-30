@@ -9,10 +9,10 @@ describe('full desktop loop simulation', () => {
     expect(STORYLETS).toHaveLength(100);
   });
 
-  it('plays absorb -> build -> spawn -> combine -> turns -> dialogue', async () => {
+  it('plays absorb -> delve -> spawn -> combine -> real time -> dialogue', async () => {
     const engine = createGameEngine({ seed: 42 });
     const start = engine.getState();
-    expect(start.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel']);
+    expect(start.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance']);
     expect(start.mana).toBeGreaterThan(0);
 
     // Absorb everything we start with.
@@ -22,19 +22,22 @@ describe('full desktop loop simulation', () => {
     }
     expect(engine.getState().stats.absorbed).toBeGreaterThan(0);
 
-    // Build the cheapest available room and spawn the cheapest monster.
+    // Delve the cheapest available room at a player-chosen cell and spawn
+    // the cheapest monster.
     const buildable = BUILD_OPTIONS.filter(
       (o) => !o.requiresBlueprint && !o.requiresAffinity,
     ).sort((a, b) => a.manaCost + a.dpCost - (b.manaCost + b.dpCost));
     let built = false;
     for (const option of buildable) {
-      if (engine.build(option.id).ok) {
+      const cell = engine.candidateCells()[0];
+      if (cell && engine.buildAt(option.id, cell.x, cell.z).ok) {
         built = true;
         break;
       }
     }
     expect(built).toBe(true);
-    expect(engine.getState().rooms.length).toBe(3);
+    expect(engine.getState().rooms.length).toBe(4);
+    expect(engine.getState().rooms[3].status).toBe('excavating');
 
     const spawnable = [...MONSTER_OPTIONS].sort(
       (a, b) => a.manaCost + a.dpCost - (b.manaCost + b.dpCost),
@@ -54,18 +57,28 @@ describe('full desktop loop simulation', () => {
     expect(combo.ok).toBe(true);
     expect(combo.result?.name.length).toBeGreaterThan(0);
 
-    // Advance time: intruders and storylets should appear.
-    for (let i = 0; i < 40 && !engine.getState().gameOver; i++) {
-      engine.advanceTurn();
-      // Keep building/spawning when affordable to exercise the economy.
+    // Let real time run: intruders arrive through the entrance, walk the
+    // dungeon, fight, and storylets fire — no turns anywhere.
+    for (let i = 0; i < 48 && !engine.getState().gameOver; i++) {
+      engine.tick(5);
+      // Keep delving/spawning when affordable to exercise the economy.
       const s = engine.getState();
-      if (s.mana > 80) engine.build(buildable[0].id);
-      if (s.mana > 60) engine.spawnMonster(spawnable[0].species);
+      if (s.mana > 80) {
+        const cell = engine.candidateCells()[0];
+        if (cell) engine.buildAt(buildable[0].id, cell.x, cell.z);
+      }
+      if (s.mana > 50) {
+        const den = s.rooms.find((r) => r.status === 'ready' && !r.locked);
+        if (den) engine.spawnMonster(spawnable[0].species, den.id);
+      }
       const inv = engine.getState().inventory[0];
       if (inv) engine.absorbItem(inv.id);
     }
     const mid = engine.getState();
-    expect(mid.turn).toBeGreaterThan(10);
+    expect(mid.time).toBeGreaterThan(100);
+    expect(mid.turn).toBeGreaterThan(5);
+    expect(mid.intruders.length).toBeGreaterThan(0);
+    expect(mid.stats.discoveries).toBeGreaterThan(0);
     expect(mid.narrativeFeed.length).toBeGreaterThan(0);
     expect(mid.eventLog.length).toBeGreaterThan(5);
     expect(mid.mana).toBeGreaterThanOrEqual(0);

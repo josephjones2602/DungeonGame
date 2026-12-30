@@ -62,14 +62,27 @@ describe('initial state', () => {
   it('is the identical start every run', () => {
     const a = fixtureEngine(1).getState();
     const b = fixtureEngine(999).getState();
-    expect(a).toEqual(b);
+    // Only the delving seed differs between seeds; the start is identical.
+    const { seed: seedA, ...restA } = a;
+    const { seed: seedB, ...restB } = b;
+    expect(seedA).toBe(1);
+    expect(seedB).toBe(999);
+    expect(restA).toEqual(restB);
+    // Same seed, same everything.
+    expect(fixtureEngine(42).getState()).toEqual(fixtureEngine(42).getState());
     expect(a.mana).toBe(60);
     expect(a.dp).toBe(25);
     expect(a.coreHp).toBe(100);
     expect(a.turn).toBe(1);
+    expect(a.time).toBe(0);
+    expect(a.paused).toBe(false);
+    expect(a.nextArrivalIn).toBe(12);
     expect(a.threat).toBe(1);
-    expect(a.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel']);
-    expect(a.rooms[0]).toMatchObject({ x: 0, z: 0 });
+    expect(a.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance']);
+    expect(a.rooms[0]).toMatchObject({ x: 0, z: 0, locked: false, status: 'ready' });
+    expect(a.rooms[1]).toMatchObject({ x: 0, z: -1, locked: false });
+    expect(a.rooms[2]).toMatchObject({ x: 0, z: -2, locked: true });
+    expect(a.rooms[2].lockReason).toBeTruthy();
     expect(a.monsters).toEqual([]);
     expect(a.intruders).toEqual([]);
     expect(Object.values(a.affinities).every((v) => v === 0)).toBe(true);
@@ -92,14 +105,14 @@ describe('initial state', () => {
 
   it('reset restores the identical start', () => {
     const engine = fixtureEngine();
-    engine.build('build_corridor');
-    engine.advanceTurn();
+    engine.buildAt('build_corridor', 1, 0);
+    engine.tick(5);
     engine.reset(42);
-    expect(engine.getState()).toEqual(initialState());
+    expect(engine.getState()).toEqual(initialState(42));
   });
 });
 
-describe('absorb / build / spawn', () => {
+describe('absorb / buildAt / spawn', () => {
   it('absorb consumes inventory, grants resources and affinity', () => {
     const engine = fixtureEngine();
     const result = engine.absorbItem('mushrooms');
@@ -118,38 +131,60 @@ describe('absorb / build / spawn', () => {
     expect(engine.getState().stats.absorbed).toBe(0);
   });
 
-  it('build places a room, deducts costs, gains affinity', () => {
+  it('buildAt excavates a chosen cell, deducts costs, gains affinity', () => {
     const engine = fixtureEngine();
-    expect(engine.build('build_corridor').ok).toBe(true);
+    const result = engine.buildAt('build_corridor', 1, 0);
+    expect(result.ok).toBe(true);
+    expect(result.roomId).toBeTruthy();
+    expect(result.hint).toBeDefined();
     const state = engine.getState();
-    expect(state.rooms).toHaveLength(3);
+    expect(state.rooms).toHaveLength(4);
     expect(state.mana).toBe(50);
     expect(state.dp).toBe(23);
     expect(state.stats.built).toBe(1);
     expect(state.affinities.Trap_Architecture).toBeGreaterThan(0);
-    const placed = state.rooms[2];
-    const adjacent = state.rooms.slice(0, 2).some(
-      (r) => Math.abs(r.x - placed.x) + Math.abs(r.z - placed.z) === 1,
-    );
-    expect(adjacent).toBe(true);
+    const placed = state.rooms[3];
+    expect(placed).toMatchObject({ x: 1, z: 0, status: 'excavating', discovery: null });
+    expect(placed.buildRemaining).toBeGreaterThan(0);
+    // Excavation completes in real time and reveals a discovery.
+    for (let i = 0; i < 20 && engine.getState().rooms[3].status !== 'ready'; i++) {
+      engine.tick(1);
+    }
+    const done = engine.getState().rooms[3];
+    expect(done.status).toBe('ready');
+    expect(done.discovery).not.toBeNull();
+    expect(engine.getState().stats.discoveries).toBe(1);
   });
 
-  it('build respects blueprint and affinity gates', () => {
+  it('buildAt rejects overlap, non-adjacent, and out-of-bounds cells', () => {
     const engine = fixtureEngine();
-    const gated = engine.build('build_fungal_cavern');
+    expect(engine.buildAt('build_corridor', 0, 0).ok).toBe(false); // core cell
+    expect(engine.buildAt('build_corridor', 0, -2).ok).toBe(false); // entrance cell
+    expect(engine.buildAt('build_corridor', 5, 5).ok).toBe(false); // not adjacent
+    expect(engine.buildAt('build_corridor', 13, 0).ok).toBe(false); // out of bounds
+    expect(engine.canBuildAt('build_corridor', 1, 0).ok).toBe(true);
+    expect(engine.getState().rooms).toHaveLength(3); // canBuildAt does not mutate
+    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
+    expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(false); // now excavating there
+  });
+
+  it('buildAt respects blueprint and affinity gates', () => {
+    const engine = fixtureEngine();
+    const gated = engine.buildAt('build_fungal_cavern', 1, 0);
     expect(gated.ok).toBe(false);
     expect(gated.message).toMatch(/blueprint/i);
-    const affinityGated = engine.build('build_alchemy_lab');
+    const affinityGated = engine.buildAt('build_alchemy_lab', 1, 0);
     expect(affinityGated.ok).toBe(false);
   });
 
-  it('build and spawn fail on insufficient funds', () => {
+  it('buildAt and spawn fail on insufficient funds', () => {
     const engine = fixtureEngine();
-    expect(engine.build('build_spawner_den').ok).toBe(true); // 35 mana / 15 dp left
-    expect(engine.build('build_trap_room').ok).toBe(true); // 15 mana / 7 dp left
-    const broke = engine.build('build_library'); // needs 20 mana
+    expect(engine.buildAt('build_spawner_den', 1, 0).ok).toBe(true); // 35 mana / 15 dp left
+    expect(engine.buildAt('build_trap_room', -1, 0).ok).toBe(true); // 15 mana / 7 dp left
+    const broke = engine.buildAt('build_library', 0, 1); // needs 20 mana
     expect(broke.ok).toBe(false);
     expect(broke.message).toMatch(/not enough/i);
+    expect(engine.canBuildAt('build_library', 0, 1).ok).toBe(false);
   });
 
   it('spawn creates a monster with personality; gated species refused', () => {
@@ -191,7 +226,7 @@ describe('affinity thresholds and dominance', () => {
     const state = engine.getState();
     expect(state.affinities.Blood_Slaughter).toBe(70);
     expect(state.lockedPaths).toContain('Dungeon_Ecology');
-    expect(engine.build('build_mossy_ruins').ok).toBe(false);
+    expect(engine.buildAt('build_mossy_ruins', 1, 0).ok).toBe(false);
     expect(engine.spawnMonster('slime').ok).toBe(false);
   });
 });
@@ -241,16 +276,17 @@ describe('storylet eligibility and character weighting', () => {
   });
 });
 
-describe('turn loop and narrative pipeline', () => {
-  it('advanceTurn produces intruders and storylet feed over several turns', () => {
+describe('real-time loop and narrative pipeline', () => {
+  it('tick produces intruders and storylet feed over time', () => {
     const engine = fixtureEngine(42);
     let sawIntruder = false;
-    for (let i = 0; i < 12; i++) {
-      expect(engine.advanceTurn().ok).toBe(true);
+    for (let i = 0; i < 60; i++) {
+      engine.tick(1);
       if (engine.getState().intruders.length > 0) sawIntruder = true;
     }
     const state = engine.getState();
-    expect(state.turn).toBe(13);
+    expect(state.time).toBe(60);
+    expect(state.turn).toBe(4); // derived: floor(60 / 20) + 1
     expect(sawIntruder).toBe(true);
     expect(state.narrativeFeed.length).toBeGreaterThan(0);
     expect(state.activeStoryletId).toBe('fixture_scene');
@@ -259,16 +295,24 @@ describe('turn loop and narrative pipeline', () => {
   it('is deterministic for a fixed seed', () => {
     const a = fixtureEngine(123);
     const b = fixtureEngine(123);
-    for (let i = 0; i < 6; i++) {
-      a.advanceTurn();
-      b.advanceTurn();
+    for (let i = 0; i < 40; i++) {
+      a.tick(0.5);
+      b.tick(0.5);
     }
+    expect(a.getState()).toEqual(b.getState());
+  });
+
+  it('tick(1) once equals tick(0.1) ten times', () => {
+    const a = fixtureEngine(123);
+    const b = fixtureEngine(123);
+    for (let i = 0; i < 30; i++) a.tick(1);
+    for (let i = 0; i < 300; i++) b.tick(0.1);
     expect(a.getState()).toEqual(b.getState());
   });
 
   it('submitPlayerInput classifies bluff, records feed and lies', async () => {
     const engine = fixtureEngine();
-    engine.advanceTurn();
+    for (let i = 0; i < 20; i++) engine.tick(1);
     const result = await engine.submitPlayerInput('I bluff them: pretend a dragon sleeps below.');
     expect(result.ok).toBe(true);
     const state = engine.getState();
@@ -279,7 +323,7 @@ describe('turn loop and narrative pipeline', () => {
 
   it('quickReply round-trips to the chosen outcome', async () => {
     const engine = fixtureEngine();
-    engine.advanceTurn();
+    for (let i = 0; i < 20; i++) engine.tick(1);
     await engine.quickReply('THREATEN');
     const feed = engine.getState().narrativeFeed;
     expect(feed[feed.length - 1].matchedOutcome).toBe('THREATEN');
@@ -287,7 +331,7 @@ describe('turn loop and narrative pipeline', () => {
 
   it('CLARIFY changes nothing beyond the feed', async () => {
     const engine = fixtureEngine();
-    engine.advanceTurn();
+    for (let i = 0; i < 20; i++) engine.tick(1);
     const before = engine.getState();
     await engine.submitPlayerInput('hmm');
     const after = engine.getState();
@@ -301,8 +345,8 @@ describe('turn loop and narrative pipeline', () => {
   it('out-of-world input raises intruder suspicion by at least 10', async () => {
     const engine = fixtureEngine(42);
     let intruder = engine.getState().intruders.find((i) => i.alive);
-    for (let i = 0; i < 20 && !intruder; i++) {
-      engine.advanceTurn();
+    for (let i = 0; i < 30 && !intruder; i++) {
+      engine.tick(1);
       intruder = engine.getState().intruders.find((x) => x.alive);
     }
     expect(intruder).toBeDefined();
@@ -377,6 +421,7 @@ describe('validated deltas and endings', () => {
       id: 'i1', characterId: 'fixture_hero', name: 'Fixture Hero', role: 'Delver',
       hp: 10, maxHp: 10, roomId: 'room_tunnel', fear: 0, greed: 0,
       suspicion: 95, trust: 5, loyalty: 0, alive: true, emotionalState: 'wary',
+      pos: { x: 0, z: -1 }, heading: 0, goal: 'core', attackCooldown: 0, path: [],
     });
     const notes = applyValidatedDeltas(state, {
       mana_change: -999, dp_change: 999, npc_suspicion_delta: 999,

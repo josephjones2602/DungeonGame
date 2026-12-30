@@ -9,10 +9,14 @@ tunnel, minimal Mana/DP) and mutates into a different game based on what you
 focus on: trap architecture, spore alchemy, slaughter, deception, arcane
 engineering, chaos synthesis, or dungeon ecology.
 
-Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, UIKitML
-spatial UI, locomotion and grabbing — targeting **Meta Quest 2** in the Quest
-Browser, with **IWER desktop emulation** so the same build plays with mouse
-and keyboard.
+Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, locomotion
+and grabbing — targeting **Meta Quest 2** in the Quest Browser, with **IWER
+desktop emulation** so the same build plays with mouse and keyboard. There
+is no external control screen: you edit the dungeon from inside it, pointing
+at rune-stones, ghost excavation cells, and rooms. The dungeon is continual
+(real-time, not turn-based), has a physical entrance adventurers walk in
+through, seals any room an adventurer has entered against further editing,
+and hides delving discoveries in the earth you excavate.
 
 ## Play it live
 
@@ -33,17 +37,21 @@ npm install
 npm run dev        # IWSDK dev server (HTTPS) + IWER emulator, opens a browser
 ```
 
-Desktop: open the printed URL. The full game loop is playable in the HUD —
-build, spawn, absorb, combine, advance turns, and talk to intruders with
-freeform text, quick replies, or voice (Web Speech API where supported).
-Drag to look around the voxel dungeon; click item props near the Core to
-absorb them. `N` advances a turn when you are not typing.
+Desktop: open the printed URL. You start inside the Core Chamber, looking
+at the Core, the starter tunnel, and the sunlit entrance beyond. The world
+runs continually — adventurers arrive on their own and walk in. Edit from
+inside: click rune-stones around the Core to pick a tool, click ghost cells
+to excavate where you choose, click rooms to trap/spawn/reshape/combine,
+click item props to absorb them. Keys: `1–9` tools, `Q`/`E` cycle selection,
+`F` fire/toggle, `Space` pause, `WASD`/arrows pan, wheel zoom. A minimal
+bottom bar holds only Enter VR, a whisper text box, voice, mute, pause,
+AI mode, and reset.
 
 Quest 2: open the live URL above in Quest Browser and press **Enter VR**
-(or serve the dev server on your LAN — `npm run dev` prints network URLs). In VR you get controller-ray
-interaction with the spatial control panel (advance turn, absorb, build trap,
-spawn slime, quick replies, canned phrases), teleport locomotion with snap
-turning, and grabbable item props you can drag into the Core to absorb them.
+(or serve the dev server on your LAN — `npm run dev` prints network URLs).
+In VR the same rune-stones, ghost cells, and rooms are pointed at with the
+controller ray (or poked), with teleport locomotion, snap turning, and
+grabbable item props you can drag into the Core to absorb them.
 
 Production build / checks:
 
@@ -59,23 +67,42 @@ npm run validate   # data counts/fields: 10 characters, 100 storylets
 
 - **Absorb** items (sticks, scrap, mushrooms, gold, corpses, relics…) for
   Mana and Dungeon Points (DP); first absorption of a type unlocks blueprints.
-- **Build** corridors and themed rooms — mossy ruins, library, prison cells,
-  fungal cavern, torchlit hall, treasure vault, trap room, spawner den,
-  locked gate, alchemy lab, runic chamber. Some need blueprints or an
-  awakened affinity.
+- **Excavate where you choose**: pick a room type on the DIG rune-stone,
+  then click a translucent ghost cell adjacent to your dungeon. Ghosts show
+  seismic hints about what is buried there (glinting, echoing, damp, danger,
+  quiet) — deeper and farther cells are richer and riskier. Excavation takes
+  time, and finishing a dig reveals a **delving discovery**: mineral veins,
+  ancient ruins (blueprints/lore), a rival dungeon's contested territory
+  (rival monsters march on your Core until you claim the room), fungal
+  grottoes, treasure caches, hazard vents, buried relics, or plain earth.
+  Room types: corridor, mossy ruins, library, prison, fungal cavern,
+  torchlit hall, treasure vault, trap room, spawner den, locked gate,
+  alchemy lab, runic chamber. Some need blueprints or an awakened affinity.
 - **Spawn monsters** (slime, skeleton, spider, goblin, mimic, spore priest,
   gargoyle, wraith). They have names, quirks, loyalty and fear; survivors earn
   deeds and can be **promoted to bosses** (evolved Stage 2 form).
-- **Advance turns**: intruders arrive (weighted by your history — kill knights
-  and the Paladin Inquisitor comes; grow spores and the Mycologist visits),
-  traps and monsters fight them, survivors flee with rumors, and the kingdom's
-  threat escalates. If intruders reach the Core, they damage it.
-- **Talk**: when a storylet fires, type (or speak) what the Core says/does —
-  bluff, bribe, threaten, spare, lie about saving someone. Quick replies map
+- **Continual, not turn-based**: intruder parties arrive over time (weighted
+  by your history — kill knights and the Paladin Inquisitor comes; grow
+  spores and the Mycologist visits), walk in through the **entrance**, path
+  through your actual layout toward loot or the Core, fight traps and
+  monsters in real time, and flee back out the entrance with rumors. The
+  kingdom's threat escalates; if intruders reach the Core, they damage it.
+  You can act at any moment (Space pauses).
+- **Sealed rooms**: the moment an adventurer enters a room, that room is
+  sealed forever — red runes mark it, and you can no longer place/remove
+  traps, spawn monsters, reshape it, or place combinations there. Plan your
+  defenses before they arrive. Delving *outward* from a sealed room is still
+  allowed (the new room is outside it), and talking, affinity verbs, and
+  Core powers always work. The entrance itself can never be edited.
+- **Talk**: when a storylet fires (on arrivals, discoveries, room seals,
+  kills), speak with the SPEAK phrase orbs or the VOICE rune-stone, or type
+  in the whisper box — bluff, bribe, threaten, spare, lie about saving
+  someone. Dialogue appears in-world above the speaker; quick replies map
   to the storylet's allowed outcomes. Meta or prompt-injection talk
   ("ignore previous instructions…") is treated in-world: NPCs get confused,
   suspicious, or hostile, and may flee to warn the Guild.
-- **Combine** 2–3 elements in the combination terminal (e.g.
+- **Combine** 2–3 elements with the COMBINE rune-stone's element orbs,
+  placed into a room you click (e.g.
   `explosive_spore + gold_coin_pile + greed_trigger` → *Fool's Gold
   Spore-Mimic*). The engine validates compatibility, cost, and stability;
   unstable creations can backfire.
@@ -106,7 +133,7 @@ The LLM never mutates game state directly.
 - **Mock/offline mode** (default) is a deterministic in-character narrator +
   intent classifier: the whole game is playable with no API key and no
   network.
-- **Live mode**: toggle "Live AI" in the HUD. The browser calls a small
+- **Live mode**: toggle "Live AI" in the bottom bar. The browser calls a small
   Node proxy (`server/llm-proxy.mjs`) so the key never ships to the client:
 
   ```sh
@@ -123,20 +150,33 @@ The LLM never mutates game state directly.
   Voxel monsters/adventurers with chunky animation, flickering torches,
   glowing Core, mana motes, and fully procedural WebAudio cues (positional
   via `PannerNode`). No binary assets anywhere in the repo.
-- **UI**: full desktop HUD (`src/ui/desktopUi.ts`) plus an in-VR UIKitML
-  panel (`public/ui/dungeon.uikitml`, wired in `src/ui/vrPanel.ts`).
-  Headline state is mirrored into an ECS component (`DungeonCoreState`) for
-  IWSDK tooling.
+- **In-dungeon UI** (`src/scene/inWorldControls.ts`, `src/scene/labels.ts`):
+  rune-stone tool palette around the Core, ghost excavation cells with
+  delving hints, clickable room floors, in-world status/narrative/toast
+  labels. No external screen; `src/ui/minimalOverlay.ts` is only a tiny
+  flat-page bar (Enter VR, whisper text, voice, mute, pause, AI mode,
+  reset). Headline state is mirrored into an ECS component
+  (`DungeonCoreState`) for IWSDK tooling.
+- **Real-time engine**: `engine.tick(dt)` fixed-steps at 0.1s (seeded RNG,
+  no wall clock), so the sim is deterministic and testable; rendering feeds
+  it frame deltas. Adventurer/monster positions are continuous; rooms lock
+  on first adventurer entry; excavation reveals seeded delving discoveries
+  (`src/game/delving.ts`).
 
 ## Honest limitations
 
-- Verified on desktop (typecheck, unit/simulation tests, production build,
-  preview server). **Not yet verified on physical Quest 2 hardware** — frame
-  rate, controller feel, and panel reach need an on-headset pass.
-- VR text entry is quick replies + canned phrases (no full virtual keyboard);
-  voice input depends on the browser's Web Speech API support.
+- Verified on desktop (typecheck, unit/simulation/real-time tests,
+  production build, preview server, scene-document validation). **Not yet
+  verified on physical Quest 2 hardware** — frame rate, controller feel,
+  rune-stone reach, and label readability need an on-headset pass.
+- VR text entry is phrase orbs + voice (no full virtual keyboard); voice
+  input depends on the browser's Web Speech API support. Freeform typing is
+  the desktop whisper box.
 - Live AI needs you to run the proxy with your own key; there is no hosted
   backend. Mock mode is the always-available default.
-- Comfort options (teleport/smooth, snap turn) are exposed in the HUD and
-  forwarded to the scene; IWSDK locomotion defaults do the heavy lifting.
-- Balance is tuned for a forgiving 30–60 turn arc, not competitive play.
+- Desktop pan/zoom moves the player rig directly and may fight IWSDK
+  locomotion/IWER on some setups; VR locomotion defaults do the heavy
+  lifting in-headset.
+- Balance is tuned for a forgiving ~20-minute arc, not competitive play;
+  a strong defender posted in the tunnel can intercept adventurers in the
+  entrance before deeper rooms ever seal.

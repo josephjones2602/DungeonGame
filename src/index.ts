@@ -2,18 +2,25 @@
  * Dungeon Core — entry point.
  *
  * Creates the IWSDK World (WebXR + IWER desktop emulation + locomotion +
- * grabbing), the deterministic game engine, the procedural voxel dungeon
- * scene, the desktop HUD, and the in-VR UIKitML panel. The engine owns all
- * game state; scene and UI are views over it.
+ * grabbing), the deterministic real-time game engine, the procedural voxel
+ * dungeon scene, and the in-dungeon controls. There is no external screen:
+ * editing happens inside the dungeon by pointing at rune-stones, ghost
+ * excavation cells, and rooms. A minimal DOM bar remains only for the
+ * flat-page Enter VR button and a whisper-text fallback.
+ *
+ * The simulation is continual: the ECS system below feeds each frame's
+ * delta into engine.tick(), which fixed-steps the world (adventurers walk
+ * in through the entrance, fight, flee; excavation and arrivals run on
+ * timers). The engine owns all game state; scene and controls are views.
  */
 import { createSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { createGameEngine } from './game/engine.js';
 import { DungeonCoreState } from './game-state-component.js';
 import { DungeonScene } from './scene/dungeonScene.js';
+import { InWorldControls } from './scene/inWorldControls.js';
 import { DungeonAudio } from './scene/audio.js';
-import { mountDesktopUi } from './ui/desktopUi.js';
-import { wireVrPanel } from './ui/vrPanel.js';
+import { mountMinimalOverlay } from './ui/minimalOverlay.js';
 
 const engine = createGameEngine({ seed: Date.now() & 0xffff });
 const audio = new DungeonAudio();
@@ -22,9 +29,13 @@ World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
 ).then((world) => {
-  // One shared audio instance: the desktop mute toggle and the scene's
+  // One shared audio instance: the overlay mute toggle and the scene's
   // positional world cues must act on the same DungeonAudio.
   const scene = new DungeonScene(world, engine, audio);
+  const controls = new InWorldControls(world, engine, {
+    audio,
+    onToast: (message) => scene.showToast(message),
+  });
 
   // ECS mirror of headline state for IWSDK tooling (ecs query / set-component).
   const stateEntity = world.createEntity();
@@ -35,17 +46,29 @@ World.create(
     stateEntity.setValue(DungeonCoreState, 'dp', s.dp);
     stateEntity.setValue(DungeonCoreState, 'threat', s.threat);
     stateEntity.setValue(DungeonCoreState, 'coreHp', s.coreHp);
-    stateEntity.setValue(DungeonCoreState, 'turn', s.turn);
+    stateEntity.setValue(DungeonCoreState, 'time', s.time);
+    stateEntity.setValue(DungeonCoreState, 'paused', s.paused);
     stateEntity.setValue(DungeonCoreState, 'infamy', s.infamy);
+    stateEntity.setValue(DungeonCoreState, 'rooms', s.rooms.length);
+    stateEntity.setValue(
+      DungeonCoreState,
+      'lockedRooms',
+      s.rooms.filter((r) => r.locked).length,
+    );
   };
   syncState();
   engine.subscribe(syncState);
 
-  // Per-frame scene animation through an ECS system (no allocations here;
-  // DungeonScene.update is allocation-free by contract).
+  // Continual simulation + per-frame scene/controls animation through an
+  // ECS system. Delta is clamped so a backgrounded tab cannot teleport the
+  // dungeon forward; the engine fixed-steps internally for determinism.
   class DungeonSceneSystem extends createSystem({}) {
     update(delta: number, time: number): void {
+      // On the flat page the world still runs (it is a living dungeon);
+      // only a hidden tab pauses, via the clamped delta.
+      engine.tick(Math.min(delta, 0.1));
       scene.update(delta, time);
+      controls.update(delta, time);
     }
   }
   world.registerSystem(DungeonSceneSystem);
@@ -59,10 +82,8 @@ World.create(
 
   const hudRoot = document.getElementById('hud-root');
   if (hudRoot) {
-    mountDesktopUi(hudRoot, engine, {
+    mountMinimalOverlay(hudRoot, engine, {
       onEnterXR: enterXR,
-      onComfortChange: (mode, snapTurn) => scene.setComfort(mode, snapTurn),
-      // Desktop UI emits only 'ui' | 'mute' | 'unmute' (see desktopUi.ts).
       onCue: (cue) => {
         audio.resume();
         if (cue === 'mute') audio.setMuted(true);
@@ -72,9 +93,7 @@ World.create(
     });
   }
 
-  wireVrPanel(world, engine, { onEnterXR: enterXR });
-
   // No narrative-cue subscription here: DungeonScene already plays world
-  // cues (turn/ending/build/…) by diffing engine state, so a second
-  // subscription would double-play them.
+  // cues by diffing engine state/events, so a second subscription would
+  // double-play them.
 });
