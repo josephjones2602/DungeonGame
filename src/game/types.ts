@@ -36,6 +36,10 @@ export const AFFINITY_DOMINANCE = 70;
 export type RoomKind =
   | 'entrance'
   | 'core_chamber'
+  /** Generic chamber: what a vacated core chamber becomes when the core moves deeper. */
+  | 'chamber'
+  /** Practice alcove off the entrance path; never emits, seals, or attracts. */
+  | 'tutorial'
   | 'starter_tunnel'
   | 'corridor'
   | 'mossy_ruins'
@@ -51,6 +55,7 @@ export type RoomKind =
   | 'runic_chamber';
 
 export const CORE_ROOM_ID = 'room_core';
+export const TUTORIAL_ROOM_ID = 'room_tutorial';
 export const TUNNEL_ROOM_ID = 'room_tunnel';
 export const ENTRANCE_ROOM_ID = 'room_entrance';
 
@@ -108,6 +113,14 @@ export interface Room {
   discovery: DiscoveryKind | null;
   /** True while a rival dungeon holds this room. */
   contested: boolean;
+  /** Excavation-completion order (starting rooms 0); core-relocation tiebreak. */
+  builtOrder?: number;
+  /** Name to restore when the core vacates this room. */
+  baseName?: string;
+  /** Placed traps only bite while armed (undefined = armed). */
+  trapArmed?: boolean;
+  /** Sim time at which this room's discovery may be harvested again. */
+  harvestReadyAt?: number;
 }
 
 export type MonsterSpecies =
@@ -146,7 +159,11 @@ export interface Monster {
   heading: number;
   /** Sim seconds until this monster may attack again. */
   attackCooldown: number;
+  /** Click-manipulate command: guard home, follow the core, or hunt intruders. */
+  command?: MonsterCommand;
 }
+
+export type MonsterCommand = 'guard' | 'follow' | 'hunt';
 
 export type EmotionalState =
   | 'wary'
@@ -182,6 +199,16 @@ export interface Intruder {
   attackCooldown: number;
   /** Remaining room ids to walk through, destination last, current room excluded. */
   path: string[];
+  /** Party this adventurer arrived with (parties of 3-5; inspector is solo). */
+  partyId: string;
+  /** Named-character party leader (morale anchor). */
+  isPartyLeader?: boolean;
+  /** Guild inspector: protected envoy, unkillable. */
+  isInspector?: boolean;
+  /** Guild enforcement team member: elite, objective is to destroy the core. */
+  isEnforcement?: boolean;
+  /** Marked by the core: monsters prioritize this intruder. */
+  marked?: boolean;
 }
 
 export interface InventoryItem {
@@ -253,6 +280,8 @@ export interface GameEvent {
   type: string;
   message: string;
   roomId?: string;
+  /** Structured payload, e.g. core_moved { fromRoomId, toRoomId }. */
+  data?: Record<string, string | number | boolean>;
 }
 
 
@@ -323,6 +352,51 @@ export interface ResonanceState {
   mutations: string[];
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Guild, story arc, tutorial (src/game/story.ts)                      */
+/* ------------------------------------------------------------------ */
+
+/** One rule of the Concord of the Open Threshold (see GUILD_RULES). */
+export interface GuildRule {
+  id: string;
+  title: string;
+  text: string;
+}
+
+export interface GuildState {
+  /** The inspector has been dispatched / has visited (exactly once, at 20 kills). */
+  inspectorVisited: boolean;
+  /** The inspector is currently inside the dungeon. */
+  inspectorPresent: boolean;
+  /** The inspector has laid out the rules; violations are now detected. */
+  rulesKnown: boolean;
+  /** Rule ids the guild has formally warned about (unique). */
+  warnings: string[];
+  /** Every detected breach, in order (rule ids, duplicates kept). */
+  breaches: string[];
+  /** An enforcement team is currently in the dungeon. */
+  enforcementActive: boolean;
+  /** Enforcement teams repelled so far. */
+  enforcementRepelled: number;
+  /** Guild standing: 0 neutral, negative is worse. */
+  standing: number;
+}
+
+export interface StoryState {
+  chapter: string;
+  beatsFired: string[];
+}
+
+export type TutorialStationId =
+  | 'dig' | 'absorb' | 'trap' | 'speak' | 'stat_screen' | 'manipulate';
+
+export interface TutorialState {
+  active: boolean;
+  completed: boolean;
+  stations: Record<string, boolean>;
+}
+
 export interface GameState {
   mana: number;
   dp: number;
@@ -367,6 +441,19 @@ export interface GameState {
   stats: GameStats;
   ending: string | null;
   gameOver: boolean;
+  /** Authoritative room holding the core; moves to the deepest room on each dig. */
+  coreRoomId: string;
+  /** Cumulative mana spent (tutorial practice excluded). Gate: 67. */
+  manaSpentTotal: number;
+  /** True once manaSpentTotal reached 67 and the surface found the dungeon. */
+  dungeonDiscovered: boolean;
+  /** Cumulative adventurer kills (mirrors stats.kills). Inspector at 20. */
+  killCount: number;
+  guild: GuildState;
+  story: StoryState;
+  tutorial: TutorialState;
+  /** Named character ids the dungeon has met (party leaders). */
+  charactersMet: string[];
   aiMode: 'mock' | 'live';
   resonance: ResonanceState;
 }
@@ -557,6 +644,16 @@ export interface ActionResult {
   message: string;
 }
 
+/** Click-manipulate-everything target (engine.manipulate). */
+export interface ManipulateTarget {
+  kind:
+    | 'monster' | 'adventurer' | 'trap' | 'gate' | 'room'
+    | 'discovery' | 'core' | 'entrance' | 'item' | 'decoration';
+  id?: string;
+  roomId?: string;
+  action?: string;
+}
+
 export interface GameEngine {
   getState(): GameState;
   subscribe(listener: (state: GameState) => void): () => void;
@@ -592,6 +689,17 @@ export interface GameEngine {
    * Core powers: allowed in sealed rooms; gatekeeper affects the entrance.
    */
   useResonanceVerb(verbId: string, roomId?: string): ActionResult;
+  /**
+   * Context manipulation for click-everything controls. Respects the
+   * sealed-room lock, costs, cooldowns, and discovery gating; every
+   * result carries a clear message (invalid/sealed explains why).
+   */
+  manipulate(target: ManipulateTarget): ActionResult;
+  /**
+   * Practice a tutorial station ('dig' | 'absorb' | 'trap' | 'speak' |
+   * 'stat_screen' | 'manipulate'). No mana, emission, or 67-gate impact.
+   */
+  tutorialAction(stationId: string): ActionResult;
   setPaused(paused: boolean): void;
   /** Advance the continual simulation by dt sim seconds (clamped to 5). */
   tick(dtSeconds: number): void;

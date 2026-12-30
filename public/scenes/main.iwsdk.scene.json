@@ -54,8 +54,8 @@
     "fog": {
       "type": "linear",
       "color": "#0b0814",
-      "near": 12,
-      "far": 42
+      "near": 16,
+      "far": 64
     }
   },
   "resources": {},
@@ -64,7 +64,7 @@
       "position": [
         0,
         0,
-        3.6
+        2.8
       ],
       "rotationDeg": [
         0,

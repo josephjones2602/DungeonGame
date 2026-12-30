@@ -191,6 +191,8 @@ function fixtureMonster(species: Monster['species'], maxHp: number, stage: 1 | 2
 /** A mid-game dungeon: 8 extra rooms, 4 monsters, hoarded mana/wealth. */
 function midState(): GameState {
   const state = initialState(1);
+  state.manaSpentTotal = 200;
+  state.dungeonDiscovered = true;
   state.mana = 80;
   state.threat = 30;
   state.infamy = 20;
@@ -232,6 +234,8 @@ function midState(): GameState {
 /** A glowing late dungeon that adventurers can smell from the next hill. */
 function glowingState(): GameState {
   const state = initialState(1);
+  state.manaSpentTotal = 400;
+  state.dungeonDiscovered = true;
   state.mana = 250;
   state.threat = 70;
   state.infamy = 80;
@@ -292,7 +296,12 @@ describe('empty start', () => {
       [CORE_ROOM_ID, 'core_chamber', 0, 0],
       [TUNNEL_ROOM_ID, 'starter_tunnel', 0, -1],
       [ENTRANCE_ROOM_ID, 'entrance', 0, -2],
+      ['room_tutorial', 'tutorial', -1, -1],
     ]);
+    expect(state.coreRoomId).toBe(CORE_ROOM_ID);
+    expect(state.manaSpentTotal).toBe(0);
+    expect(state.dungeonDiscovered).toBe(false);
+    expect(state.killCount).toBe(0);
     expect(state.rooms[0].locked).toBe(false);
     expect(state.rooms[1].locked).toBe(false);
     expect(state.rooms[2].locked).toBe(true);
@@ -399,26 +408,32 @@ describe('mana emission', () => {
     expect(computeManaEmission(levelled)).toBeGreaterThan(baseEmission);
   });
 
-  it('lambda is near-zero at the bare start and far higher when glowing', () => {
+  it('lambda is zero before the 67 gate, near-zero bare after it, far higher glowing', () => {
     const bare = initialState(1);
-    const bareLambda = arrivalLambda(bare);
     expect(computeManaEmission(bare)).toBeCloseTo(5.56, 1);
+    // Undiscovered: nobody comes, however the emission looks.
+    expect(arrivalLambda(bare)).toBe(0);
+    bare.manaSpentTotal = 67;
+    bare.dungeonDiscovered = true;
+    const bareLambda = arrivalLambda(bare);
+    expect(bareLambda).toBeGreaterThan(0);
     expect(bareLambda).toBeLessThan(0.001);
-    // Expected wait for a first party at the bare start: many minutes.
+    // Expected wait for a first party at bare emission: many minutes.
     expect(1 / bareLambda).toBeGreaterThan(20 * 60);
 
     const mid = midState();
     const midLambda = arrivalLambda(mid);
     expect(computeManaEmission(mid)).toBeGreaterThan(60);
     expect(midLambda).toBeGreaterThan(bareLambda * 20);
-    expect(1 / midLambda).toBeGreaterThan(40);
-    expect(1 / midLambda).toBeLessThan(120);
+    // Parties of 3-5 now: rarer than the old 1-3 arrivals.
+    expect(1 / midLambda).toBeGreaterThan(60);
+    expect(1 / midLambda).toBeLessThan(180);
 
     const glowing = glowingState();
     const glowingLambda = arrivalLambda(glowing);
     expect(computeManaEmission(glowing)).toBeGreaterThan(150);
     expect(glowingLambda).toBeGreaterThan(midLambda);
-    expect(1 / glowingLambda).toBeLessThan(45);
+    expect(1 / glowingLambda).toBeLessThan(60);
     expect(glowingLambda).toBeLessThanOrEqual(EMISSION_CONFIG.lambdaCapPerSecond);
   });
 
@@ -480,7 +495,7 @@ describe('mana emission', () => {
   });
 
   it('locked gate: no arrivals in the engine while locked', () => {
-    const engine = fixtureEngine(7, { mana: 600, dp: 100, threat: 40 });
+    const engine = fixtureEngine(7, { mana: 600, dp: 100, threat: 40, dungeonDiscovered: true });
     feed(engine, { roomKind: 'entrance', pos: { x: 0, z: -2 } }, 220);
     expect(engine.getState().resonance.unlockedVerbs).toContain('gatekeeper');
     expect(engine.useResonanceVerb('gatekeeper').ok).toBe(true); // tolled
@@ -503,8 +518,8 @@ describe('mana emission', () => {
         .filter((e) => /appears at the dungeon entrance/.test(e.text))
         .map((e) => e.time);
     };
-    const a = fixtureEngine(123, { mana: 600, dp: 100, threat: 40 });
-    const b = fixtureEngine(123, { mana: 600, dp: 100, threat: 40 });
+    const a = fixtureEngine(123, { mana: 600, dp: 100, threat: 40, dungeonDiscovered: true });
+    const b = fixtureEngine(123, { mana: 600, dp: 100, threat: 40, dungeonDiscovered: true });
     const timesA = arrivalTimes(a, 600);
     const timesB = arrivalTimes(b, 600);
     expect(timesA.length).toBeGreaterThan(0);
@@ -554,7 +569,7 @@ describe('mana emission', () => {
 
     // And in the engine: party arrival times are never closer than the
     // refractory period.
-    const engine = fixtureEngine(123, { mana: 900, dp: 200, threat: 40 });
+    const engine = fixtureEngine(123, { mana: 900, dp: 200, threat: 40, dungeonDiscovered: true });
     tickSeconds(engine, 600);
     const partyTimes = [...new Set(
       engine.getState().eventLog
@@ -647,7 +662,7 @@ describe('element discovery', () => {
 
   it('discovery via meeting an intruder, a storylet tag, and resonance', async () => {
     const paladin = fixtureCharacter({ id: 'pal', name: 'Pal', role: 'Paladin Inquisitor' });
-    const engine = fixtureEngine(42, { mana: 900, dp: 100, threat: 40 }, paladin);
+    const engine = fixtureEngine(42, { mana: 900, dp: 100, threat: 40, dungeonDiscovered: true }, paladin);
     expect(tickUntil(engine, (s) => s.intruders.some((i) => i.alive))).toBe(true);
     expect(engine.getState().discoveredElements).toContain('holy_water');
 

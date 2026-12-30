@@ -25,6 +25,27 @@ import {
   prunePending,
   togglePendingElement,
 } from '../src/scene/keymap';
+import {
+  ADVENTURER_HEIGHT_AFTER,
+  ADVENTURER_HEIGHT_BEFORE,
+  CAMERA_FOV,
+  CELL_SIZE,
+  HIT_VOLUMES,
+  PEOPLE_SCALE,
+  ROOM_SCALE,
+  WALL_HEIGHT,
+  coreRoomOf,
+} from '../src/scene/scale';
+import {
+  CLICK_KINDS,
+  TUTORIAL_STATIONS,
+  clickActionFor,
+} from '../src/scene/manipulation';
+import {
+  StatScreenModel,
+  fallbackStatScreen,
+  paginateStatScreen,
+} from '../src/scene/statScreen';
 
 describe('KEYMAP completeness', () => {
   it('binds every tool to 1-9 in order', () => {
@@ -49,6 +70,15 @@ describe('KEYMAP completeness', () => {
       expect(binding.display).toBe(`Shift+${i + 1}`);
       expect(binding.shift).toBe(true);
     });
+  });
+
+  it('binds the stat screen to Tab and G', () => {
+    const binding = bindingById('stat-screen');
+    expect(binding?.codes).toEqual(['Tab', 'KeyG']);
+    expect(binding?.display).toBe('Tab / G');
+    expect(bindingForKey('Tab', false)?.id).toBe('stat-screen');
+    expect(bindingForKey('KeyG', false)?.id).toBe('stat-screen');
+    expect(bindingForKey('KeyG', true)?.id).toBe('stat-screen');
   });
 
   it('binds cycle/fire/confirm/pause/pan/zoom/click', () => {
@@ -253,5 +283,148 @@ describe('no clickable tool widgets remain', () => {
     for (const file of files) {
       expect(readFileSync(file, 'utf8')).not.toContain('nextArrivalIn');
     }
+  });
+});
+
+
+describe('world scale (larger dungeon, smaller people/viewpoint)', () => {
+  it('pins cell/wall/people/fov numbers', () => {
+    expect(CELL_SIZE).toBe(6); // was 4
+    expect(ROOM_SCALE).toBe(1.5);
+    expect(WALL_HEIGHT).toBe(4.5); // was 3
+    expect(PEOPLE_SCALE).toBeGreaterThanOrEqual(0.6);
+    expect(PEOPLE_SCALE).toBeLessThanOrEqual(0.7);
+    expect(ADVENTURER_HEIGHT_BEFORE).toBeCloseTo(1.7);
+    expect(ADVENTURER_HEIGHT_AFTER).toBeCloseTo(1.105);
+    // People vs wall height: 57% before, ~25% after.
+    expect(ADVENTURER_HEIGHT_AFTER / WALL_HEIGHT).toBeLessThan(0.3);
+    expect(CAMERA_FOV).toBe(55); // was 70
+  });
+
+  it('hit volumes are generous for small people in big rooms', () => {
+    expect(HIT_VOLUMES.creature.w).toBeGreaterThan(ADVENTURER_HEIGHT_AFTER);
+    expect(HIT_VOLUMES.trap.w).toBeGreaterThanOrEqual(1.5);
+    expect(HIT_VOLUMES.core.w).toBeGreaterThanOrEqual(2);
+    expect(HIT_VOLUMES.gate.h).toBeGreaterThanOrEqual(3);
+  });
+
+  it('coreRoomOf follows coreRoomId, falls back to kind, then first', () => {
+    const rooms = [
+      { id: 'a', kind: 'core_chamber' },
+      { id: 'b', kind: 'library' },
+      { id: 'c', kind: 'corridor' },
+    ];
+    expect(coreRoomOf(rooms, 'c')?.id).toBe('c');
+    expect(coreRoomOf(rooms, undefined)?.id).toBe('a');
+    expect(coreRoomOf(rooms, 'missing')?.id).toBe('a');
+    expect(coreRoomOf([{ id: 'x', kind: 'corridor' }], null)?.id).toBe('x');
+    expect(coreRoomOf([], 'a')).toBeUndefined();
+  });
+});
+
+describe('click-manipulate matrix', () => {
+  it('every click kind does something meaningful with every tool', () => {
+    const tools = [
+      'dig', 'trap', 'spawn', 'reshape', 'combine',
+      'speak', 'voice', 'pause', 'promote',
+    ] as const;
+    for (const kind of CLICK_KINDS) {
+      for (const tool of tools) {
+        expect(clickActionFor(kind, tool), `${kind}/${tool}`).toBeTruthy();
+      }
+    }
+  });
+
+  it('plain clicks manipulate; tools modify where sensible', () => {
+    expect(clickActionFor('monster', 'dig')).toBe('command');
+    expect(clickActionFor('monster', 'promote')).toBe('promote');
+    expect(clickActionFor('adventurer', 'dig')).toBe('whisper');
+    expect(clickActionFor('adventurer', 'speak')).toBe('speak-phrase');
+    expect(clickActionFor('trap', 'dig')).toBe('toggle-trap');
+    expect(clickActionFor('trap', 'trap')).toBe('remove-trap');
+    expect(clickActionFor('gate', 'dig')).toBe('gate-cycle');
+    expect(clickActionFor('gate', 'trap')).toBe('place-trap');
+    expect(clickActionFor('room', 'trap')).toBe('apply-tool');
+    expect(clickActionFor('room', 'speak')).toBe('harvest');
+    expect(clickActionFor('discovery', 'dig')).toBe('harvest');
+    expect(clickActionFor('discovery', 'combine')).toBe('fire-combine');
+    expect(clickActionFor('core', 'dig')).toBe('pulse');
+    expect(clickActionFor('entrance', 'dig')).toBe('gatekeeper-cycle');
+    expect(clickActionFor('item', 'dig')).toBe('absorb');
+    expect(clickActionFor('decoration', 'dig')).toBe('touch');
+    expect(clickActionFor('ghost', 'dig')).toBe('dig');
+    expect(clickActionFor('tablet', 'dig')).toBe('toggle-stat-screen');
+    expect(clickActionFor('station', 'dig')).toBe('practice');
+    expect(clickActionFor('statPanel', 'dig')).toBe('close-stat-screen');
+  });
+
+  it('tutorial stations match the engine contract ids', () => {
+    expect([...TUTORIAL_STATIONS]).toEqual([
+      'dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate',
+    ]);
+  });
+});
+
+describe('stat screen model', () => {
+  it('toggles, pages with wrap, resets page on open', () => {
+    const model = new StatScreenModel();
+    expect(model.open).toBe(false);
+    expect(model.toggle()).toBe(true);
+    model.setPageCount(3);
+    expect(model.turnPage(1)).toBe(1);
+    expect(model.turnPage(1)).toBe(2);
+    expect(model.turnPage(1)).toBe(0); // wraps
+    expect(model.turnPage(-1)).toBe(2);
+    expect(model.toggle()).toBe(false);
+    expect(model.toggle()).toBe(true);
+    expect(model.page).toBe(0);
+    model.close();
+    expect(model.open).toBe(false);
+  });
+
+  it('paginates sections, repeating headings on split', () => {
+    const data = {
+      title: 'T',
+      sections: [
+        { heading: 'A', lines: Array.from({ length: 25 }, (_, i) => `a${i}`) },
+        { heading: 'B', lines: ['b0'] },
+      ],
+    };
+    const pages = paginateStatScreen(data, 10);
+    expect(pages.length).toBeGreaterThan(2);
+    for (const page of pages) {
+      const rows = page.reduce((n, sec) => n + 1 + sec.lines.length, 0);
+      expect(rows).toBeLessThanOrEqual(10);
+    }
+    expect(pages.flatMap((p) => p.flatMap((sec) => sec.lines))).toContain('b0');
+    expect(paginateStatScreen({ title: 'T', sections: [] })).toHaveLength(1);
+  });
+
+  it('fallback builder covers combinations/names/abilities/rules', () => {
+    const data = fallbackStatScreen(
+      {
+        mana: 40, dp: 5, coreHp: 90, coreMaxHp: 100, manaSpentTotal: 80,
+        dungeonDiscovered: true, killCount: 21,
+        discoveredElements: ['iron'],
+        combinations: [{ name: 'Fool Gold', elements: ['iron', 'gold'] }],
+        monsters: [{ name: 'Nib', species: 'goblin', alive: true, deeds: 3 }],
+        intruders: [{ name: 'Maud', role: 'Guild Inspector', alive: true, isInspector: true, partyId: 'guild' }],
+        unlockedVerbs: ['gatekeeper'],
+        guild: { inspectorPresent: true, rulesKnown: true, enforcementRepelled: 1 },
+        story: { chapter: 'Chapter III', beatsFired: ['a', 'b'] },
+        tutorial: { active: true, stations: { dig: true } },
+      },
+      [{ title: 'The Way Stays Open', text: 'Do not seal the road.' }],
+    );
+    const headings = data.sections.map((sec) => sec.heading);
+    expect(headings).toContain('COMBINATIONS');
+    expect(headings).toContain('NAMES — YOUR MONSTERS');
+    expect(headings).toContain('ABILITIES');
+    expect(headings).toContain('THE GUILD');
+    const all = data.sections.flatMap((sec) => sec.lines).join('\n');
+    expect(all).toContain('Fool Gold');
+    expect(all).toContain('GUILD INSPECTOR');
+    expect(all).toContain('The Way Stays Open');
+    expect(all).toContain('discovered');
   });
 });

@@ -178,6 +178,16 @@ function factValue(
     case 'boss_count': return aliveMonsters.filter((m) => m.boss).length;
     case 'intruders': case 'intruder_count': return aliveIntruders.length;
     case 'kills': return state.stats.kills;
+    case 'kill_count': return state.killCount ?? state.stats.kills;
+    case 'mana_spent': return Math.floor(state.manaSpentTotal ?? 0);
+    case 'dungeon_discovered': return state.dungeonDiscovered ?? false;
+    case 'guild_standing': return state.guild?.standing ?? 0;
+    case 'guild_rules_known': return state.guild?.rulesKnown ?? false;
+    case 'story_chapter': return state.story?.chapter ?? 'Chapter I — Bare Stone';
+    case 'core_room': {
+      const room = state.rooms.find((r) => r.id === state.coreRoomId);
+      return room?.name ?? 'Core Chamber';
+    }
     case 'spared': return state.stats.spared;
     case 'lies_told': return state.stats.liesTold;
     case 'combos': case 'combinations': return state.combinations.length;

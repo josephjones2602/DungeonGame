@@ -14,14 +14,44 @@ Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, locomotion
 and grabbing — targeting **Meta Quest 2** in the Quest Browser, with **IWER
 desktop emulation** so the same build plays with mouse and keyboard. There
 is no external control screen and there are no clickable tool widgets: you
-edit the dungeon from inside it, keyboard-first, pointing only to confirm
-targets (ghost excavation cells, rooms, items). The one carving left beside
-the Core is a rune tablet listing the keyboard controls. The dungeon is
-continual (real-time, not turn-based), has a physical entrance adventurers
-walk in through, seals any room an adventurer has entered against further
-editing, and hides delving discoveries in the earth you excavate. There is
-no arrival countdown: adventurers are drawn by your mana emission — the
-brighter the Core glows, the sooner they come, and spending mana dims it.
+edit the dungeon from inside it, keyboard-first, and **pointing manipulates
+anything it lands on** — creatures, traps, gates, rooms, discoveries, the
+Core, the entrance, items, decorations, tutorial stations, ghost cells, and
+the rune tablet beside the Core (which lists the keyboard controls; a
+duplicate stands in the tutorial alcove). **Tab/G pulls up a read-only stat
+screen** in front of you. The dungeon is continual (real-time, not
+turn-based), has a physical entrance adventurers walk in through, seals any
+room an adventurer has entered against further editing, and hides delving
+discoveries in the earth you excavate. There is no arrival countdown — and
+nobody comes at all until you have **spent 67 mana in total** and the
+surface discovers you; after that, parties of 3–5 are drawn by your mana
+emission (the brighter the Core glows, the sooner they come, and spending
+mana dims it). Every time you build a new room, **the Core moves to the
+very back room** — watch it migrate, rumble and all.
+
+## Scale: bigger dungeon, smaller people, smaller viewpoint
+
+| | Before | After |
+| --- | --- | --- |
+| Room cell | 4m (16m²) | **6m (36m²)** |
+| Wall height / door gap | 3m / 2m | **4.5m / 3m** |
+| Entrance arch lintel / stair top | 3.57m / 1.76m | **5.36m / 2.64m** |
+| Adventurer height | ~1.70m (57% of wall) | **~1.11m (25% of wall)** |
+| Goblin / wraith | ~1.46m / ~2.0m | **~0.95m / ~1.30m** |
+| Guild Inspector | — | ~1.27m + tall hat, robe, glowing seal |
+| Desktop camera | fov 70, (0, 2.2, 7.5) | **fov 55, (0, 1.35, 5.4)**, spawn z 3.6 → 2.8 |
+| Desktop pan / Shift-pan | 3.2 / 6.5 m/s | **4.8 / 9.6 m/s**, bounds 1.5× |
+| VR smooth sliding | 2.4 m/s | **3.6 m/s** (teleport/snap unchanged) |
+
+Rooms are authored at 4m and scaled 1.5× as a group, so props, stairs,
+banners, torches, and in-room labels grow together with identical draw
+calls; creatures render at 0.65×. Labels were scaled up (~1.4–1.5×) and
+every clickable thing has a generous invisible hit volume (creature 1.3m,
+item ~1.2m, trap 1.5m, gate 3.4m, Core 2.2m) so small people in big rooms
+stay easy to click with a controller ray. In VR your real head height
+can't shrink, so the small viewpoint there comes from the grander rooms,
+smaller people, lower Core pedestal (glow at 1.55m), and the narrower
+desktop fov.
 
 ## Play it live
 
@@ -44,22 +74,24 @@ npm run dev        # IWSDK dev server (HTTPS) + IWER emulator, opens a browser
 
 Desktop: open the printed URL. You start inside the bare Core Chamber,
 looking at the Core, the tunnel, and the sunlit entrance beyond, with the
-carved rune tablet beside the pedestal listing every key. The world runs
-continually — adventurers are drawn in by your mana glow and walk in
-through the entrance. Edit from inside, keyboard-first (full map below):
-`1–9` pick a tool, `Q`/`E` cycle its selection, click ghost cells to
-excavate where you choose, click rooms to trap/spawn/reshape/combine/
-promote, click item props to absorb them. A minimal bottom bar holds only
-Enter VR, a whisper text box, voice, mute, pause, AI mode, and reset.
+carved rune tablet beside the pedestal listing every key and a tutorial
+practice alcove to learn in. The world runs continually. Edit from inside,
+keyboard-first (full map below): `1–9` pick a tool, `Q`/`E` cycle its
+selection, click ghost cells to excavate where you choose, and click
+*anything else* to manipulate it (matrix below). `Tab`/`G` pulls up the
+read-only stat screen. A minimal bottom bar holds only Enter VR, a whisper
+text box, voice, mute, pause, AI mode, and reset.
 
 Quest 2: open the live URL above in Quest Browser and press **Enter VR**
 (or serve the dev server on your LAN — `npm run dev` prints network URLs).
 Quest has no keyboard, so in VR pointing still works with whichever tool
-was last selected on desktop — controller ray (or poke) on ghost cells,
-rooms, and items, teleport locomotion, snap turning, and grabbable item
-props you can drag into the Core to absorb them — but tool switching,
-selection cycling, combine picking, phrase choice, and resonant verbs
-need a keyboard. There are no VR menus.
+was last selected on desktop — controller ray (or poke) manipulates
+everything in the matrix below, teleport locomotion, snap turning, and
+grabbable item props you can drag into the Core to absorb them. The stat
+screen pulls up by clicking the rune tablet, or with the **A (right) / X
+(left) controller buttons**; clicking the panel puts it away. Tool
+switching, selection cycling, combine picking, phrase choice, and resonant
+verbs still need a keyboard. There are no VR menus.
 
 Production build / checks:
 
@@ -75,9 +107,9 @@ npm run validate   # data counts/fields: 10 characters, 100 storylets
 
 The carved rune tablet beside the Core lists exactly these bindings — both
 are generated from `KEYMAP` in `src/scene/keymap.ts`, the single source of
-truth. Pointing (mouse ray or VR controller ray) only confirms targets:
-click a ghost cell to dig there, click a room to apply the current tool,
-click an item to absorb it.
+truth. Pointing (mouse ray, VR controller ray, or poke) manipulates
+whatever it lands on; the current tool modifies the click where sensible,
+and a plain click always does something meaningful.
 
 | Key | Action |
 | --- | --- |
@@ -96,7 +128,8 @@ click an item to absorb it.
 | `Space` | Pause/resume |
 | `Backspace` | Remove the last pending combo element |
 | `Esc` | Clear the pending combo / stop voice |
-| Click | Point + click: ghost digs, room applies the tool, item absorbs |
+| Click | Point + click: manipulate anything (matrix below) |
+| `Tab` / `G` | Pull up / put away the read-only stat screen (`Q`/`E` pages it while open, `Esc` closes; or click the tablet; in VR also A/X buttons, click panel to close) |
 | `WASD` / Arrows | Pan the desktop viewpoint (`Shift+WASD` pans faster) |
 | Wheel | Zoom the desktop viewpoint |
 | `C` (hold) | Crouch — the dungeon notices stillness |
@@ -109,11 +142,89 @@ click an item to absorb it.
 
 Pressing the current tool's number key again cycles its selection (or
 toggles voice / promotes the best monster). Locked or resting resonant
-verbs answer with a whispered rejection. In VR, pointing/clicking and
-grabbing work with the last-selected tool; everything in the table needs
-a keyboard.
+verbs answer with a whispered rejection. In VR, pointing/clicking
+everything and grabbing work with the last-selected tool, and the stat
+screen opens from the tablet or A/X; the rest of the table needs a
+keyboard.
+
+### Click matrix — everything answers a click
+
+| Clicked | Plain click | With a tool selected |
+| --- | --- | --- |
+| Monster | Command (rally/inspect) | Promote (9): promote boss · Spawn (3): inspect |
+| Adventurer | Whisper/mark them | Speak (6): whisper chosen phrase · Voice (7): listen |
+| Trap | Arm/disarm (toggle) | Trap (2): remove it |
+| Gate (locked-gate room) | Open/close/lock cycle | Trap (2): place a trap there |
+| Room floor | Harvest/inspect | Dig/Trap/Spawn/Reshape/Combine/Promote: apply tool |
+| Discovery | Harvest it | Combine (5): fire combo there |
+| Core | Pulse | Combine (5): fire combo at the Core room |
+| Entrance arch | Gatekeeper cycle (open/tolled/locked) | Speak (6): whisper phrase |
+| Item prop | Absorb on desktop click; in VR ray-click grabs it — drag into the Core to absorb | — |
+| Decoration (pillar/banner corner) | Touch it — resonance notices | — |
+| Ghost cell | Dig the selected room there | — |
+| Rune tablet | Pull up the stat screen | — |
+| Tutorial station | Practice that station | — |
+| Stat panel | Put it away | — |
+
+Every click flashes its target, plays a cue, and whispers what happened.
+Sealed rooms still refuse edits — the refusal itself is the feedback.
+
+### Stat screen (read-only)
+
+`Tab`/`G`, clicking the tablet, or VR A/X pulls a diegetic ledger up in
+front of you; it follows smoothly and the dungeon keeps running behind it.
+It shows the engine's `buildStatScreen(state)` sections — **Combinations**
+(discovered elements, known recipes, undiscovered count), **Names**
+(monsters, adventurers by party, characters met), **Abilities**
+(affinities, resonance, verbs), **Discovered** (elements, rooms, delving
+finds, blueprints), and **Story & Guild Rules** (chapter, rules once
+known, kill count, the 67-mana gate). There are **no action buttons**:
+`Q`/`E` pages, `Tab`/`G`/`Esc`/clicking the panel closes it, and all
+actions stay in the dungeon, by clicking things. Opening it checks off
+the tutorial's stat-screen station.
 
 ## How to play
+
+- **Tutorial alcove**: a warm, bannered practice room with six labelled
+  stations — **dig, absorb, trap, speak, stat screen, manipulate** — each
+  with a check-off mark as you learn it, plus a duplicate rune tablet.
+  Click a station to practice it; leave anytime, come back anytime. Doing
+  the real thing out in the dungeon (digging a ghost, placing a trap,
+  whispering, opening the ledger, clicking anything) also checks stations
+  off.
+- **The Core moves to the back**: whenever a new room is built, the Core
+  (pedestal, glow, tablet, labels, motes, item arc, stat-screen anchor)
+  migrates to the deepest room with a rumble, an arcing trail, and a
+  whisper. Desktop viewpoint recentres gently; in VR you stay where you
+  are and the Core comes to its new home. Adventurers must now walk the
+  whole dungeon to reach it — plan accordingly.
+- **Undiscovered, then discovered (the 67-mana gate)**: nobody knows you
+  exist until you have spent **67 mana in total** (the status label counts
+  it; tutorial practice doesn't count). Then light spills from the
+  entrance, a distant horn sounds, and **parties of 3–5** start arriving
+  together — same-colour discs at their feet, walking in formation —
+  drawn faster the brighter your mana emission glows.
+- **The Guild and its Inspector**: kills make paperwork. At **20 kills**,
+  Inspector-General Maud Vellum of the **Concord of the Open Threshold**
+  walks in herself — cream robe, tall guild hat, glowing seal, name label
+  overhead — lays out the Concord's rules (readable in the narrative label
+  and the stat screen's Story & Guild Rules section), and leaves. Break a
+  rule once and you are formally warned; break another and Captain Iseult
+  Brandt's **enforcement team** (dark armour, guild banners, elite stats)
+  comes to destroy the dungeon. The five rules:
+  1. **The Way Stays Open** — the entrance gate must not stay locked for
+     more than 90 seconds at a stretch.
+  2. **Mercy for the Fleeing** — adventurers who break and flee must be
+     allowed to leave; killing a fleeing intruder is murder, not defense.
+  3. **Envoys Are Sacred** — never harm a Concord inspector or envoy.
+  4. **Fair Tolls Only** — no more than 180 seconds of continuous tolling,
+     and no more than 60 DP collected in one tolling stretch.
+  5. **No Desecration** — do not absorb corpses, and do not weave undeath
+     into your combinations.
+- **Story chapters**: Chapter I — Bare Stone; II — The Hill Notices
+  (discovery); III — The Concord Calls (inspector); IV — Enforcement;
+  V — What the Concord Decides. Beats whisper in-world as they fire and
+  are summarised on the stat screen.
 
 - **Absorb** items (sticks, scrap, mushrooms, gold, corpses, relics…) for
   Mana and Dungeon Points (DP); absorbing, delving, and meeting intruders
@@ -132,13 +243,14 @@ a keyboard.
 - **Spawn monsters** (slime, skeleton, spider, goblin, mimic, spore priest,
   gargoyle, wraith). They have names, quirks, loyalty and fear; survivors earn
   deeds and can be **promoted to bosses** (evolved Stage 2 form).
-- **Continual, not turn-based, and no arrival countdown**: intruder parties
-  are drawn by your **mana emission** — stored mana, rooms, monsters, wealth,
-  and combinations make the Core glow brighter (watch the light spill at the
-  entrance), and a brighter dungeon is found sooner; spending mana dims the
-  glow. Who comes is weighted by your history — kill knights and the Paladin
-  Inquisitor comes; grow spores and the Mycologist visits. They walk in
-  through the **entrance**, path
+- **Continual, not turn-based, and no arrival countdown**: after the
+  67-mana discovery gate, intruder parties of 3–5 are drawn by your **mana
+  emission** — stored mana, rooms, monsters, wealth, and combinations make
+  the Core glow brighter (watch the light spill at the entrance), and a
+  brighter dungeon is found sooner; spending mana dims the glow. Who comes
+  is weighted by your history — kill knights and the Paladin Inquisitor
+  comes; grow spores and the Mycologist visits. They walk in through the
+  **entrance**, path
   through your actual layout toward loot or the Core, fight traps and
   monsters in real time, and flee back out the entrance with rumors. The
   kingdom's threat escalates; if intruders reach the Core, they damage it.
@@ -227,21 +339,29 @@ The LLM never mutates game state directly.
 
 - **Scene** (`src/scene/`): procedural voxel dungeon — canvas pixel-art
   textures with `NearestFilter`, `InstancedMesh` blocks, simple Lambert/basic
-  materials, capped point lights, no dynamic shadows (Quest 2 budget).
-  Voxel monsters/adventurers with chunky animation, flickering torches,
-  glowing Core, mana motes, and fully procedural WebAudio cues (positional
-  via `PannerNode`). No binary assets anywhere in the repo.
+  materials, capped point lights (5 room + Core), no dynamic shadows
+  (Quest 2 budget). Scale lives in `src/scene/scale.ts` (6m cells, 4.5m
+  walls, 0.65× people, fov 55); rooms scale as one group so draw calls are
+  unchanged. Voxel monsters/adventurers (inspector/enforcement variants,
+  party formation + colour discs) with chunky animation, flickering
+  torches, a migrating Core assembly, tutorial alcove, mana motes, and
+  fully procedural WebAudio cues (positional via `PannerNode`, including
+  guild horn and Core-migration rumble). Fog is `#0b0814` in both the scene
+  document and code. No binary assets anywhere in the repo.
 - **In-dungeon UI** (`src/scene/inWorldControls.ts`, `src/scene/keymap.ts`,
+  `src/scene/manipulation.ts`, `src/scene/statScreen.ts`,
   `src/scene/labels.ts`): keyboard-first controls from a single `KEYMAP`
-  source of truth, one carved rune tablet beside the Core listing every
-  binding (active tool highlighted), ghost excavation cells with delving
-  hints, clickable room floors, a small tool/selection label, and in-world
-  status/narrative/toast labels. Mana emission drives the Core glow, motes,
-  and entrance light spill diegetically. No external screen and no clickable
-  tool widgets; `src/ui/minimalOverlay.ts` is only a tiny
-  flat-page bar (Enter VR, whisper text, voice, mute, pause, AI mode,
-  reset). Headline state is mirrored into an ECS component
-  (`DungeonCoreState`) for IWSDK tooling.
+  source of truth (including Tab/G stat screen), carved rune tablet beside
+  the Core (duplicated in the tutorial alcove, both clickable), ghost
+  excavation cells with delving hints, invisible generous click proxies
+  for every entity class, a read-only pull-up stat panel rendering the
+  engine's `buildStatScreen(state)`, tool/selection label, and in-world
+  status/narrative/toast labels — all anchored to the migrating Core room.
+  Mana emission drives the Core glow, motes, and entrance light spill
+  diegetically. No external screen and no clickable tool widgets;
+  `src/ui/minimalOverlay.ts` is only a tiny flat-page bar (Enter VR,
+  whisper text, voice, mute, pause, AI mode, reset). Headline state is
+  mirrored into an ECS component (`DungeonCoreState`) for IWSDK tooling.
 - **Real-time engine**: `engine.tick(dt)` fixed-steps at 0.1s (seeded RNG,
   no wall clock), so the sim is deterministic and testable; rendering feeds
   it frame deltas. Adventurer/monster positions are continuous; rooms lock
@@ -267,12 +387,15 @@ The LLM never mutates game state directly.
   rate, controller feel, tablet/label readability, and head-pose resonance
   sampling (real crouch/jump/gaze) need an on-headset pass. Desktop
   resonance gaze is a mouse-position proxy.
-- **Quest has no keyboard**: in VR, pointing/clicking ghost cells, rooms,
-  and items works with the last-selected tool, and items can be grabbed,
-  but tool switching (`1–9`), selection cycling (`Q`/`E`), combine picking,
-  phrase choice, pause, and resonant verbs (`Shift+1..5`) need a desktop
-  keyboard. There are no VR menus. Voice input depends on the browser's
-  Web Speech API support; freeform typing is the desktop whisper box.
+- **Quest has no keyboard**: in VR, pointing/clicking everything works
+  with the last-selected tool, items can be grabbed, and the stat screen
+  opens from the tablet or A/X buttons (click panel to close; paging is
+  keyboard `Q`/`E` only), but tool switching (`1–9`), selection cycling,
+  combine picking, phrase choice, pause, and resonant verbs (`Shift+1..5`)
+  need a desktop keyboard. There are no VR menus. Voice input depends on
+  the browser's Web Speech API support; freeform typing is the desktop
+  whisper box. The A/X stat-screen buttons and all new scale/click feel
+  are **not yet verified on physical Quest hardware**.
 - Live AI needs you to run the proxy with your own key; there is no hosted
   backend. Mock mode is the always-available default.
 - Desktop pan/zoom moves the player rig directly and may fight IWSDK

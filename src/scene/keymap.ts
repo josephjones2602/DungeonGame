@@ -8,9 +8,13 @@
  * tested directly.
  *
  * There are no clickable tool widgets in the dungeon any more: tools are
- * chosen on the keyboard, and pointing (mouse ray or VR controller ray)
- * only confirms targets — ghost cells to dig, rooms to apply the current
- * tool to, items to absorb. Quest has no keyboard, so in VR pointing
+ * chosen on the keyboard, and pointing (mouse ray or VR controller ray /
+ * poke) manipulates whatever it lands on — ghost cells dig, creatures,
+ * traps, gates, rooms, discoveries, the Core, the entrance, items,
+ * decorations, tutorial stations, and the tablet itself all answer a
+ * click (see manipulation.ts for the matrix). Tab/G pulls up the
+ * read-only stat screen (also: click the tablet; in VR, click the
+ * tablet/panel or press A/X). Quest has no keyboard, so in VR pointing
  * still works with whichever tool was last selected on desktop; tool
  * switching, selection cycling, combine picking, phrase choice, and the
  * resonant verbs need a keyboard.
@@ -163,7 +167,15 @@ export const KEYMAP: readonly KeyBinding[] = [
     codes: ['PointerPrimary'],
     display: 'Click',
     label: 'Point + click',
-    detail: 'dig ghost · apply room · absorb item',
+    detail: 'manipulate anything you point at',
+    kind: 'action',
+  },
+  {
+    id: 'stat-screen',
+    codes: ['Tab', 'KeyG'],
+    display: 'Tab / G',
+    label: 'Stat screen',
+    detail: 'pull up / put away (read-only · Q/E pages)',
     kind: 'action',
   },
   {
@@ -253,6 +265,8 @@ export const KEY_HINT: string = [
   'wheel zoom',
   'hold C crouch',
   'V jump',
+  `${bindingById('stat-screen')?.display} stat screen`,
+  'click anything to manipulate it',
   'the carved tablet by the Core lists them all',
 ].join(' · ');
 
@@ -297,7 +311,7 @@ function lineFor(binding: KeyBinding, activeTool?: ToolId): IllustrationLine {
 export function illustrationLines(activeTool?: ToolId): Illustration {
   return {
     title: 'THE CORE REMEMBERS',
-    subtitle: 'Keyboard runes — point and click to work the dungeon',
+    subtitle: 'Keyboard runes — click anything to manipulate it · Tab/G stat screen',
     left: [
       { heading: true, key: '', text: 'TOOLS' },
       ...TOOL_BINDINGS.map((b) => lineFor(b, activeTool)),

@@ -29,7 +29,7 @@ describe('full desktop loop simulation', () => {
       },
     });
     const start = engine.getState();
-    expect(start.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance']);
+    expect(start.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance', 'tutorial']);
     expect(start.mana).toBeGreaterThan(0);
 
     // Absorb everything the fixture granted.
@@ -53,8 +53,8 @@ describe('full desktop loop simulation', () => {
       }
     }
     expect(built).toBe(true);
-    expect(engine.getState().rooms.length).toBe(4);
-    expect(engine.getState().rooms[3].status).toBe('excavating');
+    expect(engine.getState().rooms.length).toBe(5);
+    expect(engine.getState().rooms.some((r) => r.status === 'excavating')).toBe(true);
 
     const spawnable = [...MONSTER_OPTIONS].sort(
       (a, b) => a.manaCost + a.dpCost - (b.manaCost + b.dpCost),

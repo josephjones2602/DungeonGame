@@ -3,7 +3,11 @@
  * (by role/name keywords, since GameState carries no visual preset).
  *
  * Chunky proportions, readable silhouettes, shared unit geometry and cached
- * materials throughout. Each group exposes animatable parts on userData:
+ * materials throughout. Models are authored ~1.7m tall; the scene scales
+ * them by PEOPLE_SCALE (0.65) against the 6m/4.5m rooms, so people read
+ * small in a grand dungeon. The Guild Inspector and enforcement elite
+ * stand out by colour, hat, seal glow, and banners — not bulk.
+ * Each group exposes animatable parts on userData:
  *   { jaw?, armL?, armR?, head?, body? }
  * The scene animates the whole group (bob/hop/wiggle) plus the jaw/arms.
  * Origin is at the feet, facing +Z.
@@ -431,11 +435,26 @@ function lookFor(role: string, name: string): IntruderLook {
     return { torso: '#3d5a6b', legs: '#2e4450', skin: '#e8c39a', hat: 'none', hatColor: '#3d5a6b', gear: 'staff' };
   if (has('child', 'kid', 'orphan', 'urchin'))
     return { torso: '#b8863b', legs: '#7a5a38', skin: '#e8c39a', hat: 'cap', hatColor: '#4d9c57', gear: 'none' };
+  if (has('inspector', 'guild inspector', 'auditor of the guild'))
+    return { torso: '#f0e6cc', legs: '#3a2c5e', skin: '#e8c39a', hat: 'wizard', hatColor: '#3a2c5e', gear: 'staff', accent: '#ffd94d' };
+  if (has('enforcer', 'enforcement', 'guild blade', 'guild executioner', 'inquisitor'))
+    return { torso: '#1c1a26', legs: '#14121c', skin: '#d9c9b8', hat: 'helmet', hatColor: '#24222e', gear: 'sword-shield', accent: '#8a1622' };
   // Generic adventurer.
   return { torso: '#6b5a44', legs: '#4d4030', skin: '#e0b48f', hat: 'none', hatColor: '#6b5a44', gear: 'sword-shield' };
 }
 
-export function buildIntruderMesh(role: string, name: string): Group {
+export interface IntruderMeshOptions {
+  /** Guild Inspector: tall guild hat, cream/gold robe, glowing seal staff. */
+  inspector?: boolean;
+  /** Guild enforcement elite: dark armour, red plume, back banner. */
+  enforcement?: boolean;
+}
+
+export function buildIntruderMesh(
+  role: string,
+  name: string,
+  opts: IntruderMeshOptions = {},
+): Group {
   const look = lookFor(role, name);
   const g = new Group();
   const parts: CreatureParts = {};
@@ -567,7 +586,35 @@ export function buildIntruderMesh(role: string, name: string): Group {
       break;
   }
 
+  if (opts.inspector) {
+    // Cream robe skirt + gold sash + tall guild hat with a glowing seal,
+    // so he reads at a glance even at PEOPLE_SCALE. Staff seal glows.
+    const robe = voxelCone(colorMaterial('#f0e6cc'), 0.46, 0.85, 0, 0.42, 0);
+    g.add(robe);
+    cbox(g, '#ffd94d', 0.6, 0.12, 0.4, 0, 0.98, 0); // sash
+    cbox(head, '#3a2c5e', 0.62, 0.1, 0.62, 0, 0.3, 0); // hat brim
+    cbox(head, '#3a2c5e', 0.44, 0.62, 0.44, 0, 0.64, 0); // tall crown
+    const seal = voxelSphere(
+      colorMaterial('#ffd94d', { basic: true }), 0.13, 0, 0.64, 0.26,
+    );
+    head.add(seal);
+    const halo = voxelBox(
+      colorMaterial('#ffd94d', { basic: true, transparent: true, opacity: 0.5 }),
+      0.85, 0.05, 0.85, 0, 0.04, 0, Math.PI / 4,
+    );
+    g.add(halo);
+    g.userData.topY = 2.45;
+  } else if (opts.enforcement) {
+    // Dark plate, red plume already via accent, guild banner on the back.
+    cbox(g, '#24222e', 0.62, 0.5, 0.42, 0, 0.92, 0); // breastplate
+    cbox(g, '#8a1622', 0.2, 0.3, 0.03, 0, 0.95, 0.22); // guild mark
+    cbox(g, '#3a2c1c', 0.07, 1.5, 0.07, 0, 1.35, -0.3); // banner pole
+    cbox(g, '#8a1622', 0.52, 0.72, 0.05, 0, 1.72, -0.32); // banner
+    cbox(g, '#ffd94d', 0.18, 0.18, 0.06, 0, 1.78, -0.32); // seal diamond
+    g.userData.topY = 2.1;
+  }
+
   g.userData.parts = parts;
-  g.userData.topY = 1.7;
+  if (!opts.inspector && !opts.enforcement) g.userData.topY = 1.7;
   return g;
 }

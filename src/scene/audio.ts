@@ -24,7 +24,9 @@ export type AudioCue =
   | 'resonance_band'
   | 'resonance_verb'
   | 'shockwave'
-  | 'spore';
+  | 'spore'
+  | 'horn'
+  | 'rumble';
 
 interface ToneSpec {
   type: OscillatorType;
@@ -138,6 +140,24 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { start: 0, dur: 0.65, gain: 0.22, filterFreq: 320, filterType: 'lowpass', sweepTo: 70 },
       { start: 0.12, dur: 0.7, gain: 0.05, filterFreq: 2600, filterType: 'highpass' },
     ],
+  },
+  // Distant guild horn: discovery / inspector arrival. Low fifth, slow
+  // swell, heard through the entrance more than felt.
+  horn: {
+    tones: [
+      { type: 'sawtooth', from: 98, to: 98, start: 0, dur: 1.6, gain: 0.1 },
+      { type: 'sawtooth', from: 147, to: 147, start: 0.08, dur: 1.5, gain: 0.07 },
+      { type: 'triangle', from: 196, to: 196, start: 0.16, dur: 1.3, gain: 0.06 },
+    ],
+    noise: [{ start: 0, dur: 1.4, gain: 0.03, filterFreq: 700, filterType: 'bandpass', sweepTo: 420 }],
+  },
+  // Core migration rumble: the dungeon rearranging its heart.
+  rumble: {
+    tones: [
+      { type: 'sine', from: 55, to: 38, start: 0, dur: 1.8, gain: 0.5 },
+      { type: 'triangle', from: 82, to: 55, start: 0.2, dur: 1.5, gain: 0.18 },
+    ],
+    noise: [{ start: 0, dur: 1.7, gain: 0.2, filterFreq: 180, filterType: 'lowpass', sweepTo: 70 }],
   },
   // Spore shimmer: high, airy, slightly detuned partials.
   spore: {

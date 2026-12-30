@@ -1,10 +1,16 @@
 /**
  * DungeonScene: the voxel 3D dungeon, driven entirely by GameState.
  *
- * Layout: rooms sit on a 4m grid (state.rooms x/z), Core Chamber at (0,0)
- * around the player origin, tunnel extending -Z to the entrance at (0,-2),
- * whose arch opens onto stairs rising to daylight. The Core glow floats on a
- * pedestal at (0, 1.55, -1.4), in front of the spawn. Inventory items hover
+ * Layout: rooms sit on a 6m grid (state.rooms x/z; authored at 4m and
+ * scaled 1.5x, walls 4.5m — see scale.ts), tunnel extending -Z to the
+ * entrance at (0,-2), whose grand arch opens onto stairs rising to
+ * daylight. People are scaled 0.65 (~1.11m adventurers) against the big
+ * rooms. The Core assembly (pedestal, glow, crystal, light, rune ring,
+ * labels, motes, item arc) lives in whichever room state.coreRoomId
+ * names — the engine moves it to the very back whenever a new room is
+ * built, and the assembly visibly migrates there (rumble, arc, trail,
+ * whisper). The player is never yanked: in VR only the Core moves;
+ * desktop recentres gently (inWorldControls). Inventory items hover
  * in an arc around the pedestal: on desktop, ray-clicking one absorbs it;
  * in VR, distance-grab one (trigger) and carry it into the Core glow to
  * absorb it (ray-press alone does not absorb in VR, so grabbing is never
@@ -81,6 +87,18 @@ import type {
 } from '../game/types.js';
 import { DungeonAudio } from './audio.js';
 import { emissionFactor } from './keymap.js';
+import {
+  CELL_SIZE,
+  CORE_OFFSET,
+  HIT_VOLUMES,
+  INSPECTOR_SCALE,
+  PEOPLE_SCALE,
+  ROOM_SCALE,
+  SLIDING_SPEED,
+  coreRoomOf,
+} from './scale.js';
+import { TUTORIAL_STATIONS, TUTORIAL_STATION_LABELS } from './manipulation.js';
+export { CELL_SIZE, WALL_HEIGHT } from './scale.js';
 import { buildIntruderMesh, buildMonsterMesh, type CreatureParts } from './creatures.js';
 import { makeTextSprite, truncateText, type TextSprite } from './labels.js';
 import {
@@ -97,11 +115,29 @@ import {
   type VoxelMaterialKey,
 } from './voxel.js';
 
-export const CELL_SIZE = 4;
-const WALL_HEIGHT = 3;
-const MAX_POINT_LIGHTS = 6;
+const WALL_HEIGHT = 3; // authored metres; effective 4.5 after ROOM_SCALE
+const MAX_POINT_LIGHTS = 5; // room lights; the Core light is the 6th
 const MAX_ITEM_PROPS = 8;
-const CORE_POS = new Vector3(0, 1.55, -1.4);
+
+/** Defensive view of the parallel engine contract fields. */
+interface ContractState {
+  coreRoomId?: string;
+  manaSpentTotal?: number;
+  dungeonDiscovered?: boolean;
+  killCount?: number;
+  guild?: {
+    inspectorVisited?: boolean;
+    inspectorPresent?: boolean;
+    rulesKnown?: boolean;
+    enforcementActive?: boolean;
+    enforcementRepelled?: boolean;
+    standing?: unknown;
+  };
+  story?: { chapter?: unknown; beatsFired?: unknown[] };
+  tutorial?: { active?: boolean; completed?: boolean; stations?: Record<string, boolean> };
+}
+const contractOf = (state: GameState): ContractState =>
+  state as GameState & ContractState;
 
 /* Total Behavioral Resonance: structural mirror of the engine contract
  * (src/game/resonance.ts) so the scene compiles in either landing order. */
@@ -192,6 +228,8 @@ interface CreatureVisual {
   targetZ: number;
   targetHeading: number;
   heading: number;
+  /** PEOPLE_SCALE (x boss/inspector factors); animation multiplies this. */
+  baseScale: number;
 }
 
 interface ItemVisual {
@@ -228,14 +266,15 @@ interface BubbleVisual {
 }
 
 /**
- * Tiny deterministic per-creature offset (<= 0.35m) so creatures sharing a
+ * Tiny deterministic per-creature offset (<= 0.53m at the new scale) so
+ * creatures sharing a
  * position do not perfectly overlap, while intruders still visibly walk
  * their true pos from the entrance through the rooms.
  */
 function lateralOffset(key: string): readonly [number, number] {
   const h = hashString(key);
   const angle = ((h % 6283) / 1000) % (Math.PI * 2);
-  const radius = 0.12 + ((h >> 8) % 100) / 100 * 0.23;
+  const radius = (0.12 + ((h >> 8) % 100) / 100 * 0.23) * ROOM_SCALE;
   return [Math.cos(angle) * radius, Math.sin(angle) * radius];
 }
 
@@ -246,10 +285,11 @@ function lateralOffset(key: string): readonly [number, number] {
  * and walk down into the dungeon.
  */
 function groundHeightAt(worldX: number, worldZ: number): number {
-  if (Math.abs(worldX) > 1.25) return 0;
-  const localZ = worldZ + 8; // entrance centre z = -2 cells * 4m
+  if (Math.abs(worldX) > 1.25 * ROOM_SCALE) return 0;
+  // Entrance centre z = -2 cells * 6m; authored local z un-scales by 1.5.
+  const localZ = (worldZ + 2 * CELL_SIZE) / ROOM_SCALE;
   if (localZ > -1.7 || localZ < -5.6) return 0;
-  return Math.min(1.76, Math.max(0, (-1.7 - localZ) * (0.22 / 0.42)));
+  return ROOM_SCALE * Math.min(1.76, Math.max(0, (-1.7 - localZ) * (0.22 / 0.42)));
 }
 
 /** Shortest-arc angle lerp factor application, allocation-free. */
@@ -280,7 +320,19 @@ export class DungeonScene {
   private coreCrystal: Mesh | null = null;
   private coreLight: PointLight | null = null;
   private coreRoomId: string | null = null;
-  private coreGlowBaseScale = 0.62;
+  private coreGlowBaseScale = 0.85;
+  /* Core assembly: follows state.coreRoomId with a migration animation. */
+  private coreGroup: Group | null = null;
+  private readonly coreAnchor = new Vector3(0, 0, 0); // room centre (animated)
+  private readonly coreTarget = new Vector3(0, 0, 0); // room centre (state)
+  private readonly coreFrom = new Vector3(0, 0, 0);
+  private readonly corePos = new Vector3(CORE_OFFSET.x, CORE_OFFSET.y, CORE_OFFSET.z);
+  private coreMigrationT = 1; // 1 = settled
+  private coreTrail: Points | null = null;
+  private coreTrailPos: Float32Array | null = null;
+  private coreTrailMat: PointsMaterial | null = null;
+  private entranceFlashUntil = -1;
+  private seenCoreRoom = false;
   private particles: Points | null = null;
   private particleMat: PointsMaterial | null = null;
   private particleGroup: Group | null = null;
@@ -319,6 +371,7 @@ export class DungeonScene {
   private resMotePos: Float32Array | null = null;
   private resMoteCount = 0;
   private resCrackMat: MeshBasicMaterial | null = null;
+  private resCrackGroup: Group | null = null;
   private resSpores: Points | null = null;
   private resSporeMat: PointsMaterial | null = null;
   private resSporeGroup: Group | null = null;
@@ -347,8 +400,10 @@ export class DungeonScene {
     this.engine = engine;
     this.audio = audio ?? new DungeonAudio();
 
-    world.scene.background = new Color('#05060a');
-    world.scene.fog = new FogExp2('#05060a', 0.038);
+    world.scene.background = new Color('#0b0814');
+    // Matches the scene document fog colour; density lowered for 6m cells
+    // so the grander dungeon does not fog out at two rooms.
+    world.scene.fog = new FogExp2('#0b0814', 0.02);
 
     const ambient = new Group();
     ambient.add(new AmbientLight('#8a93b8', 0.85));
@@ -360,6 +415,7 @@ export class DungeonScene {
     this.staticEntities.push(world.createTransformEntity(ambient));
 
     this.buildParticles();
+    this.buildCoreAssembly();
     this.buildEmissionVisuals();
     this.buildResonanceVisuals();
     this.buildLabels();
@@ -384,40 +440,49 @@ export class DungeonScene {
     this.toastUntil = this.elapsed + 4.5;
   }
 
+  /** Animated Core room centre (world). Controls anchor tablet/stat UI here. */
+  get coreRoomAnchor(): { x: number; y: number; z: number } {
+    return this.coreAnchor;
+  }
+  /** Animated Core glow position (world). */
+  get coreGlowPosition(): { x: number; y: number; z: number } {
+    return this.corePos;
+  }
+
   private buildLabels(): void {
     // Core status: always readable, renders through walls.
     this.statusLabel = makeTextSprite('MANA – · DP –', {
-      lineHeight: 0.21,
-      maxWorldWidth: 2.6,
+      lineHeight: 0.3,
+      maxWorldWidth: 3.8,
       depthTest: false,
       borderColor: 'rgba(127, 231, 255, 0.65)',
     });
-    this.statusLabel.sprite.position.set(CORE_POS.x, 2.62, CORE_POS.z);
+    this.statusLabel.sprite.position.set(0, 3.5, CORE_OFFSET.z);
     this.staticEntities.push(this.world.createTransformEntity(this.statusLabel.sprite));
 
     // Narrative speech: floats above the active intruder, else the Core.
     this.narrativeLabel = makeTextSprite('', {
-      lineHeight: 0.19,
-      maxWorldWidth: 3.1,
+      lineHeight: 0.27,
+      maxWorldWidth: 4.4,
       wrapWidthPx: 760,
       depthTest: false,
       background: 'rgba(24, 14, 38, 0.82)',
       borderColor: 'rgba(255, 217, 77, 0.55)',
     });
-    this.narrativeLabel.sprite.position.set(CORE_POS.x, 3.75, CORE_POS.z);
+    this.narrativeLabel.sprite.position.set(0, 4.7, CORE_OFFSET.z);
     this.narrativeLabel.setOpacity(0);
     this.staticEntities.push(this.world.createTransformEntity(this.narrativeLabel.sprite));
 
     // Toast: last action result / event, fades out.
     this.toastLabel = makeTextSprite('', {
-      lineHeight: 0.18,
-      maxWorldWidth: 3.0,
+      lineHeight: 0.26,
+      maxWorldWidth: 4.3,
       wrapWidthPx: 760,
       depthTest: false,
       background: 'rgba(8, 20, 18, 0.82)',
       borderColor: 'rgba(89, 255, 192, 0.5)',
     });
-    this.toastLabel.sprite.position.set(CORE_POS.x, 0.55, 0.65);
+    this.toastLabel.sprite.position.set(0, 0.85, 1.1);
     this.toastLabel.setOpacity(0);
     this.staticEntities.push(this.world.createTransformEntity(this.toastLabel.sprite));
   }
@@ -426,6 +491,56 @@ export class DungeonScene {
     if (this.disposed) return;
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
+
+    // Core migration: arc from the old room to the new back room over
+    // ~2.2s with a fading mote trail. The player never moves with it.
+    if (this.coreMigrationT < 1) {
+      this.coreMigrationT = Math.min(1, this.coreMigrationT + dt / 2.2);
+      const t = this.coreMigrationT;
+      const ease = t * t * (3 - 2 * t);
+      this.coreAnchor.lerpVectors(this.coreFrom, this.coreTarget, ease);
+      if (this.coreGroup) {
+        this.coreGroup.position.copy(this.coreAnchor);
+        this.coreGroup.position.y = Math.sin(t * Math.PI) * 1.5;
+      }
+      if (this.coreTrail && this.coreTrailPos && this.coreTrailMat) {
+        const n = this.coreTrailPos.length / 3;
+        for (let i = 0; i < n; i++) {
+          const k = Math.max(0, t - i / n * 0.55);
+          const e = k * k * (3 - 2 * k);
+          this.coreTrailPos[i * 3] =
+            this.coreFrom.x + (this.coreTarget.x - this.coreFrom.x) * e;
+          this.coreTrailPos[i * 3 + 1] =
+            CORE_OFFSET.y + Math.sin(k * Math.PI) * 1.5 + Math.sin(i * 1.7) * 0.12;
+          this.coreTrailPos[i * 3 + 2] =
+            this.coreFrom.z + CORE_OFFSET.z +
+            (this.coreTarget.z - this.coreFrom.z) * e;
+        }
+        (this.coreTrail.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
+        this.coreTrailMat.opacity = 0.85 * (1 - t * 0.55);
+        this.coreTrail.visible = true;
+      }
+    } else if (this.coreTrail) {
+      this.coreTrail.visible = false;
+      if (this.coreGroup) this.coreGroup.position.copy(this.coreAnchor);
+    }
+    this.corePos.set(
+      this.coreAnchor.x + CORE_OFFSET.x,
+      (this.coreGroup?.position.y ?? 0) + CORE_OFFSET.y,
+      this.coreAnchor.z + CORE_OFFSET.z,
+    );
+    // Status/toast labels ride with the Core room.
+    if (this.statusLabel) {
+      this.statusLabel.sprite.position.set(
+        this.coreAnchor.x, 3.5, this.coreAnchor.z + CORE_OFFSET.z,
+      );
+    }
+    if (this.toastLabel) {
+      this.toastLabel.sprite.position.set(
+        this.coreAnchor.x, 0.85, this.coreAnchor.z + 1.1,
+      );
+    }
+    if (this.resMotes) this.resMotes.position.copy(this.corePos);
 
     // Mana emission: smooth toward the engine value so spending mana
     // visibly dims the Core and gaining it brightens the dungeon.
@@ -443,14 +558,19 @@ export class DungeonScene {
       this.coreGlow.scale.setScalar(this.coreGlowBaseScale * pulse);
       this.coreLight.intensity =
         4.5 + glow * 16 + Math.sin(time * 2.4) * (1 + glow * 3) + boost * 22;
-      this.coreLight.distance = 7 + glow * 6;
+      this.coreLight.distance = 10 + glow * 9;
     }
     if (this.coreGlowMat) this.coreGlowMat.opacity = 0.22 + glow * 0.58;
     // Light spilling at the entrance arch + along the floor toward the
     // tunnel: the dungeon's signature leaking into the daylight.
     if (this.entranceGlowMat) {
-      this.entranceGlowMat.opacity =
-        glow * (0.3 + 0.07 * Math.sin(time * 2.1));
+      const flash = time < this.entranceFlashUntil
+        ? 0.75 * Math.max(0, (this.entranceFlashUntil - time) / 2.5)
+        : 0;
+      this.entranceGlowMat.opacity = Math.max(
+        glow * (0.3 + 0.07 * Math.sin(time * 2.1)),
+        flash,
+      );
     }
     if (this.entranceSpillMat) {
       this.entranceSpillMat.opacity =
@@ -512,13 +632,14 @@ export class DungeonScene {
       c.group.rotation.y = c.heading + Math.PI;
       if (c.speciesOrRole === 'slime') {
         const hop = Math.abs(Math.sin(t * 3.4));
-        c.group.position.y = c.baseY + hop * 0.22;
+        c.group.position.y = c.baseY + hop * 0.16;
         const squash = 1 - hop * 0.18;
         const widen = 1 / Math.sqrt(squash);
-        c.group.scale.set(widen, squash, widen);
-        if (c.group.userData.bossScale) c.group.scale.multiplyScalar(1.45);
+        c.group.scale.set(
+          widen * c.baseScale, squash * c.baseScale, widen * c.baseScale,
+        );
       } else if (c.speciesOrRole === 'wraith') {
-        c.group.position.y = c.baseY + 0.25 + Math.sin(t * 1.6) * 0.14;
+        c.group.position.y = c.baseY + 0.18 + Math.sin(t * 1.6) * 0.1;
         c.group.rotation.z = Math.sin(t * 1.3) * 0.07;
       } else if (c.speciesOrRole === 'spider') {
         c.group.position.y = c.baseY + Math.abs(Math.sin(t * 7)) * 0.035;
@@ -578,8 +699,17 @@ export class DungeonScene {
       if (refreshLabels && this.statusLabel) {
         const paused = state.paused ? ' · ⏸ PAUSED' : '';
         const ending = state.ending ? `\n${truncateText(state.ending, 60)}` : '';
+        const contract = contractOf(state);
+        const discoveryLine = contract.dungeonDiscovered
+          ? '⚠ DISCOVERED — they know where you are'
+          : `Undiscovered · mana spent ${Math.floor(contract.manaSpentTotal ?? 0)}/67`;
+        const guildLine = contract.guild?.inspectorPresent
+          ? '\n⚖ GUILD INSPECTOR INSIDE'
+          : contract.guild?.enforcementActive
+            ? '\n⚔ GUILD ENFORCEMENT COMING'
+            : '';
         this.statusLabel.setText(
-          `MANA ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · THREAT ${Math.round(state.threat)}\nCORE ${Math.ceil(state.coreHp)}/${state.coreMaxHp}${paused}${ending}`,
+          `MANA ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · THREAT ${Math.round(state.threat)}\nCORE ${Math.ceil(state.coreHp)}/${state.coreMaxHp}${paused}${ending}\n${discoveryLine}${guildLine}`,
         );
       }
     }
@@ -589,9 +719,9 @@ export class DungeonScene {
       const anchor = this.narrativeAnchorKey
         ? this.creatures.get(this.narrativeAnchorKey)
         : undefined;
-      const tx = anchor ? anchor.group.position.x : CORE_POS.x;
-      const ty = anchor ? anchor.topY + 1.05 : 3.75;
-      const tz = anchor ? anchor.group.position.z : CORE_POS.z;
+      const tx = anchor ? anchor.group.position.x : this.corePos.x;
+      const ty = anchor ? anchor.topY + 0.85 : this.coreAnchor.y + 4.7;
+      const tz = anchor ? anchor.group.position.z : this.corePos.z;
       const pos = this.narrativeLabel.sprite.position;
       pos.x += (tx - pos.x) * moveT;
       pos.y += (ty - pos.y) * moveT;
@@ -618,8 +748,8 @@ export class DungeonScene {
       item.wasPressed = pressed;
 
       item.group.getWorldPosition(this.tmpVec);
-      const distToCore = this.tmpVec.distanceTo(CORE_POS);
-      if ((grabbed && distToCore < 1.05) || (!grabbed && distToCore < 0.7)) {
+      const distToCore = this.tmpVec.distanceTo(this.corePos);
+      if ((grabbed && distToCore < 1.45) || (!grabbed && distToCore < 0.95)) {
         this.tryAbsorb(item);
       }
     }
@@ -634,7 +764,7 @@ export class DungeonScene {
   setComfort(mode: 'teleport' | 'smooth', snapTurn: boolean): void {
     const locomotion = this.world.getSystem(LocomotionSystem);
     if (!locomotion) return;
-    locomotion.config.slidingSpeed.value = mode === 'smooth' ? 2.4 : 0;
+    locomotion.config.slidingSpeed.value = mode === 'smooth' ? SLIDING_SPEED : 0;
     locomotion.config.comfortAssist.value = mode === 'smooth' ? 0.55 : 0;
     locomotion.config.turningMethod.value = snapTurn
       ? TurningMethod.SnapTurn
@@ -678,6 +808,29 @@ export class DungeonScene {
   /* ---------------------------------------------------------------- */
 
   private sync(state: GameState, cue: boolean): void {
+    // Core follows state.coreRoomId (authoritative; kind fallback).
+    const coreRoom = coreRoomOf(state.rooms, contractOf(state).coreRoomId);
+    if (coreRoom) {
+      const tx = coreRoom.x * CELL_SIZE;
+      const tz = coreRoom.z * CELL_SIZE;
+      if (!this.seenCoreRoom) {
+        this.seenCoreRoom = true;
+        this.coreRoomId = coreRoom.id;
+        this.coreAnchor.set(tx, 0, tz);
+        this.coreTarget.set(tx, 0, tz);
+        this.coreFrom.set(tx, 0, tz);
+        this.coreGroup?.position.set(tx, 0, tz);
+      } else if (coreRoom.id !== this.coreRoomId) {
+        this.coreRoomId = coreRoom.id;
+        this.coreFrom.copy(this.coreAnchor);
+        this.coreTarget.set(tx, 0, tz);
+        this.coreMigrationT = 0;
+        this.audio.playCue('rumble', { x: tx, y: 1.5, z: tz });
+        this.dustUntil = this.elapsed + 2.4;
+        this.corePulseUntil = this.elapsed + 1.4;
+        this.showToast('The dungeon rumbles — the Core withdraws to the very back…');
+      }
+    }
     if (cue && this.prevState) this.cueDiffs(this.prevState, state);
     else this.lastEvent = state.recentEvents[state.recentEvents.length - 1] ?? null;
     this.latestState = state;
@@ -687,7 +840,7 @@ export class DungeonScene {
     this.syncNarrativeLabel(state);
     this.syncResonance(state);
     this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
-    this.coreGlowBaseScale = 0.62 + Math.min(0.3, (state.coreLevel - 1) * 0.08);
+    this.coreGlowBaseScale = 0.85 + Math.min(0.4, (state.coreLevel - 1) * 0.1);
     this.prevState = state;
   }
 
@@ -742,12 +895,35 @@ export class DungeonScene {
       });
     }
     if (next.stats.absorbed > prev.stats.absorbed) {
-      this.audio.playCue('absorb', { x: CORE_POS.x, y: CORE_POS.y, z: CORE_POS.z });
+      this.audio.playCue('absorb', { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
     }
     if (next.combinations.length > prev.combinations.length) this.audio.playCue('combo');
     if (next.stats.kills > prev.stats.kills) this.audio.playCue('death');
-    if (next.coreHp < prev.coreHp) this.audio.playCue('hit', { x: 0, y: 1.5, z: -1.4 });
+    if (next.coreHp < prev.coreHp) this.audio.playCue('hit', { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
     if (next.ending && !prev.ending) this.audio.playCue('ending');
+    // Contract beats: discovery moment, inspector, enforcement, chapter.
+    const prevC = contractOf(prev);
+    const nextC = contractOf(next);
+    if (nextC.dungeonDiscovered && !prevC.dungeonDiscovered) {
+      this.entranceFlashUntil = this.elapsed + 2.5;
+      this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.showToast('A distant horn. Light spills from your entrance — you have been discovered.');
+    }
+    if (nextC.guild?.inspectorPresent && !prevC.guild?.inspectorPresent) {
+      this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.showToast('⚖ The Guild Inspector has come to lay out the rules.');
+    }
+    if (nextC.guild?.enforcementActive && !prevC.guild?.enforcementActive) {
+      this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.showToast('⚔ Guild enforcement: an elite party comes to destroy the dungeon.');
+    }
+    if (
+      nextC.story?.chapter !== undefined &&
+      prevC.story?.chapter !== undefined &&
+      nextC.story.chapter !== prevC.story.chapter
+    ) {
+      this.showToast(`— Chapter ${String(nextC.story.chapter)} —`);
+    }
 
     // Discrete events since the cursor: lock / arrival / build-complete
     // cues, and the newest message as a toast. Cap cues per notify.
@@ -772,7 +948,7 @@ export class DungeonScene {
         : undefined;
       // Engine event types (kill/combination/spawn/ending are covered by
       // the stat diffs above, so they are not re-cued here).
-      if (/emission|discover/.test(event.type) && event.message) {
+      if (/emission|discover|inspector|guild|core_moved|story|tutorial/.test(event.type) && event.message) {
         priorityMessages.push(event.message);
       }
       const cueForType: Record<string, 'build' | 'hit' | 'death' | 'combo' | 'resonance_band' | undefined> = {
@@ -787,6 +963,14 @@ export class DungeonScene {
         monster_slain: 'death',
         rival_slain: 'death',
         boss_promoted: 'combo',
+        core_moved: 'build',
+        dungeon_discovered: 'resonance_band',
+        inspector_arrived: 'death',
+        guild_warning: 'hit',
+        guild_breach: 'hit',
+        enforcement: 'death',
+        tutorial_station: 'combo',
+        story_beat: 'resonance_band',
       };
       let cue = cueForType[event.type];
       // Resonance whispers: distinct soft cue + in-world toast, priority
@@ -800,7 +984,7 @@ export class DungeonScene {
             : event.type === 'resonance_band'
               ? 'resonance_band'
               : 'resonance_verb';
-        this.audio.playCue(resCue, at ?? { x: CORE_POS.x, y: CORE_POS.y, z: CORE_POS.z });
+        this.audio.playCue(resCue, at ?? { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
         if (/shockwave|kinetic|jump|bounc/.test(kind)) {
           this.dustUntil = this.elapsed + 2.2;
           this.corePulseUntil = this.elapsed + 1.2;
@@ -845,9 +1029,15 @@ export class DungeonScene {
         (occupied.has(`${room.x},${room.z + 1}`) ? 2 : 0) |
         (occupied.has(`${room.x - 1},${room.z}`) ? 4 : 0) |
         (occupied.has(`${room.x + 1},${room.z}`) ? 8 : 0);
+      const tutorialSig =
+        (room.kind as string) === 'tutorial'
+          ? TUTORIAL_STATIONS.map(
+              (id) => (contractOf(state).tutorial?.stations?.[id] ? '1' : '0'),
+            ).join('')
+          : '';
       const signature =
         `${room.kind}|${room.level}|${mask}|${room.locked ? 1 : 0}` +
-        `|${room.status}|${room.discovery ?? ''}|${room.traps}|${room.contested ? 1 : 0}`;
+        `|${room.status}|${room.discovery ?? ''}|${room.traps}|${room.contested ? 1 : 0}|${tutorialSig}`;
       const existing = this.rooms.get(room.id);
       if (existing && existing.signature === signature) continue;
       if (existing) this.removeRoom(room.id, existing);
@@ -865,13 +1055,7 @@ export class DungeonScene {
     this.flames = this.flames.filter((f) => f.roomId !== id);
     this.spinners = this.spinners.filter((s) => s.roomId !== id);
     this.bubbles = this.bubbles.filter((b) => b.roomId !== id);
-    if (id === this.coreRoomId) {
-      this.coreRoomId = null;
-      this.coreGlow = null;
-      this.coreGlowMat = null;
-      this.coreCrystal = null;
-      this.coreLight = null;
-    }
+    void id; // Core assembly is separate from rooms; it migrates, never dies with a room.
     this.destroyVisual(visual.entity, visual.group);
   }
 
@@ -889,21 +1073,38 @@ export class DungeonScene {
       heading: number,
       rival: boolean,
       build: () => Group,
+      extra: {
+        formation?: readonly [number, number];
+        partyId?: string;
+        inspector?: boolean;
+        enforcement?: boolean;
+      } = {},
     ): void => {
       seen.add(key);
       const offset = lateralOffset(key);
-      const targetX = pos.x * CELL_SIZE + offset[0];
-      const targetZ = pos.z * CELL_SIZE + offset[1];
+      // Party cohesion: members hold a loose formation slot around their
+      // shared sim position instead of stacking on one point.
+      const fx = extra.formation?.[0] ?? 0;
+      const fz = extra.formation?.[1] ?? 0;
+      const targetX = pos.x * CELL_SIZE + offset[0] * 0.5 + fx;
+      const targetZ = pos.z * CELL_SIZE + offset[1] * 0.5 + fz;
 
       let visual = this.creatures.get(key);
       if (!visual || visual.signature !== signature) {
         if (visual) this.destroyVisual(visual.entity, visual.group);
         const group = build();
         const parts = (group.userData.parts ?? {}) as CreatureParts;
-        const topY = (group.userData.topY as number) ?? 1.6;
-        // HP bar above the head.
+        const authoredTopY = (group.userData.topY as number) ?? 1.6;
+        // People smaller: authored ~1.7m models at PEOPLE_SCALE (boss
+        // stage-2 already multiplied its group by 1.45 in the builder).
+        const baseScale =
+          group.scale.x * PEOPLE_SCALE * (extra.inspector ? INSPECTOR_SCALE : 1);
+        group.scale.setScalar(baseScale);
+        const topY = authoredTopY * baseScale;
+        // HP bar above the head, counter-scaled so it stays readable.
         const bar = new Group();
-        bar.position.set(0, topY + 0.22, 0);
+        bar.position.set(0, authoredTopY + 0.3, 0);
+        bar.scale.setScalar(1.7);
         bar.add(voxelBox(colorMaterial('#14161c'), 0.64, 0.09, 0.04, 0, 0, 0));
         const fg = voxelBox(
           colorMaterial(kind === 'monster' && !rival ? '#57d977' : '#ff5566', {
@@ -937,10 +1138,39 @@ export class DungeonScene {
             color: '#ffb3ba',
             borderColor: 'rgba(255, 60, 80, 0.7)',
           });
-          label.sprite.position.set(0, topY + 0.52, 0);
+          label.sprite.position.set(0, authoredTopY + 0.72, 0);
+          label.sprite.scale.multiplyScalar(1.7);
           group.add(label.sprite);
         }
-        group.userData.bossScale = signature.endsWith('|2');
+        if (extra.partyId) {
+          // Shared party colour disc at the feet: who walks together.
+          const partyColors = ['#ffd94d', '#7fe7ff', '#ff7ad9', '#59ffc0', '#ff9a3d'];
+          const disc = voxelBox(
+            colorMaterial(
+              partyColors[hashString(extra.partyId) % partyColors.length],
+              { basic: true, transparent: true, opacity: 0.4 },
+            ),
+            1.15, 0.04, 1.15, 0, 0.03, 0, Math.PI / 4,
+          );
+          group.add(disc);
+        }
+        if (extra.inspector || extra.enforcement) {
+          const label = makeTextSprite(
+            extra.inspector ? '⚖ GUILD INSPECTOR' : '⚔ GUILD ENFORCEMENT',
+            {
+              lineHeight: 0.17,
+              maxWorldWidth: 2.2,
+              color: extra.inspector ? '#ffe9a8' : '#ffb3ba',
+              borderColor: extra.inspector
+                ? 'rgba(255, 217, 77, 0.8)'
+                : 'rgba(255, 60, 80, 0.8)',
+              depthTest: false,
+            },
+          );
+          label.sprite.position.set(0, authoredTopY + 0.95, 0);
+          label.sprite.scale.multiplyScalar(1.7);
+          group.add(label.sprite);
+        }
         // Spawn exactly at the sim position (no lerp in from the origin).
         const spawnY = groundHeightAt(targetX, targetZ);
         group.position.set(targetX, spawnY, targetZ);
@@ -964,6 +1194,7 @@ export class DungeonScene {
           targetZ,
           targetHeading: heading,
           heading,
+          baseScale,
         };
         this.creatures.set(key, visual);
       }
@@ -994,11 +1225,33 @@ export class DungeonScene {
         () => buildMonsterMesh(m.species, m.stage),
       );
     }
+    const partySlots = new Map<string, number>();
+    const guild = contractOf(state).guild;
     for (const intruder of state.intruders) {
       if (!intruder.alive) continue;
+      const ext = intruder as typeof intruder & {
+        partyId?: string;
+        isInspector?: boolean;
+      };
+      const inspector = ext.isInspector === true;
+      const enforcement =
+        !inspector &&
+        guild?.enforcementActive === true &&
+        /enforc|guild|inquisitor|blade|executioner/i.test(
+          `${intruder.role} ${intruder.name} ${ext.partyId ?? ''}`,
+        );
+      let formation: readonly [number, number] | undefined;
+      if (ext.partyId) {
+        const slot = partySlots.get(ext.partyId) ?? 0;
+        partySlots.set(ext.partyId, slot + 1);
+        formation = [
+          ((slot % 3) - 1) * 0.68,
+          Math.floor(slot / 3) * 0.68 - 0.34,
+        ];
+      }
       place(
         `i:${intruder.id}`,
-        `${intruder.role}|${intruder.name}`,
+        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}`,
         'intruder',
         intruder.role,
         intruder.emotionalState,
@@ -1006,7 +1259,13 @@ export class DungeonScene {
         intruder.pos,
         intruder.heading,
         false,
-        () => buildIntruderMesh(intruder.role, intruder.name),
+        () =>
+          buildIntruderMesh(
+            inspector ? `${intruder.role} inspector` : intruder.role,
+            intruder.name,
+            { inspector, enforcement },
+          ),
+        { formation, partyId: ext.partyId, inspector, enforcement },
       );
     }
     for (const [key, visual] of [...this.creatures]) {
@@ -1027,6 +1286,16 @@ export class DungeonScene {
       if (!visual || visual.signature !== signature) {
         if (visual) this.destroyVisual(visual.entity, visual.group);
         const group = buildItemProp(item);
+        group.scale.setScalar(1.25);
+        // Generous invisible hit volume: small props, big room, easy click.
+        const hit = voxelBox(
+          new MeshBasicMaterial({
+            transparent: true, opacity: 0, depthWrite: false,
+          }),
+          HIT_VOLUMES.item.w, HIT_VOLUMES.item.h, HIT_VOLUMES.item.d, 0, 0, 0,
+        );
+        (hit.material as MeshBasicMaterial).userData.owned = true;
+        group.add(hit);
         const entity = this.world.createTransformEntity(group);
         entity.addComponent(RayInteractable);
         entity.addComponent(PokeInteractable);
@@ -1050,11 +1319,11 @@ export class DungeonScene {
       // Arc around the Core pedestal, opening toward the player (+Z).
       const count = Math.max(1, shown.length);
       const angle = Math.PI * (0.15 + 0.7 * (count === 1 ? 0.5 : index / (count - 1)));
-      const radius = 1.25;
+      const radius = 1.85;
       visual.home.set(
-        CORE_POS.x + Math.cos(angle) * radius,
-        1.0,
-        CORE_POS.z + Math.sin(angle) * radius * 0.72,
+        this.corePos.x + Math.cos(angle) * radius,
+        1.05,
+        this.corePos.z + Math.sin(angle) * radius * 0.72,
       );
       if (!visual.entity.hasComponent(Grabbed)) {
         visual.group.position.copy(visual.home);
@@ -1072,7 +1341,20 @@ export class DungeonScene {
     if (this.elapsed - item.lastAbsorbAt < 0.9) return;
     item.lastAbsorbAt = this.elapsed;
     this.audio.resume();
-    this.engine.absorbItem(item.itemId);
+    // Click-manipulate contract first; plain absorb as the fallback.
+    const engine = this.engine as GameEngine & {
+      manipulate?: (target: {
+        kind: string; id?: string; action?: string;
+      }) => { ok: boolean; message: string };
+    };
+    let result: { ok: boolean; message: string } | undefined;
+    try {
+      result = engine.manipulate?.({ kind: 'item', id: item.itemId, action: 'absorb' });
+    } catch {
+      result = undefined;
+    }
+    if (!result) result = this.engine.absorbItem(item.itemId);
+    if (result?.message) this.showToast(result.message);
   }
 
   private destroyVisual(entity: Entity, group: Group): void {
@@ -1085,6 +1367,71 @@ export class DungeonScene {
       if (material?.userData.owned) material.dispose();
     });
     entity.dispose({ disposeResources: false });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Core assembly (migrates to state.coreRoomId)                      */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Pedestal + glow + crystal + light + rune ring, built once and moved
+   * as one group whenever the engine relocates the Core to the back
+   * room. Dimensions are at the new scale but the pedestal is kept low
+   * (glow at 1.55m) so the small viewpoint looks slightly up at it.
+   */
+  private buildCoreAssembly(): void {
+    const mats = getVoxelMaterials();
+    const group = new Group();
+    const z = CORE_OFFSET.z;
+    group.add(voxelBox(mats.rockDark, 2.4, 0.3, 2.4, 0, 0.15, z));
+    group.add(voxelBox(mats.rock, 1.7, 0.55, 1.7, 0, 0.57, z));
+    group.add(voxelBox(mats.runes, 1.15, 0.45, 1.15, 0, 1.07, z));
+    const glowMat = new MeshBasicMaterial({
+      color: '#7fe7ff', transparent: true, opacity: 0.5, depthWrite: false,
+    });
+    glowMat.userData.owned = true;
+    const glowMesh = voxelSphere(glowMat, 0.42, 0, CORE_OFFSET.y, z);
+    group.add(glowMesh);
+    const crystal = new Mesh(
+      new IcosahedronGeometry(0.27, 0),
+      colorMaterial('#d8fbff', { basic: true }),
+    );
+    crystal.position.set(0, CORE_OFFSET.y, z);
+    group.add(crystal);
+    this.coreGlow = glowMesh;
+    this.coreGlowMat = glowMat;
+    this.coreCrystal = crystal;
+    this.coreLight = new PointLight('#59d8ff', 16, 16, 1.7);
+    this.coreLight.castShadow = false;
+    this.coreLight.position.set(0, CORE_OFFSET.y, z);
+    group.add(this.coreLight);
+    const ring = new Group();
+    ring.position.set(0, 0.08, z);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ring.add(
+        voxelBox(mats.runes, 0.45, 0.07, 0.27, Math.cos(a) * 1.65, 0, Math.sin(a) * 1.65, -a),
+      );
+    }
+    group.add(ring);
+    this.spinners.push({ roomId: '__core__', obj: ring, speed: 0.25 });
+    this.coreGroup = group;
+    this.staticEntities.push(this.world.createTransformEntity(group));
+
+    // Migration trail motes (positions rewritten during a move).
+    const trailCount = 42;
+    this.coreTrailPos = new Float32Array(trailCount * 3);
+    const trailGeo = new BufferGeometry();
+    trailGeo.setAttribute('position', new BufferAttribute(this.coreTrailPos, 3));
+    this.coreTrailMat = new PointsMaterial({
+      color: '#7fe7ff', size: 0.14, transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true,
+    });
+    this.coreTrailMat.userData.owned = true;
+    this.coreTrail = new Points(trailGeo, this.coreTrailMat);
+    this.coreTrail.frustumCulled = false;
+    this.coreTrail.visible = false;
+    this.staticEntities.push(this.world.createTransformEntity(this.coreTrail));
   }
 
   /* ---------------------------------------------------------------- */
@@ -1109,7 +1456,7 @@ export class DungeonScene {
       depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true,
     })));
     this.resMotes.frustumCulled = false;
-    this.resMotes.position.copy(CORE_POS);
+    this.resMotes.position.copy(this.corePos);
     group.add(this.resMotes);
 
     // Glowing ceiling cracks over the Core chamber + tunnel.
@@ -1117,24 +1464,27 @@ export class DungeonScene {
       color: '#7fe7ff', transparent: true, opacity: 0,
       depthWrite: false, blending: AdditiveBlending,
     }));
+    this.resCrackGroup = new Group();
     for (let i = 0; i < 16; i++) {
       const crack = voxelBox(
         this.resCrackMat,
-        0.5 + rng() * 1.3, 0.03, 0.05,
-        (rng() - 0.5) * 3.2, 2.94, (rng() - 0.5) * 3.2 - (i > 11 ? 4 : 1),
+        (0.5 + rng() * 1.3) * ROOM_SCALE, 0.04, 0.07,
+        (rng() - 0.5) * 4.8, WALL_HEIGHT * ROOM_SCALE - 0.09,
+        (rng() - 0.5) * 4.8 + CORE_OFFSET.z,
         rng() * Math.PI,
       );
       crack.visible = true;
-      group.add(crack);
+      this.resCrackGroup.add(crack);
     }
+    group.add(this.resCrackGroup);
 
     // Spore motes (anchored to a fungal room when one exists, else Core).
     const sporeCount = 70;
     const sporePos = new Float32Array(sporeCount * 3);
     for (let i = 0; i < sporeCount; i++) {
-      sporePos[i * 3] = (rng() - 0.5) * 3.4;
-      sporePos[i * 3 + 1] = 0.25 + rng() * 2.2;
-      sporePos[i * 3 + 2] = (rng() - 0.5) * 3.4;
+      sporePos[i * 3] = (rng() - 0.5) * 5.1;
+      sporePos[i * 3 + 1] = 0.3 + rng() * 3.3;
+      sporePos[i * 3 + 2] = (rng() - 0.5) * 5.1;
     }
     const sporeGeo = new BufferGeometry();
     sporeGeo.setAttribute('position', new BufferAttribute(sporePos, 3));
@@ -1145,7 +1495,7 @@ export class DungeonScene {
     this.resSpores = new Points(sporeGeo, this.resSporeMat);
     this.resSpores.frustumCulled = false;
     this.resSporeGroup = new Group();
-    this.resSporeGroup.position.set(CORE_POS.x, 0, CORE_POS.z);
+    this.resSporeGroup.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
     this.resSporeGroup.add(this.resSpores);
     group.add(this.resSporeGroup);
 
@@ -1153,25 +1503,26 @@ export class DungeonScene {
     const pebbleMat = colorMaterial('#8a7f6a');
     for (let i = 0; i < 10; i++) {
       const angle = (i / 10) * Math.PI * 2 + rng() * 0.4;
-      const radius = 0.85 + rng() * 0.55;
-      const size = 0.09 + rng() * 0.08;
+      const radius = 1.35 + rng() * 0.85;
+      const size = 0.14 + rng() * 0.12;
       const mesh = voxelBox(pebbleMat, size, size * 0.8, size, 0, size * 0.4, 0, rng() * 3);
       group.add(mesh);
       this.resPebbles.push({ mesh, angle, radius, phase: rng() * 6.28 });
     }
 
     // Entrance runes + gatekeeper toll bowl / barred arch.
-    // Entrance centre world (0,-8); arch mouth at z ~ -9.9.
+    // Entrance centre world (0,-12); arch mouth at z ~ -14.7.
     this.resRuneMat = owned(new MeshBasicMaterial({
       color: '#ffd94d', transparent: true, opacity: 0,
       depthWrite: false, blending: AdditiveBlending,
     }));
     for (let i = 0; i < 8; i++) {
-      const side = i % 2 === 0 ? -1.62 : 1.62;
-      group.add(voxelBox(this.resRuneMat, 0.16, 0.3, 0.06, side, 0.45 + Math.floor(i / 2) * 0.62, -9.55));
+      const side = i % 2 === 0 ? -1.68 : 1.68;
+      group.add(voxelBox(this.resRuneMat, 0.24, 0.45, 0.09, side, 0.68 + Math.floor(i / 2) * 0.93, -14.35));
     }
     this.resTollBowl = new Group();
-    this.resTollBowl.position.set(1.15, 0, -8.7);
+    this.resTollBowl.position.set(1.73, 0, -13.05);
+    this.resTollBowl.scale.setScalar(ROOM_SCALE);
     this.resTollBowl.add(voxelBox(colorMaterial('#5a4a3a'), 0.16, 0.55, 0.16, 0, 0.27, 0));
     const bowl = voxelCone(colorMaterial('#8a6a2a'), 0.34, 0.24, 0, 0.66, 0);
     bowl.rotation.x = Math.PI;
@@ -1185,8 +1536,8 @@ export class DungeonScene {
     group.add(this.resTollBowl);
     this.resBars = new Group();
     for (let i = 0; i < 5; i++)
-      this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 0.09, 2.7, 0.09, -1 + i * 0.5, 1.35, -9.7));
-    this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 2.3, 0.12, 0.1, 0, 2.2, -9.7));
+      this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 0.14, 4.05, 0.14, -1.5 + i * 0.75, 2.02, -14.55));
+    this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 3.45, 0.18, 0.15, 0, 3.3, -14.55));
     this.resBars.visible = false;
     group.add(this.resBars);
 
@@ -1194,9 +1545,9 @@ export class DungeonScene {
     const dustCount = 90;
     this.resDustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      this.resDustPos[i * 3] = (rng() - 0.5) * 4.5;
-      this.resDustPos[i * 3 + 1] = rng() * 3;
-      this.resDustPos[i * 3 + 2] = -1.4 + (rng() - 0.5) * 5;
+      this.resDustPos[i * 3] = (rng() - 0.5) * 6.8;
+      this.resDustPos[i * 3 + 1] = rng() * 4.5;
+      this.resDustPos[i * 3 + 2] = CORE_OFFSET.z + (rng() - 0.5) * 7.5;
     }
     const dustGeo = new BufferGeometry();
     dustGeo.setAttribute('position', new BufferAttribute(this.resDustPos, 3));
@@ -1214,7 +1565,7 @@ export class DungeonScene {
       depthTest: false, depthWrite: false, blending: AdditiveBlending,
     }));
     for (let i = 0; i < 20; i++) {
-      const print = voxelBox(this.resPrintMat, 0.2, 0.03, 0.34, 0, 0.05, 0);
+      const print = voxelBox(this.resPrintMat, 0.15, 0.03, 0.26, 0, 0.05, 0);
       print.renderOrder = 999;
       print.visible = false;
       group.add(print);
@@ -1239,7 +1590,7 @@ export class DungeonScene {
     if (this.resSporeGroup) {
       const fungal = state.rooms.find((room) => room.kind === 'fungal_cavern');
       if (fungal) this.resSporeGroup.position.set(fungal.x * CELL_SIZE, 0, fungal.z * CELL_SIZE);
-      else this.resSporeGroup.position.set(CORE_POS.x, 0, CORE_POS.z);
+      else this.resSporeGroup.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
     }
     // Motes: count + colours from the top habits' bands.
     if (this.resMotes && r) {
@@ -1262,13 +1613,19 @@ export class DungeonScene {
   }
 
   private updateResonance(dt: number, time: number): void {
+    if (this.resCrackGroup) {
+      this.resCrackGroup.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
+    }
+    if (this.resDust) {
+      this.resDust.position.set(this.coreAnchor.x, 0, this.coreAnchor.z);
+    }
     // Orbiting motes (positions rewritten in place; no allocation).
     if (this.resMotes && this.resMotePos && this.resMoteCount > 0) {
       for (let i = 0; i < this.resMoteCount; i++) {
         const a = time * (0.55 + (i % 5) * 0.09) + i * 2.399;
-        const radius = 0.75 + (i % 4) * 0.16;
+        const radius = 1.1 + (i % 4) * 0.24;
         this.resMotePos[i * 3] = Math.cos(a) * radius;
-        this.resMotePos[i * 3 + 1] = Math.sin(time * 1.3 + i * 1.7) * 0.34;
+        this.resMotePos[i * 3 + 1] = Math.sin(time * 1.3 + i * 1.7) * 0.5;
         this.resMotePos[i * 3 + 2] = Math.sin(a) * radius;
       }
       (this.resMotes.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
@@ -1286,8 +1643,8 @@ export class DungeonScene {
     for (const pebble of this.resPebbles) {
       const pull = this.resRocks * (0.16 + 0.14 * Math.sin(time * 3.1 + pebble.phase));
       const radius = pebble.radius - Math.max(0, pull);
-      pebble.mesh.position.x = CORE_POS.x + Math.cos(pebble.angle) * radius;
-      pebble.mesh.position.z = CORE_POS.z + Math.sin(pebble.angle) * radius;
+      pebble.mesh.position.x = this.corePos.x + Math.cos(pebble.angle) * radius;
+      pebble.mesh.position.z = this.corePos.z + Math.sin(pebble.angle) * radius;
       pebble.mesh.position.y = 0.06 + this.resRocks * Math.abs(Math.sin(time * 5 + pebble.phase)) * 0.05;
       pebble.mesh.rotation.y += dt * this.resRocks * 1.6;
     }
@@ -1305,7 +1662,7 @@ export class DungeonScene {
       if (this.resDustMat.opacity > 0.02) {
         for (let i = 0; i < this.resDustPos.length; i += 3) {
           this.resDustPos[i + 1] -= dt * (0.35 + (i % 7) * 0.05);
-          if (this.resDustPos[i + 1] < 0.05) this.resDustPos[i + 1] = 2.9;
+          if (this.resDustPos[i + 1] < 0.05) this.resDustPos[i + 1] = 4.4;
         }
         (this.resDust.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
       }
@@ -1319,7 +1676,7 @@ export class DungeonScene {
         if (!intruder.alive) continue;
         for (let foot = 0; foot < 2 && printIdx < this.resPrints.length; foot++) {
           const print = this.resPrints[printIdx++];
-          const side = foot === 0 ? -0.14 : 0.14;
+          const side = foot === 0 ? -0.1 : 0.1;
           print.visible = true;
           print.position.set(
             intruder.pos.x * CELL_SIZE + Math.cos(intruder.heading) * side,
@@ -1356,20 +1713,20 @@ export class DungeonScene {
       color: '#9fe8ff', transparent: true, opacity: 0,
       depthWrite: false, blending: AdditiveBlending,
     }));
-    const archGlow = new Mesh(new PlaneGeometry(2.3, 2.9), this.entranceGlowMat);
-    archGlow.position.set(0, 1.45, -9.78);
+    const archGlow = new Mesh(new PlaneGeometry(3.45, 4.35), this.entranceGlowMat);
+    archGlow.position.set(0, 2.18, -14.67);
     group.add(archGlow);
     this.entranceSpillMat = owned(new MeshBasicMaterial({
       color: '#59d8ff', transparent: true, opacity: 0,
       depthWrite: false, blending: AdditiveBlending,
     }));
-    const floorSpill = new Mesh(new PlaneGeometry(2.1, 4.6), this.entranceSpillMat);
+    const floorSpill = new Mesh(new PlaneGeometry(3.15, 6.9), this.entranceSpillMat);
     floorSpill.rotation.x = -Math.PI / 2;
-    floorSpill.position.set(0, 0.06, -7.6);
+    floorSpill.position.set(0, 0.06, -11.4);
     group.add(floorSpill);
-    const tunnelSpill = new Mesh(new PlaneGeometry(1.5, 3.6), this.entranceSpillMat);
+    const tunnelSpill = new Mesh(new PlaneGeometry(2.25, 5.4), this.entranceSpillMat);
     tunnelSpill.rotation.x = -Math.PI / 2;
-    tunnelSpill.position.set(0, 0.05, -3.9);
+    tunnelSpill.position.set(0, 0.05, -5.85);
     group.add(tunnelSpill);
     this.staticEntities.push(this.world.createTransformEntity(group));
   }
@@ -1383,9 +1740,9 @@ export class DungeonScene {
     const positions = new Float32Array(count * 3);
     const rng = mulberry32(1337);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (rng() - 0.5) * 9;
-      positions[i * 3 + 1] = 0.2 + rng() * 3.1;
-      positions[i * 3 + 2] = 2.5 - rng() * 16;
+      positions[i * 3] = (rng() - 0.5) * 13.5;
+      positions[i * 3 + 1] = 0.2 + rng() * 4.6;
+      positions[i * 3 + 2] = 3.75 - rng() * 24;
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
@@ -1421,6 +1778,10 @@ export class DungeonScene {
     const mats = getVoxelMaterials();
     const group = new Group();
     group.position.set(room.x * CELL_SIZE, 0, room.z * CELL_SIZE);
+    // Authored at 4m/3m walls; scaled to 6m cells / 4.5m walls. Props,
+    // stairs, banners, torches, and in-room labels all grow together;
+    // draw calls and instancing are unchanged.
+    group.scale.setScalar(ROOM_SCALE);
     const rng = mulberry32(room.x * 73856093 ^ room.z * 19349663 ^ room.kind.length * 83492791);
     let lightCount = 0;
     const usedByOthers = MAX_POINT_LIGHTS - this.lightBudgetLeft();
@@ -2100,6 +2461,92 @@ export class DungeonScene {
     });
   }
 
+  /**
+   * Tutorial practice alcove (kind 'tutorial', engine-owned placement):
+   * warm light, banners, and six labelled stations with check-off marks
+   * from state.tutorial.stations. Station clicks are wired in
+   * inWorldControls (proxies at these same authored spots, scaled).
+   * Authored coordinates; the room group scales them 1.5x.
+   */
+  private addTutorialProps(
+    room: Room,
+    group: Group,
+    torch: (x: number, y: number, z: number, color?: string) => void,
+    wantLight: () => boolean,
+    countLight: () => void,
+  ): void {
+    const mats = getVoxelMaterials();
+    const stations = this.latestState
+      ? contractOf(this.latestState).tutorial?.stations
+      : undefined;
+    // Welcoming banners + carpet + warm light.
+    for (const x of [-1.1, 1.1]) {
+      group.add(voxelBox(colorMaterial('#2e7d5b'), 0.6, 1.7, 0.06, x, 2.05, -1.58));
+      group.add(voxelBox(mats.gold, 0.22, 0.22, 0.07, x, 2.35, -1.58, Math.PI / 4));
+    }
+    for (let i = 0; i < 4; i++) {
+      group.add(voxelBox(colorMaterial('#2e7d5b'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
+    }
+    if (wantLight()) {
+      countLight();
+      const light = new PointLight('#ffe0b8', 11, 12, 1.7);
+      light.position.set(0, 2.4, 0);
+      light.castShadow = false;
+      group.add(light);
+    }
+    torch(-1.55, 1.5, -1.55, '#ffc46b');
+    torch(1.55, 1.5, -1.55, '#ffc46b');
+    const welcome = makeTextSprite('✦ TUTORIAL — practice here, leave anytime ✦', {
+      lineHeight: 0.2,
+      maxWorldWidth: 3.2,
+      color: '#d8ffe9',
+      borderColor: 'rgba(89, 255, 192, 0.7)',
+    });
+    welcome.sprite.position.set(0, 2.85, -1.2);
+    group.add(welcome.sprite);
+
+    const spots: ReadonlyArray<readonly [number, number]> = [
+      [-1.2, -1.15], [0, -1.3], [1.2, -1.15],
+      [-1.2, 1.15], [0, 1.3], [1.2, 1.15],
+    ];
+    const colors = ['#57d977', '#7fe7ff', '#d93b4d', '#ff7ad9', '#ffd94d', '#c44dff'];
+    TUTORIAL_STATIONS.forEach((stationId, i) => {
+      const [x, z] = spots[i];
+      const done = stations?.[stationId] === true;
+      group.add(voxelBox(mats.rockDark, 0.62, 0.5, 0.62, x, 0.25, z));
+      group.add(voxelBox(mats.wood, 0.72, 0.12, 0.72, x, 0.56, z));
+      const icon = voxelSphere(
+        colorMaterial(colors[i], { basic: true, transparent: true, opacity: done ? 0.35 : 0.95 }),
+        0.2, x, 0.95, z,
+      );
+      group.add(icon);
+      this.bubbles.push({
+        roomId: room.id,
+        mesh: icon,
+        phase: i * 1.1,
+        baseScale: 0.4,
+      });
+      if (done) {
+        group.add(voxelBox(
+          colorMaterial('#59ffc0', { basic: true }),
+          0.5, 0.08, 0.5, x, 0.66, z, Math.PI / 4,
+        ));
+      }
+      const label = makeTextSprite(
+        `${done ? '✓' : '○'} ${TUTORIAL_STATION_LABELS[stationId]}`,
+        {
+          lineHeight: 0.15,
+          maxWorldWidth: 1.9,
+          color: done ? '#a8ffc9' : '#f4ecd8',
+          borderColor: done ? 'rgba(89,255,192,0.7)' : 'rgba(255,217,77,0.55)',
+        },
+      );
+      label.sprite.position.set(x, 1.55, z);
+      group.add(label.sprite);
+    });
+    void room;
+  }
+
   /** Kind-specific dressing. Returns extra point lights used. */
   private addRoomProps(
     room: Room,
@@ -2143,56 +2590,21 @@ export class DungeonScene {
       }
     };
 
+    if ((room.kind as string) === 'tutorial') {
+      this.addTutorialProps(room, group, torch, wantLight, () => lights++);
+      return lights;
+    }
     switch (room.kind) {
       case 'entrance': {
         this.addEntranceProps(room, group, rng, torch, wantLight, () => lights++);
         break;
       }
       case 'core_chamber': {
+        // The Core assembly itself is separate (it migrates to the back
+        // room); this dressing stays with the chamber kind.
         pillars('runes');
-        // Pedestal + steps at local (0,-1.4) == world CORE_POS xz.
-        group.add(voxelBox(mats.rockDark, 1.5, 0.22, 1.5, 0, 0.11, -1.4));
-        group.add(voxelBox(mats.rock, 1.05, 0.5, 1.05, 0, 0.47, -1.4));
-        group.add(voxelBox(mats.runes, 0.72, 0.42, 0.72, 0, 0.93, -1.4));
-        const glowGroup = new Group();
-        glowGroup.position.set(0, CORE_POS.y, -1.4);
-        // Dedicated material: emission drives its opacity in update().
-        const glowMat = new MeshBasicMaterial({
-          color: '#7fe7ff', transparent: true, opacity: 0.5, depthWrite: false,
-        });
-        glowMat.userData.owned = true;
-        const glowMesh = voxelSphere(glowMat, 0.31, 0, 0, 0);
-        glowGroup.add(glowMesh);
-        const crystal = new Mesh(
-          new IcosahedronGeometry(0.2, 0),
-          colorMaterial('#d8fbff', { basic: true }),
-        );
-        glowGroup.add(crystal);
-        this.coreGlow = glowMesh;
-        this.coreGlowMat = glowMat;
-        this.coreRoomId = room.id;
-        this.coreCrystal = crystal;
-        if (wantLight()) {
-          lights++;
-          this.coreLight = new PointLight('#59d8ff', 14, 11, 1.7);
-          this.coreLight.castShadow = false;
-          glowGroup.add(this.coreLight);
-        }
-        group.add(glowGroup);
-        // Rotating rune ring around the pedestal.
-        const ring = new Group();
-        ring.position.set(0, 0.06, -1.4);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          ring.add(
-            voxelBox(mats.runes, 0.3, 0.05, 0.18, Math.cos(a) * 1.05, 0, Math.sin(a) * 1.05, -a),
-          );
-        }
-        group.add(ring);
-        this.spinners.push({ roomId: room.id, obj: ring, speed: 0.25 });
         torch(-1.55, 1.15, -1.55);
         torch(1.55, 1.15, -1.55);
-        // Banners.
         for (const x of [-1.1, 1.1]) {
           group.add(voxelBox(colorMaterial('#5e2b6e'), 0.55, 1.5, 0.06, x, 2, -1.58));
           group.add(voxelBox(mats.gold, 0.2, 0.2, 0.07, x, 2.25, -1.58, Math.PI / 4));
@@ -2629,6 +3041,8 @@ function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Materia
     case 'runic_chamber':
     case 'core_chamber':
       return mats.rockDark;
+    case 'tutorial' as RoomKind:
+      return mats.leaf;
     default:
       return mats.floor;
   }
@@ -2649,6 +3063,8 @@ function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material
       return mats.rockDark;
     case 'runic_chamber':
       return mats.runes;
+    case 'tutorial' as RoomKind:
+      return mats.mossy;
     default:
       return mats.rock;
   }

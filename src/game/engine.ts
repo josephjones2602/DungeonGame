@@ -16,14 +16,25 @@
  * edit-locked forever; the entrance is locked from the start.
  *
  * The dungeon starts with nothing but an empty core chamber, a starter
- * tunnel, and the path up to the surface: no inventory, monsters, traps,
- * treasure, blueprints, combinations, or discovered elements, 0 DP and a
- * 12-mana seed (enough to dig the first corridor immediately). There is
- * no arrival countdown: each substep rolls a seeded Bernoulli trial
- * whose rate lambda grows with the dungeon's mana emission (see
- * emission.ts), so a bare hole is almost never visited and a glowing,
- * hoarding dungeon draws parties often. Combinations may only use
- * elements discovered in play (see discovery.ts).
+ * tunnel, the path up to the surface, and an inert practice alcove
+ * (tutorial room at (-1,-1)): no inventory, monsters, traps, treasure,
+ * blueprints, combinations, or discovered elements, 0 DP and a 12-mana
+ * seed (enough to dig the first corridor immediately). Combinations may
+ * only use elements discovered in play (see discovery.ts).
+ *
+ * Story arc (story.ts): spent mana is a signal. Until 67 mana has been
+ * spent cumulatively (state.manaSpentTotal, tracked in spendMana) the
+ * surface has not found the dungeon and arrival lambda is exactly 0.
+ * Crossing 67 fires 'dungeon_discovered' once; then each substep rolls
+ * a seeded Bernoulli trial whose rate grows with mana emission (see
+ * emission.ts), drawing parties of 3-5 (named leader + archetypes,
+ * shared goal, morale breaks). Every completed excavation reseats the
+ * core in the ready room farthest from the entrance (state.coreRoomId;
+ * 'core_moved' event). At 20 kills the Concord of the Open Threshold
+ * sends Inspector-General Maud Vellum to lay out its rules
+ * (GUILD_RULES); breaches after that warn once, then dispatch an elite
+ * enforcement team to destroy the core. Click-manipulate everything via
+ * manipulate(); read the pull-up ledger via buildStatScreen(state).
  */
 import { mockNarrativeTurn, renderTurn, validateNarrativeTurn } from './ai';
 import {
@@ -77,6 +88,17 @@ import {
   refreshResonanceDerived,
   resonanceValue,
 } from './resonance';
+import { buildStatScreen } from './statScreen';
+import {
+  DISCOVERY_MANA_GATE,
+  ENFORCEMENT_CAPTAIN_NAME,
+  GUILD_NAME,
+  GUILD_RULES,
+  INSPECTOR_KILL_THRESHOLD,
+  INSPECTOR_NAME,
+  INSPECTOR_ROLE,
+  fireStoryBeat,
+} from './story';
 import {
   buildContextPacket,
   dominantAffinity,
@@ -91,6 +113,7 @@ import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
   TUNNEL_ROOM_ID,
+  TUTORIAL_ROOM_ID,
 } from './types';
 import type {
   ActionResult,
@@ -103,14 +126,16 @@ import type {
   GameEngine,
   GameState,
   Intruder,
+  ManipulateTarget,
   Monster,
+  MonsterCommand,
   MonsterSpecies,
   Room,
   StateDeltas,
   Storylet,
 } from './types';
 
-export { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from './types';
+export { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID, TUTORIAL_ROOM_ID } from './types';
 export { discoveryForCell, hintForCell } from './delving';
 export {
   EMISSION_CONFIG,
@@ -143,7 +168,24 @@ export type {
   DigHintKind,
   DiscoveryKind,
   GameEvent,
+  GuildRule,
+  GuildState,
+  ManipulateTarget,
+  MonsterCommand,
+  StoryState,
+  TutorialState,
 } from './types';
+export {
+  DISCOVERY_MANA_GATE,
+  GUILD_NAME,
+  GUILD_RULES,
+  INSPECTOR_KILL_THRESHOLD,
+  INSPECTOR_NAME,
+  STORY_BEATS,
+  fireStoryBeat,
+} from './story';
+export { buildStatScreen } from './statScreen';
+export type { StatScreen, StatScreenSection } from './statScreen';
 
 /* ------------------------------------------------------------------ */
 /* Design constants                                                    */
@@ -317,6 +359,13 @@ export function initialState(seed = 1337): GameState {
         locked: true,
         lockReason: 'The entrance can never be reshaped — every intruder comes through it.',
       }),
+      // Practice alcove off the entrance path: inert by design. It emits
+      // no mana, feeds no regen, never seals, is never a core-relocation
+      // target, and adventurers never path into it.
+      startingRoom({
+        id: TUTORIAL_ROOM_ID, kind: 'tutorial', name: 'Practice Alcove',
+        x: -1, z: -1, tags: ['tutorial', 'practice'],
+      }),
     ],
     monsters: [],
     intruders: [],
@@ -335,6 +384,30 @@ export function initialState(seed = 1337): GameState {
     },
     ending: null,
     gameOver: false,
+    coreRoomId: CORE_ROOM_ID,
+    manaSpentTotal: 0,
+    dungeonDiscovered: false,
+    killCount: 0,
+    guild: {
+      inspectorVisited: false,
+      inspectorPresent: false,
+      rulesKnown: false,
+      warnings: [],
+      breaches: [],
+      enforcementActive: false,
+      enforcementRepelled: 0,
+      standing: 0,
+    },
+    story: { chapter: 'Chapter I — Bare Stone', beatsFired: [] },
+    tutorial: {
+      active: true,
+      completed: false,
+      stations: {
+        dig: false, absorb: false, trap: false,
+        speak: false, stat_screen: false, manipulate: false,
+      },
+    },
+    charactersMet: [],
     aiMode: 'mock',
     resonance: initialResonanceState(),
   };
@@ -399,7 +472,13 @@ export function applyValidatedDeltas(
   intruderId?: string,
 ): string[] {
   const notes: string[] = [];
-  state.mana = Math.max(0, state.mana + clamp(deltas.mana_change, -40, 40));
+  const manaChange = clamp(deltas.mana_change, -40, 40);
+  state.mana = Math.max(0, state.mana + manaChange);
+  // Narrative mana losses are still mana spent toward the 67 gate.
+  if (manaChange < 0) {
+    state.manaSpentTotal = (state.manaSpentTotal ?? 0) + (-manaChange);
+    if (state.manaSpentTotal >= DISCOVERY_MANA_GATE) state.dungeonDiscovered = true;
+  }
   state.dp = Math.max(0, state.dp + clamp(deltas.dp_change, -40, 40));
   state.threat = clamp(state.threat + clamp(deltas.world_threat_delta, -20, 20), 0, 100);
 
@@ -443,7 +522,9 @@ export function checkEndings(state: GameState): boolean {
   let ending: string | null = null;
   if (state.coreHp <= 0) {
     state.coreHp = 0;
-    ending = 'Shattered Core';
+    ending = state.guild?.enforcementActive
+      ? 'Condemned by the Concord'
+      : 'Shattered Core';
   } else {
     const dominant = dominantAffinity(state) as AffinityKey;
     const dominantValue = state.affinities[dominant];
@@ -470,6 +551,7 @@ export function checkEndings(state: GameState): boolean {
     state.ending = ending;
     state.gameOver = true;
     log(state, `Ending reached: ${ending}.`, 'ending');
+    fireStoryBeat(state, 'ending');
     return true;
   }
   return false;
@@ -493,8 +575,15 @@ export interface EngineOptions {
       GameState,
       | 'mana' | 'dp' | 'threat' | 'infamy' | 'coreLevel'
       | 'discoveredElements' | 'blueprints' | 'inventory'
+      | 'manaSpentTotal' | 'dungeonDiscovered' | 'killCount'
+      | 'charactersMet'
     >
-  >;
+  > & {
+    /** Partial guild/story/tutorial merges for fixtures. */
+    guild?: Partial<GameState['guild']>;
+    story?: Partial<GameState['story']>;
+    tutorial?: Partial<GameState['tutorial']>;
+  };
 }
 
 const FALLBACK_STORYLET: Storylet = {
@@ -522,7 +611,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const storylets = options.storylets ?? STORYLETS;
   let state = initialState(options.seed ?? 1337);
   if (options.initialOverrides) {
-    Object.assign(state, clone(options.initialOverrides));
+    const { guild, story, tutorial, ...rest } = clone(options.initialOverrides);
+    Object.assign(state, rest);
+    if (guild) Object.assign(state.guild, guild);
+    if (story) Object.assign(state.story, story);
+    if (tutorial) {
+      Object.assign(state.tutorial, tutorial);
+      if (tutorial.stations) {
+        state.tutorial.stations = { ...initialState().tutorial.stations, ...tutorial.stations };
+      }
+    }
+    // Fixture shorthand: discovered implies the gate was crossed, and
+    // crossing the gate implies discovered. The real game passes no
+    // overrides and earns both by spending.
+    if (state.dungeonDiscovered && state.manaSpentTotal < DISCOVERY_MANA_GATE) {
+      state.manaSpentTotal = DISCOVERY_MANA_GATE;
+    }
+    if (state.manaSpentTotal >= DISCOVERY_MANA_GATE) state.dungeonDiscovered = true;
+    state.stats.kills = state.killCount;
     state.stats.elementsDiscovered = state.discoveredElements.length;
     refreshResonanceDerived(state.resonance, state.discoveredElements);
     state.manaEmission = computeManaEmission(state);
@@ -550,10 +656,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   let lastArrivalAt = -Infinity;
   let lastEmissionBand = emissionBand(state.manaEmission);
   let lastEmissionWhisperAt = -Infinity;
+  // Story/guild bookkeeping (not authoritative state): excavation
+  // completion order, gate-mode episode timers for rule detection,
+  // enforcement cooldown, inspector visit phase, manipulate cooldowns.
+  let buildOrderCounter = 0;
+  let gateLockedSince: number | null = null;
+  let gateTolledSince: number | null = null;
+  let tollDpThisEpisode = 0;
+  let wayOpenBreachThisLock = false;
+  let tollBreachThisEpisode = false;
+  let enforcementCooldownUntil = 0;
+  let inspectorPhase: 'none' | 'arriving' | 'delivering' | 'leaving' | 'done' = 'none';
+  let inspectorDeliverAt = 0;
+  const manipulateCooldownUntil = new Map<string, number>();
   const listeners = new Set<(state: GameState) => void>();
 
   const nextId = (prefix: string) => `${prefix}_${++idCounter}`;
   const notify = () => {
+    checkStoryMilestones();
     lastNotifyAt = state.time;
     // Keep the diegetic emission display fresh after every action too
     // (it is also recomputed every tick substep).
@@ -563,10 +683,209 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const fail = (message: string): ActionResult => ({ ok: false, message });
   const ok = (message: string): ActionResult => ({ ok: true, message });
 
-  function pushEvent(type: string, message: string, roomId?: string): void {
-    state.recentEvents.push({ time: state.time, type, message, roomId });
+  function pushEvent(
+    type: string,
+    message: string,
+    roomId?: string,
+    data?: Record<string, string | number | boolean>,
+  ): void {
+    state.recentEvents.push({ time: state.time, type, message, roomId, data });
     if (state.recentEvents.length > 50) {
       state.recentEvents.splice(0, state.recentEvents.length - 50);
+    }
+  }
+
+
+  /* ----------------- story, gate, guild, tutorial ----------------- */
+
+  /** Guild rule detection thresholds (see GUILD_RULES in story.ts). */
+  const GUILD_TUNING = {
+    wayOpenLockedSeconds: 90,
+    tollContinuousSeconds: 180,
+    tollIncomeCapDp: 60,
+    enforcementCooldownSeconds: 180,
+    gateManipulateSeconds: 45,
+  };
+
+  /**
+   * Fire milestone beats whose conditions now hold. Called from notify
+   * and at substep end, so digs, discoveries, and kills are caught
+   * wherever they happen. Beats fire once (story.ts).
+   */
+  function checkStoryMilestones(): void {
+    if (state.stats.built > 0) fireStoryBeat(state, 'first_dig');
+    if (state.discoveredElements.length > 0) fireStoryBeat(state, 'first_discovery');
+    if (state.killCount >= 1) fireStoryBeat(state, 'first_kill');
+    if (state.killCount >= 10) fireStoryBeat(state, 'kills_10');
+    if (state.killCount >= 15) fireStoryBeat(state, 'kills_15');
+  }
+
+  /** Hint/discovery beats for a mana-spent transition from `before`. */
+  function checkManaGateBeats(before: number): void {
+    const after = state.manaSpentTotal;
+    if (before < 40 && after >= 40) fireStoryBeat(state, 'mana_hint_40');
+    if (before < 55 && after >= 55) fireStoryBeat(state, 'mana_hint_55');
+    if (before < 62 && after >= 62) fireStoryBeat(state, 'mana_hint_62');
+    if (before < DISCOVERY_MANA_GATE && after >= DISCOVERY_MANA_GATE) {
+      state.dungeonDiscovered = true;
+      addMemoryTag(state, 'dungeon_discovered');
+      const message =
+        'The dungeon is discovered: 67 mana spent, and the surface has found the hill. Parties will come now.';
+      pushEvent('dungeon_discovered', message, ENTRANCE_ROOM_ID, {
+        manaSpentTotal: Math.round(after),
+      });
+      log(state, message, 'system');
+      fireStoryBeat(state, 'dungeon_discovered');
+      storyletDue = true;
+    }
+  }
+
+  /**
+   * The single mana-deduction path: every build/trap/spawn/reshape/
+   * combine/verb/manipulate cost goes through here so manaSpentTotal
+   * (and the 67 gate) can never be bypassed. Tutorial practice never
+   * calls this.
+   */
+  function spendMana(amount: number): void {
+    if (amount <= 0) return;
+    const before = state.manaSpentTotal;
+    state.mana -= amount;
+    state.manaSpentTotal += amount;
+    checkManaGateBeats(before);
+  }
+
+  const TUTORIAL_STATIONS = ['dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate'];
+
+  /** Mark a tutorial station; completion pays 5 DP (no mana/emission). */
+  function markTutorialStation(stationId: string): boolean {
+    if (!TUTORIAL_STATIONS.includes(stationId)) return false;
+    if (state.tutorial.stations[stationId]) return false;
+    state.tutorial.stations[stationId] = true;
+    if (
+      !state.tutorial.completed
+      && TUTORIAL_STATIONS.every((id) => state.tutorial.stations[id])
+    ) {
+      state.tutorial.completed = true;
+      state.tutorial.active = false;
+      state.dp += 5;
+      pushEvent('tutorial_complete', 'Tutorial complete: the practice alcove approves. +5 DP.', TUTORIAL_ROOM_ID);
+      log(state, 'Tutorial complete: every station practiced. +5 DP.', 'system');
+      fireStoryBeat(state, 'tutorial_complete');
+    }
+    return true;
+  }
+
+  /**
+   * Record a guild rule breach. Only detected after the inspector has
+   * laid out the rules. First breach ever = formal warning; any
+   * further breach (any rule) dispatches enforcement, subject to the
+   * post-repel cooldown and one team at a time.
+   */
+  function registerBreach(ruleId: string, detail: string): void {
+    if (!state.guild.rulesKnown || state.gameOver) return;
+    const rule = GUILD_RULES.find((r) => r.id === ruleId);
+    const title = rule?.title ?? ruleId;
+    const hadWarning = state.guild.warnings.length > 0;
+    state.guild.breaches.push(ruleId);
+    if (!state.guild.warnings.includes(ruleId)) state.guild.warnings.push(ruleId);
+    state.guild.standing -= 5;
+    addMemoryTag(state, `guild_breach_${ruleId}`);
+    if (!hadWarning) {
+      const message =
+        `${GUILD_NAME} formally warns the dungeon: "${title}" broken — ${detail} `
+        + 'Once is an education. Twice is a decision.';
+      pushEvent('guild_warning', message, ENTRANCE_ROOM_ID, { ruleId });
+      log(state, message, 'system');
+      fireStoryBeat(state, 'first_warning');
+      storyletDue = true;
+      return;
+    }
+    const message =
+      `${GUILD_NAME} records another breach: "${title}" — ${detail}`;
+    pushEvent('guild_breach', message, ENTRANCE_ROOM_ID, { ruleId });
+    log(state, message, 'system');
+    storyletDue = true;
+    if (!state.guild.enforcementActive && state.time >= enforcementCooldownUntil) {
+      spawnEnforcementTeam(ruleId);
+    } else if (state.guild.enforcementActive) {
+      log(state, 'The enforcement team is already in the dungeon. The Concord takes notes.', 'system');
+    } else {
+      log(
+        state,
+        `The Concord is still regrouping; enforcement cannot return for ${Math.ceil(enforcementCooldownUntil - state.time)}s. This breach is filed, not forgotten.`,
+        'system',
+      );
+    }
+  }
+
+  /** Track gate mode episodes for way_open / toll_limit detection. */
+  function noteGateMode(): void {
+    const gate = state.resonance.gatekeeper;
+    const active = gate.mode !== 'open' && state.time < gate.until;
+    if (active && gate.mode === 'locked') {
+      if (gateLockedSince === null) {
+        gateLockedSince = state.time;
+        wayOpenBreachThisLock = false;
+      }
+    } else {
+      gateLockedSince = null;
+      wayOpenBreachThisLock = false;
+    }
+    if (active && gate.mode === 'tolled') {
+      if (gateTolledSince === null) {
+        gateTolledSince = state.time;
+        tollDpThisEpisode = 0;
+        tollBreachThisEpisode = false;
+      }
+    } else {
+      gateTolledSince = null;
+      tollDpThisEpisode = 0;
+      tollBreachThisEpisode = false;
+    }
+  }
+
+  /** Collect toll DP, tracking the per-episode total for toll_limit. */
+  function collectToll(dp: number): void {
+    if (dp <= 0) return;
+    state.dp += dp;
+    noteGateMode();
+    if (gateTolledSince !== null) {
+      tollDpThisEpisode += dp;
+      if (tollDpThisEpisode > GUILD_TUNING.tollIncomeCapDp && !tollBreachThisEpisode) {
+        tollBreachThisEpisode = true;
+        registerBreach(
+          'toll_limit',
+          `the threshold collected ${tollDpThisEpisode} DP in one tolling stretch (limit ${GUILD_TUNING.tollIncomeCapDp}).`,
+        );
+      }
+    }
+  }
+
+  /** Per-substep guild timers: continuous lock/toll rule detection. */
+  function guildTimers(): void {
+    noteGateMode();
+    if (!state.guild.rulesKnown) return;
+    if (
+      gateLockedSince !== null
+      && !wayOpenBreachThisLock
+      && state.time - gateLockedSince > GUILD_TUNING.wayOpenLockedSeconds
+    ) {
+      wayOpenBreachThisLock = true;
+      registerBreach(
+        'way_open',
+        `the entrance gate stayed locked for over ${GUILD_TUNING.wayOpenLockedSeconds} seconds.`,
+      );
+    }
+    if (
+      gateTolledSince !== null
+      && !tollBreachThisEpisode
+      && state.time - gateTolledSince > GUILD_TUNING.tollContinuousSeconds
+    ) {
+      tollBreachThisEpisode = true;
+      registerBreach(
+        'toll_limit',
+        `the threshold stayed tolled for over ${GUILD_TUNING.tollContinuousSeconds} seconds.`,
+      );
     }
   }
 
@@ -712,9 +1031,87 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const aliveMonsters = () => state.monsters.filter((m) => m.alive);
 
   function adjacentReadyRooms(room: Room): Room[] {
+    // The tutorial alcove is off the adventurer graph entirely: nobody
+    // paths into, out of, or through it.
+    if (room.kind === 'tutorial') return [];
     return readyRooms().filter(
-      (r) => Math.abs(r.x - room.x) + Math.abs(r.z - room.z) === 1,
+      (r) => r.kind !== 'tutorial'
+        && Math.abs(r.x - room.x) + Math.abs(r.z - room.z) === 1,
     );
+  }
+
+  /** BFS graph distances from a room over ready, non-tutorial rooms. */
+  function graphDistances(fromId: string): Map<string, number> {
+    const dist = new Map<string, number>([[fromId, 0]]);
+    const queue = [fromId];
+    while (queue.length > 0) {
+      const current = roomById(queue.shift()!);
+      if (!current) continue;
+      for (const next of adjacentReadyRooms(current)) {
+        if (dist.has(next.id)) continue;
+        dist.set(next.id, (dist.get(current.id) ?? 0) + 1);
+        queue.push(next.id);
+      }
+    }
+    return dist;
+  }
+
+  /**
+   * Core relocation: whenever excavation completes, the core moves to
+   * the ready room with the greatest graph distance from the entrance
+   * (tie: most recently built). Entrance and tutorial are never
+   * targets; unreachable rooms are never targets, so an
+   * entrance-to-core path always exists. The vacated room becomes a
+   * generic chamber with contents and sealed status preserved.
+   */
+  function relocateCore(): void {
+    const distances = graphDistances(ENTRANCE_ROOM_ID);
+    let target: Room | undefined;
+    let bestDist = -1;
+    let bestOrder = -1;
+    for (const room of readyRooms()) {
+      if (room.kind === 'entrance' || room.kind === 'tutorial') continue;
+      const dist = distances.get(room.id);
+      if (dist === undefined) continue;
+      const order = room.builtOrder ?? 0;
+      if (dist > bestDist || (dist === bestDist && order > bestOrder)) {
+        target = room;
+        bestDist = dist;
+        bestOrder = order;
+      }
+    }
+    if (!target || target.id === state.coreRoomId) return;
+    const from = roomById(state.coreRoomId);
+    const fromId = state.coreRoomId;
+    if (from) {
+      from.kind = 'chamber';
+      from.name = from.baseName ?? 'Vacated Chamber';
+      from.baseName = undefined;
+      from.tags = from.tags.filter((t) => t !== 'core' && t !== 'crystal');
+      if (!from.tags.includes('vacated')) from.tags.push('vacated');
+    }
+    target.baseName = target.name;
+    target.kind = 'core_chamber';
+    target.name = 'Core Chamber';
+    if (!target.tags.includes('core')) target.tags.push('core');
+    if (!target.tags.includes('crystal')) target.tags.push('crystal');
+    state.coreRoomId = target.id;
+    const message =
+      `The core moves deeper: from ${from?.name ?? fromId} (${fromId}) to the farthest room, `
+      + `${target.baseName} (${target.id}), now the Core Chamber.`;
+    pushEvent('core_moved', message, target.id, {
+      fromRoomId: fromId,
+      toRoomId: target.id,
+      distance: bestDist,
+    });
+    log(state, message, 'system');
+    fireStoryBeat(state, 'core_moved_first');
+    // Adventurers re-path to the new core room (stale-path check also
+    // catches this; clearing makes party cohesion regroup at once).
+    for (const intruder of aliveIntruders()) {
+      if (intruder.goal === 'core') intruder.path = [];
+    }
+    storyletDue = true;
   }
 
   /** BFS over ready rooms; returns room ids to walk through, destination last. */
@@ -746,7 +1143,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   function roomAtPos(pos: { x: number; z: number }): Room | undefined {
     return readyRooms().find(
-      (r) => Math.abs(pos.x - r.x) < 0.5 && Math.abs(pos.z - r.z) < 0.5,
+      (r) => r.kind !== 'tutorial'
+        && Math.abs(pos.x - r.x) < 0.5 && Math.abs(pos.z - r.z) < 0.5,
     );
   }
 
@@ -795,11 +1193,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   /* ------------------------- life and death ------------------------- */
 
   function killIntruder(intruder: Intruder, cause: string): void {
+    const wasFleeing = intruder.goal === 'flee';
     intruder.alive = false;
     intruder.hp = 0;
     intruder.emotionalState = 'dead';
     intruder.path = [];
     state.stats.kills += 1;
+    state.killCount += 1;
     state.mana += 8;
     state.dp += 5;
     state.infamy += 4;
@@ -817,6 +1217,72 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     log(state, `${intruder.name} died (${cause}). The dungeon absorbs what remains: +8 mana, +5 DP.`, 'combat');
     pushEvent('kill', `${intruder.name} died (${cause}).`, intruder.roomId);
     storyletDue = true;
+    checkStoryMilestones();
+    // Guild law: killing the fleeing is a breach (enforcement
+    // combatants sent to destroy the core are exempt).
+    if (wasFleeing && !intruder.isEnforcement && !intruder.isInspector) {
+      registerBreach('fleeing_mercy', `${intruder.name} was killed while fleeing (${cause}).`);
+    }
+    checkPartyMorale(intruder.partyId);
+    checkEnforcementRepelled();
+    maybeSpawnInspector();
+  }
+
+  /**
+   * Party morale: a party breaks and flees when more than half its
+   * members are dead, or its leader is dead and it has taken losses.
+   */
+  function checkPartyMorale(partyId: string): void {
+    if (!partyId) return;
+    const members = state.intruders.filter((i) => i.partyId === partyId);
+    if (members.length <= 1) return;
+    const dead = members.filter((i) => !i.alive && i.hp <= 0).length;
+    const leaderDead = members.some((i) => i.isPartyLeader && !i.alive && i.hp <= 0);
+    const broken = dead > members.length / 2 || (leaderDead && dead >= 2);
+    if (!broken) return;
+    for (const member of members) {
+      if (!member.alive || member.goal === 'flee' || member.isInspector) continue;
+      member.goal = 'flee';
+      member.path = [];
+      member.fear = clamp(member.fear + 30, 0, 100);
+      member.emotionalState = 'terrified';
+      log(state, `${member.name}'s party is broken; they flee for the entrance!`, 'event');
+      pushEvent('fleeing', `${member.name} flees with the broken party.`, member.roomId);
+    }
+  }
+
+  /** Enforcement team fully dead or fled: consequences + cooldown. */
+  function checkEnforcementRepelled(): void {
+    if (!state.guild.enforcementActive) return;
+    const team = state.intruders.filter((i) => i.isEnforcement);
+    if (team.length === 0 || team.some((i) => i.alive)) return;
+    state.guild.enforcementActive = false;
+    state.guild.enforcementRepelled += 1;
+    state.guild.standing -= 20;
+    state.threat = clamp(state.threat + 15, 0, 100);
+    state.infamy += 10;
+    state.mana += 40;
+    state.dp += 25;
+    enforcementCooldownUntil = state.time + GUILD_TUNING.enforcementCooldownSeconds;
+    addMemoryTag(state, 'enforcement_repelled');
+    const message =
+      'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. '
+      + `Guild standing falls to ${state.guild.standing}; threat rises. `
+      + `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
+    pushEvent('guild_enforcement_repelled', message, ENTRANCE_ROOM_ID, {
+      enforcementRepelled: state.guild.enforcementRepelled,
+    });
+    log(state, message, 'system');
+    fireStoryBeat(state, 'enforcement_repelled');
+    storyletDue = true;
+  }
+
+  /** At 20 kills, exactly once, the inspector comes to call. */
+  function maybeSpawnInspector(): void {
+    if (state.killCount < INSPECTOR_KILL_THRESHOLD) return;
+    if (state.guild.inspectorVisited || state.guild.inspectorPresent) return;
+    if (state.gameOver) return;
+    spawnInspector();
   }
 
   function repelIntruder(intruder: Intruder, reason: string, spared: boolean): void {
@@ -830,6 +1296,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     log(state, `${intruder.name} ${reason}. Tales will spread above.`, 'event');
     pushEvent('intruder_left', `${intruder.name} ${reason}.`, intruder.roomId);
     storyletDue = true;
+    checkEnforcementRepelled();
   }
 
   function killMonster(monster: Monster, cause: string): void {
@@ -857,6 +1324,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     attacker?: Monster,
   ): void {
     if (!intruder.alive) return;
+    if (intruder.isInspector) {
+      // Protected envoy: unkillable. Before the rules are laid out she
+      // is simply immune; afterwards, harm attempts are a breach.
+      if (state.guild.rulesKnown) {
+        registerBreach('envoy_sanctity', `harm was attempted against ${intruder.name} (${cause}).`);
+      } else {
+        log(state, `${intruder.name} is unmoved and unharmed. The brass key at her throat glows, briefly.`, 'system');
+      }
+      return;
+    }
     intruder.hp -= dmg;
     intruder.fear = clamp(intruder.fear + 6, 0, 100);
     if (intruder.hp <= 0) {
@@ -900,14 +1377,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     currentStorylet = storylet;
     state.activeStoryletId = storylet.storylet_id;
     firedAt.set(storylet.storylet_id, state.turn);
-    const present = state.intruders.find((i) => i.alive);
+    const present = state.intruders.find((i) => i.alive && !i.isInspector);
     state.activeCharacterId = present?.characterId ?? state.activeCharacterId;
     activeStoryletExpiresAt = state.time + 60;
   }
 
   /** Ambient scene-setting feed entry (no deltas applied). */
   function ambientFeed(storylet: Storylet): void {
-    const intruder = state.intruders.find((i) => i.alive) ?? null;
+    const intruder = state.intruders.find((i) => i.alive && !i.isInspector) ?? null;
     const character =
       characters.find((c) => c.id === (intruder?.characterId ?? state.activeCharacterId)) ?? null;
     const packet = buildContextPacket(state, storylet, character, intruder, '');
@@ -957,7 +1434,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   /* ------------------------ room edit-lock -------------------------- */
 
   function lockRoom(room: Room, intruder: Intruder): void {
-    if (room.locked) return;
+    if (room.locked || room.kind === 'tutorial' || room.kind === 'entrance') return;
     room.locked = true;
     room.lockReason = `${intruder.name} has entered — this room can no longer be reshaped.`;
     log(state, `${room.name} is sealed by ${intruder.name}'s footsteps; it can no longer be edited.`, 'system');
@@ -974,6 +1451,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (!room) return `No such room to ${verb}.`;
     if (room.kind === 'entrance') {
       return `The entrance can never be reshaped, so you cannot ${verb} there.`;
+    }
+    if (room.kind === 'tutorial') {
+      return `The practice alcove is for learning, not building; you cannot ${verb} there. Practice its stations instead.`;
     }
     if (room.status === 'excavating') {
       return `${room.name} is still being excavated (${Math.ceil(room.buildRemaining)}s left); you cannot ${verb} there yet.`;
@@ -1028,7 +1508,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // rooms and the entrance. The lock seals a room's own shape, not the
     // rock beyond its walls.
     const adjacent = readyRooms().some(
-      (r) => Math.abs(r.x - x) + Math.abs(r.z - z) === 1,
+      (r) => r.kind !== 'tutorial' && Math.abs(r.x - x) + Math.abs(r.z - z) === 1,
     );
     if (!adjacent) {
       return { option, error: 'Dig next to an existing room — the dungeon grows from its own walls.', hint };
@@ -1233,6 +1713,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   /* --------------------------- arrivals ----------------------------- */
 
   function intruderGoal(intruder: Intruder): Intruder['goal'] {
+    if (intruder.isInspector) return intruder.goal;
+    if (intruder.isEnforcement && intruder.goal !== 'flee') return 'core';
     if (intruder.goal === 'flee') return 'flee';
     if (intruder.hp <= intruder.maxHp * 0.3 || intruder.fear >= 85) return 'flee';
     if (intruder.goal === 'explore') return 'explore';
@@ -1244,101 +1726,277 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function goalRoomId(intruder: Intruder): string {
     if (intruder.goal === 'flee') return ENTRANCE_ROOM_ID;
     if (intruder.goal === 'loot') {
-      return readyRooms().find((r) => r.kind === 'treasure_vault')?.id ?? CORE_ROOM_ID;
+      return readyRooms().find((r) => r.kind === 'treasure_vault')?.id ?? state.coreRoomId;
     }
-    return CORE_ROOM_ID;
+    return state.coreRoomId;
+  }
+
+  /** Archetype party members who follow a named leader. */
+  const ARCHETYPES: Array<{ name: string; role: string; fear: number; greed: number }> = [
+    { name: 'Pell', role: 'Guild Scout', fear: 20, greed: 25 },
+    { name: 'Marta', role: 'Shieldbearer', fear: 15, greed: 20 },
+    { name: 'Tommin', role: 'Torchbearer', fear: 35, greed: 15 },
+    { name: 'Sella', role: 'Trap-Runner', fear: 25, greed: 45 },
+    { name: 'Ivo', role: 'Battle-Mage', fear: 20, greed: 35 },
+    { name: 'Anke', role: 'Field Medic', fear: 30, greed: 10 },
+    { name: 'Rusk', role: 'Sellsword', fear: 10, greed: 55 },
+    { name: 'Odile', role: 'Delver', fear: 25, greed: 40 },
+  ];
+
+  function makeIntruder(partial: Partial<Intruder> & Pick<Intruder, 'name' | 'role' | 'partyId'>): Intruder {
+    const entrance = roomById(ENTRANCE_ROOM_ID)!;
+    const hp = partial.hp ?? 24;
+    return {
+      id: nextId('intruder'),
+      characterId: partial.characterId ?? `archetype_${partial.role.toLowerCase().replace(/[^a-z]+/g, '_')}`,
+      hp, maxHp: partial.maxHp ?? hp,
+      roomId: ENTRANCE_ROOM_ID,
+      fear: 25, greed: 30, suspicion: 35, trust: 30, loyalty: 40,
+      alive: true,
+      emotionalState: 'wary',
+      pos: { x: entrance.x, z: entrance.z - 0.8 },
+      heading: Math.PI, // facing +z, into the dungeon
+      goal: 'core',
+      attackCooldown: 0,
+      path: [],
+      ...partial,
+    } as Intruder;
   }
 
   /**
-   * Spawn one arriving party at the entrance. Called only when the
-   * emission-driven Bernoulli roll in substep() succeeds; composition,
-   * tolls, and fear modifiers are unchanged from the countdown era.
-   * Returns true when at least one intruder arrived.
+   * Spawn one arriving party of 3-5 at the entrance: a named-character
+   * leader (weighted pick, when one is available) plus archetype
+   * members who share the leader's goal and partyId. Called only when
+   * the emission Bernoulli roll succeeds and the 67 gate is crossed.
    */
   function spawnParty(): boolean {
-    // Gatekeeper (locked): nobody arrives until the gate reopens.
-    // (arrivalLambda is already 0 then; this is defense in depth.)
     const gate = state.resonance.gatekeeper;
     if (gate.mode === 'locked' && state.time < gate.until) return false;
-    const cap = 2 + Math.floor(state.threat / 30);
-    const alive = aliveIntruders().length;
-    if (alive >= cap || characters.length === 0) return false;
-    const partySize = Math.min(
-      1 + (state.threat >= 50 ? 1 : 0) + (state.threat >= 85 ? 1 : 0),
-      cap - alive,
-    );
+    if (!state.dungeonDiscovered) return false;
+    const cap = partyCap();
+    const alive = aliveIntruders().filter((i) => !i.isInspector).length;
+    if (cap - alive < 3) return false;
+    const partySize = Math.min(3 + Math.floor(rng() * 3), cap - alive);
     const entrance = roomById(ENTRANCE_ROOM_ID)!;
-    let spawned = 0;
+    const partyId = nextId('party');
+    const baseHp = 24 + Math.floor(state.time / 30) + Math.floor(state.threat / 8);
+
+    const presentIds = new Set(aliveIntruders().map((x) => x.characterId));
+    const leaderCharacter = pickCharacter(
+      characters.filter((c) => !presentIds.has(c.id)),
+      state,
+      rng,
+    );
+    const members: Intruder[] = [];
     for (let i = 0; i < partySize; i++) {
-      const presentIds = new Set(aliveIntruders().map((x) => x.characterId));
-      const candidates = characters.filter((c) => !presentIds.has(c.id));
-      const character = pickCharacter(candidates, state, rng);
-      if (!character) break;
-      const hp = 24 + Math.floor(state.time / 30) + Math.floor(state.threat / 8);
-      const intruder: Intruder = {
-        id: nextId('intruder'),
-        characterId: character.id,
-        name: character.name,
-        role: character.role,
-        hp, maxHp: hp,
-        roomId: ENTRANCE_ROOM_ID,
-        fear: clamp(character.fear, 0, 100),
-        greed: clamp(character.greed, 0, 100),
-        suspicion: clamp(character.suspicion, 0, 100),
-        trust: clamp(character.trust, 0, 100),
-        loyalty: clamp(character.loyalty, 0, 100),
-        alive: true,
-        emotionalState: 'wary',
-        // Just outside the entrance, in the daylight; they walk in.
-        pos: {
-          x: entrance.x + (i - (partySize - 1) / 2) * 0.25,
-          z: entrance.z - 0.8,
-        },
-        heading: Math.PI, // facing +z, into the dungeon
-        goal: 'core',
-        attackCooldown: 0,
-        path: [],
+      let intruder: Intruder;
+      if (i === 0 && leaderCharacter) {
+        intruder = makeIntruder({
+          name: leaderCharacter.name,
+          role: leaderCharacter.role,
+          partyId,
+          characterId: leaderCharacter.id,
+          isPartyLeader: true,
+          hp: baseHp,
+          fear: clamp(leaderCharacter.fear, 0, 100),
+          greed: clamp(leaderCharacter.greed, 0, 100),
+          suspicion: clamp(leaderCharacter.suspicion, 0, 100),
+          trust: clamp(leaderCharacter.trust, 0, 100),
+          loyalty: clamp(leaderCharacter.loyalty, 0, 100),
+        });
+        if (!state.charactersMet.includes(leaderCharacter.id)) {
+          state.charactersMet.push(leaderCharacter.id);
+        }
+        const role = leaderCharacter.role.toLowerCase();
+        for (const entry of INTRUDER_ROLE_DISCOVERIES) {
+          if (role.includes(entry.match)) {
+            discoverElements(state, entry.elements, `meeting ${leaderCharacter.name} the ${leaderCharacter.role}`);
+          }
+        }
+      } else {
+        const archetype = ARCHETYPES[Math.floor(rng() * ARCHETYPES.length)];
+        const hp = Math.round(baseHp * (0.75 + rng() * 0.15));
+        intruder = makeIntruder({
+          name: archetype.name,
+          role: archetype.role,
+          partyId,
+          isPartyLeader: i === 0,
+          hp,
+          fear: archetype.fear,
+          greed: archetype.greed,
+        });
+      }
+      intruder.pos = {
+        x: entrance.x + (i - (partySize - 1) / 2) * 0.25,
+        z: entrance.z - 0.8,
       };
       if (resAtLeast('threshold_entrance', 30)) intruder.fear = clamp(intruder.fear + 5, 0, 100);
       if (resAtLeast('jumping_repeatedly', 90)) intruder.fear = clamp(intruder.fear + 8, 0, 100);
-      intruder.goal = intruderGoal(intruder);
-      intruder.path = bfsPath(ENTRANCE_ROOM_ID, goalRoomId(intruder));
+      members.push(intruder);
       state.intruders.push(intruder);
-      spawned += 1;
-      log(state, `${character.name} the ${character.role} appears at the dungeon entrance.`, 'event');
-      // Meeting an intruder teaches what they carry: a paladin's holy
-      // water, a bard's pun essence, a thief's shadow silk, ...
-      const role = character.role.toLowerCase();
-      for (const entry of INTRUDER_ROLE_DISCOVERIES) {
-        if (role.includes(entry.match)) {
-          discoverElements(state, entry.elements, `meeting ${character.name} the ${character.role}`);
-        }
-      }
+      log(state, `${intruder.name} the ${intruder.role} appears at the dungeon entrance.`, 'event');
     }
-    if (spawned === 0) return false;
-    // Gatekeeper tolls and entrance-obsession income; attuned entrance
-    // sometimes shakes arrivals down on its own.
+    // Party cohesion: one goal for the whole party, set by the leader.
+    const leader = members[0];
+    leader.goal = intruderGoal(leader);
+    for (const member of members) {
+      member.goal = leader.goal;
+      member.path = bfsPath(ENTRANCE_ROOM_ID, goalRoomId(member));
+    }
+    state.activeCharacterId = leaderCharacter?.id ?? state.activeCharacterId;
+
     let tollDp = 0;
-    if (gate.mode === 'tolled' && state.time < gate.until) tollDp += 6 * spawned;
+    if (gate.mode === 'tolled' && state.time < gate.until) tollDp += 6 * partySize;
     if (resAtLeast('threshold_entrance', 90)) tollDp += 8;
     if (resAtLeast('threshold_entrance', 30) && rng() < 0.5) tollDp += 5;
     if (tollDp > 0) {
-      state.dp += tollDp;
+      collectToll(tollDp);
       log(state, `The threshold collects its due: +${tollDp} DP in tolls.`, 'event');
       pushEvent('resonance_verb', `The gatekeeper collects +${tollDp} DP in tolls.`, ENTRANCE_ROOM_ID);
     }
     pushEvent(
       'arrival',
-      spawned === 1 ? 'An intruder arrives at the entrance.' : `A party of ${spawned} arrives at the entrance.`,
+      `A party of ${partySize} arrives at the entrance, led by ${leader.name}.`,
       ENTRANCE_ROOM_ID,
+      { partyId, partySize },
     );
+    fireStoryBeat(state, 'first_party');
     storyletDue = true;
     return true;
   }
 
+  /** The inspector walks in alone, delivers the rules, and leaves. */
+  function spawnInspector(): void {
+    const entrance = roomById(ENTRANCE_ROOM_ID)!;
+    const partyId = nextId('party');
+    const inspector = makeIntruder({
+      name: INSPECTOR_NAME,
+      role: INSPECTOR_ROLE,
+      partyId,
+      characterId: 'guild_inspector',
+      isPartyLeader: true,
+      isInspector: true,
+      hp: 999,
+      maxHp: 999,
+      fear: 0, greed: 0, suspicion: 60, trust: 40, loyalty: 100,
+      goal: 'explore',
+    });
+    inspector.pos = { x: entrance.x, z: entrance.z - 0.8 };
+    // She walks to the first room beyond the entrance and speaks there;
+    // the voice of the Concord carries to the core.
+    const beyond = bfsPath(ENTRANCE_ROOM_ID, state.coreRoomId)[0] ?? ENTRANCE_ROOM_ID;
+    inspector.path = beyond === ENTRANCE_ROOM_ID ? [] : [beyond];
+    state.intruders.push(inspector);
+    state.guild.inspectorVisited = true;
+    state.guild.inspectorPresent = true;
+    inspectorPhase = 'arriving';
+    inspectorDeliverAt = state.time + 20;
+    const message = `${INSPECTOR_NAME} of ${GUILD_NAME} arrives at the entrance, alone, ledger in hand.`;
+    pushEvent('guild_inspector', message, ENTRANCE_ROOM_ID, { partyId });
+    log(state, message, 'system');
+    fireStoryBeat(state, 'inspector_arrives');
+    storyletDue = true;
+  }
+
+  /** Inspector delivery + departure, driven from the substep. */
+  function inspectorStep(): void {
+    const inspector = state.intruders.find((i) => i.alive && i.isInspector);
+    if (!inspector) {
+      if (state.guild.inspectorPresent) state.guild.inspectorPresent = false;
+      return;
+    }
+    if (inspectorPhase === 'arriving') {
+      const arrived = inspector.path.length === 0 && inspector.roomId !== ENTRANCE_ROOM_ID;
+      if (arrived || state.time >= inspectorDeliverAt) {
+        inspectorPhase = 'delivering';
+        inspectorDeliverAt = state.time + 3;
+        inspector.goal = 'explore';
+        inspector.path = [];
+        const lines = GUILD_RULES.map((r) => `${r.title}: ${r.text}`).join(' ');
+        const message = `${INSPECTOR_NAME} lays out the rules of ${GUILD_NAME}. ${lines}`;
+        pushEvent('guild_rules', message, inspector.roomId);
+        log(state, message, 'narrative');
+        state.narrativeFeed.push({
+          turn: state.turn,
+          time: state.time,
+          storyletId: 'guild_inspection',
+          title: 'The Inspector Calls',
+          narration: `${INSPECTOR_NAME} reads the Concord's rules aloud to the stone.`,
+          dialogue: [{
+            speakerName: INSPECTOR_NAME,
+            text: 'The way stays open. The fleeing go free. Envoys are sacred. Tolls stay fair. The dead are not used. Break one and we warn you; break another and Captain Brandt comes to unmake you.',
+            emotionalState: 'wary',
+          }],
+          matchedOutcome: 'GUILD_RULES',
+        });
+        if (state.narrativeFeed.length > 150) {
+          state.narrativeFeed.splice(0, state.narrativeFeed.length - 150);
+        }
+        state.guild.rulesKnown = true;
+        fireStoryBeat(state, 'inspector_rules');
+        storyletDue = true;
+      }
+    } else if (inspectorPhase === 'delivering' && state.time >= inspectorDeliverAt) {
+      inspectorPhase = 'leaving';
+      inspector.goal = 'flee';
+      inspector.path = bfsPath(inspector.roomId, ENTRANCE_ROOM_ID);
+      log(state, `${INSPECTOR_NAME} closes the ledger and leaves. The dungeon is registered.`, 'system');
+    } else if (inspectorPhase === 'leaving') {
+      const entrance = roomById(ENTRANCE_ROOM_ID)!;
+      if (
+        inspector.roomId === ENTRANCE_ROOM_ID
+        && Math.hypot(inspector.pos.x - entrance.x, inspector.pos.z - entrance.z) < 0.2
+      ) {
+        inspector.alive = false;
+        inspector.path = [];
+        state.guild.inspectorPresent = false;
+        inspectorPhase = 'done';
+        pushEvent('guild_inspector_left', `${INSPECTOR_NAME} departs into the daylight.`, ENTRANCE_ROOM_ID);
+        log(state, `${INSPECTOR_NAME} departs into the daylight.`, 'system');
+      }
+    }
+  }
+
+  /** Elite enforcement team of 5, objective: destroy the core. */
+  function spawnEnforcementTeam(ruleId: string): void {
+    const entrance = roomById(ENTRANCE_ROOM_ID)!;
+    const partyId = nextId('party');
+    const roles = ['Concord Enforcer', 'Concord Shieldwall', 'Concord Sapper', 'Concord Marksman', 'Concord Chaplain'];
+    const names = [ENFORCEMENT_CAPTAIN_NAME, 'Sergeant Hulda Moss', 'Piotr Vane', 'Wrenna Cole', 'Brother Anselm'];
+    for (let i = 0; i < 5; i++) {
+      const hp = i === 0 ? 130 : 95 + Math.floor(rng() * 20);
+      const member = makeIntruder({
+        name: names[i],
+        role: i === 0 ? 'Enforcement Captain' : roles[i],
+        partyId,
+        characterId: `enforcement_${i}`,
+        isPartyLeader: i === 0,
+        isEnforcement: true,
+        hp,
+        fear: 5, greed: 0, suspicion: 80, trust: 0, loyalty: 100,
+        goal: 'core',
+      });
+      member.pos = { x: entrance.x + (i - 2) * 0.25, z: entrance.z - 0.8 };
+      member.path = bfsPath(ENTRANCE_ROOM_ID, state.coreRoomId);
+      state.intruders.push(member);
+      log(state, `${member.name} the ${member.role} appears at the dungeon entrance.`, 'event');
+    }
+    state.guild.enforcementActive = true;
+    state.guild.standing -= 10;
+    state.threat = clamp(state.threat + 10, 0, 100);
+    const message =
+      `${GUILD_NAME} dispatches an enforcement team of 5, led by ${ENFORCEMENT_CAPTAIN_NAME}, `
+      + `to destroy the core (breach: ${ruleId}).`;
+    pushEvent('guild_enforcement', message, ENTRANCE_ROOM_ID, { partyId, ruleId });
+    log(state, message, 'system');
+    fireStoryBeat(state, 'enforcement');
+    storyletDue = true;
+  }
+
   /** Concurrent intruder cap, by threat. */
   function partyCap(): number {
-    return 2 + Math.floor(state.threat / 30);
+    // Parties of 3-5: room for roughly two parties, more as threat grows.
+    return 10 + Math.floor(state.threat / 25);
   }
 
   /**
@@ -1350,7 +2008,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    */
   function arrivalRoll(dt: number): void {
     if (state.time - lastArrivalAt < EMISSION_CONFIG.refractorySeconds) return;
-    if (aliveIntruders().length >= partyCap()) return;
+    if (!state.dungeonDiscovered) return;
+    if (partyCap() - aliveIntruders().filter((i) => !i.isInspector).length < 3) return;
     const lambda = arrivalLambda(state);
     if (lambda <= 0) return;
     const p = 1 - Math.exp(-lambda * dt);
@@ -1374,7 +2033,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // First footsteps seal the room against editing forever.
     lockRoom(room, intruder);
     if (
-      (room.traps > 0 || room.kind === 'trap_room')
+      !intruder.isInspector
+      && room.trapArmed !== false
+      && (room.traps > 0 || room.kind === 'trap_room')
       && state.time >= room.trapCooldownUntil
     ) {
       // Attuned ceiling/jumping: falling rocks and thump-timed traps.
@@ -1433,13 +2094,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       && Math.hypot(intruder.pos.x - entrance.x, intruder.pos.z - entrance.z) < 0.15
     ) {
       const gate = state.resonance.gatekeeper;
-      if (gate.mode === 'locked' && state.time < gate.until) {
+      if (
+        gate.mode === 'locked' && state.time < gate.until
+        && !intruder.isInspector && !intruder.isEnforcement
+      ) {
         // The gatekeeper holds: they claw at a gate that will not open.
+        // (Concord envoys and enforcers carry brass keys; locks do not hold them.)
         intruder.emotionalState = 'terrified';
         return;
       }
-      if (gate.mode === 'tolled' && state.time < gate.until) {
-        state.dp += 4;
+      if (gate.mode === 'tolled' && state.time < gate.until && !intruder.isInspector) {
+        collectToll(4);
         log(state, `${intruder.name} pays the gatekeeper's toll to leave: +4 DP.`, 'event');
       }
       repelIntruder(intruder, 'flees screaming into the daylight', false);
@@ -1447,8 +2112,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
 
     // Fight the nearest hostile monster sharing the room (either faction).
+    // The inspector never fights; she observes, and the dungeon knows better.
     const hostiles = aliveMonsters().filter((m) => m.roomId === intruder.roomId);
-    if (hostiles.length > 0 && intruder.goal !== 'flee') {
+    if (hostiles.length > 0 && intruder.goal !== 'flee' && !intruder.isInspector) {
       hostiles.sort(
         (a, b) =>
           Math.hypot(a.pos.x - intruder.pos.x, a.pos.z - intruder.pos.z)
@@ -1457,8 +2123,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const target = hostiles[0];
       intruder.heading = headingToward(intruder.pos, target.pos);
       if (intruder.attackCooldown <= 0) {
-        intruder.attackCooldown = 1.6;
-        const dmg = 2 + Math.floor(rng() * 5);
+        intruder.attackCooldown = intruder.isEnforcement ? 1.2 : 1.6;
+        const dmg = intruder.isEnforcement
+          ? 6 + Math.floor(rng() * 6)
+          : 2 + Math.floor(rng() * 5);
         log(state, `${intruder.name} hits ${target.name} for ${dmg}.`, 'combat');
         damageMonster(target, dmg, `slain by ${intruder.name}`);
       }
@@ -1466,24 +2134,39 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
 
     // In the core chamber with no defenders: strike the core.
-    if (intruder.roomId === CORE_ROOM_ID && intruder.goal === 'core') {
-      const core = roomById(CORE_ROOM_ID)!;
+    if (intruder.roomId === state.coreRoomId && intruder.goal === 'core') {
+      const core = roomById(state.coreRoomId)!;
       const offset = offsetFor(intruder.id);
       moveToward(intruder, { x: core.x + offset.x, z: core.z + offset.z }, 0.45 * dt);
       if (intruder.attackCooldown <= 0) {
         intruder.attackCooldown = 2;
-        const dmg = 2 + Math.floor(rng() * 3);
+        const dmg = intruder.isEnforcement
+          ? 6 + Math.floor(rng() * 5)
+          : 2 + Math.floor(rng() * 3);
         state.coreHp -= dmg;
         state.threat = clamp(state.threat + 1, 0, 100);
         intruder.fear = clamp(intruder.fear + 2, 0, 100);
         log(state, `${intruder.name} strikes the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`, 'combat');
-        pushEvent('core_attack', `${intruder.name} strikes the core for ${dmg}!`, CORE_ROOM_ID);
+        pushEvent('core_attack', `${intruder.name} strikes the core for ${dmg}!`, state.coreRoomId);
       }
       return;
     }
 
+    // Party cohesion: members who fall more than two rooms behind the
+    // leader regroup on the leader instead of pressing on alone.
+    let cohesionRoomId: string | null = null;
+    if (!intruder.isPartyLeader && intruder.goal !== 'flee' && !intruder.isInspector) {
+      const leader = state.intruders.find(
+        (i) => i.partyId === intruder.partyId && i.isPartyLeader && i.alive,
+      );
+      if (leader && leader.goal !== 'flee' && leader.roomId !== intruder.roomId) {
+        const dist = graphDistances(intruder.roomId).get(leader.roomId);
+        if (dist !== undefined && dist > 2) cohesionRoomId = leader.roomId;
+      }
+    }
+
     // Path toward the goal; recompute when it no longer leads there.
-    const destination = goalRoomId(intruder);
+    const destination = cohesionRoomId ?? goalRoomId(intruder);
     const pathStale =
       intruder.path.length === 0
       || intruder.path[intruder.path.length - 1] !== destination
@@ -1507,7 +2190,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     ) {
       intruder.path = [];
     }
-    if (intruder.goal === 'explore' && intruder.path.length === 0) {
+    if (intruder.goal === 'explore' && intruder.path.length === 0 && !intruder.isInspector) {
       // Arrived while exploring; re-evaluate from here.
       intruder.goal = intruderGoal({ ...intruder, goal: 'core' });
       intruder.path = bfsPath(intruder.roomId, goalRoomId(intruder));
@@ -1525,7 +2208,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ? { x: entrance.x, z: entrance.z }
         : { x: currentRoom.x + offset.x, z: currentRoom.z + offset.z };
     }
-    const speed = currentRoom.kind === 'locked_gate' ? 0.225 : 0.45;
+    const speed = currentRoom.kind === 'locked_gate'
+      ? 0.225
+      : intruder.isEnforcement ? 0.55 : 0.45;
     moveToward(intruder, target, speed * dt);
 
     const entered = roomAtPos(intruder.pos);
@@ -1592,22 +2277,25 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         moveToward(monster, defenders[0].pos, 0.5 * dt);
         return;
       }
-      if (monster.roomId === CORE_ROOM_ID) {
+      if (monster.roomId === state.coreRoomId) {
         if (monster.attackCooldown <= 0) {
           monster.attackCooldown = 2;
           const dmg = 2 + Math.floor(rng() * 3);
           state.coreHp -= dmg;
           log(state, `${monster.name} claws at the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`, 'combat');
-          pushEvent('core_attack', `${monster.name} claws at the core for ${dmg}!`, CORE_ROOM_ID);
+          pushEvent('core_attack', `${monster.name} claws at the core for ${dmg}!`, state.coreRoomId);
         }
         return;
       }
-      monsterMoveTowardRoom(monster, CORE_ROOM_ID, dt);
+      monsterMoveTowardRoom(monster, state.coreRoomId, dt);
       return;
     }
 
     // Dungeon monster: fight intruders and rivals in the room first.
-    const intruderTargets = aliveIntruders().filter((i) => i.roomId === monster.roomId);
+    // The inspector is never a target; marked intruders come first.
+    const intruderTargets = aliveIntruders()
+      .filter((i) => i.roomId === monster.roomId && !i.isInspector)
+      .sort((a, b) => Number(b.marked ?? false) - Number(a.marked ?? false));
     const rivalTargets = aliveMonsters().filter(
       (m) => m.faction === 'rival' && m.roomId === monster.roomId,
     );
@@ -1622,10 +2310,30 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return;
     }
 
-    // Hunt: an intruder (or rival) in an adjacent room draws it over.
+    // Commands (click-manipulate): follow the core wherever it seats,
+    // hunt the nearest intruder anywhere, guard home.
+    const command = monster.command ?? 'guard';
+    if (command === 'follow') {
+      monsterMoveTowardRoom(monster, state.coreRoomId, dt);
+      return;
+    }
+    if (command === 'hunt') {
+      const distances = graphDistances(monster.roomId);
+      const prey = aliveIntruders()
+        .filter((i) => !i.isInspector && distances.has(i.roomId))
+        .sort((a, b) =>
+          (distances.get(a.roomId) ?? 99) - (distances.get(b.roomId) ?? 99)
+          || Number(b.marked ?? false) - Number(a.marked ?? false))[0];
+      if (prey) {
+        monsterMoveTowardRoom(monster, prey.roomId, dt);
+        return;
+      }
+    }
+
+    // Guard instinct: an intruder (or rival) in an adjacent room draws it over.
     const neighbourIds = new Set(adjacentReadyRooms(currentRoom).map((r) => r.id));
     const preyRoom =
-      aliveIntruders().find((i) => neighbourIds.has(i.roomId))?.roomId
+      aliveIntruders().find((i) => neighbourIds.has(i.roomId) && !i.isInspector)?.roomId
       ?? aliveMonsters().find(
         (m) => m.faction === 'rival' && neighbourIds.has(m.roomId),
       )?.roomId;
@@ -1679,6 +2387,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Obsessed fungal: spore trails sting intruders in fungal rooms.
     if (fungalResonance() >= 90) {
       for (const intruder of [...aliveIntruders()]) {
+        if (intruder.isInspector) continue;
         const room = roomById(intruder.roomId);
         if (room && (room.kind === 'fungal_cavern' || room.tags.includes('fungal'))) {
           intruder.hp -= 0.4 * dt;
@@ -1697,17 +2406,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         log(state, 'Somewhere, an intruder looks up at the ceiling. They all do, now.', 'event');
       }
     }
-    if (!aliveIntruders().some((i) => i.roomId === CORE_ROOM_ID)) {
+    if (!aliveIntruders().some((i) => i.roomId === state.coreRoomId && !i.isInspector)) {
       state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 0.05 * dt);
     }
 
-    // Excavation progress and delving discoveries.
+    // Excavation progress and delving discoveries. Each completion
+    // reseats the core in the farthest room from the entrance.
     for (const room of state.rooms.filter((r) => r.status === 'excavating')) {
       room.buildRemaining -= dt;
       if (room.buildRemaining <= 0) {
         room.buildRemaining = 0;
         room.status = 'ready';
+        room.builtOrder = ++buildOrderCounter;
         applyDiscovery(room);
+        relocateCore();
       }
     }
 
@@ -1724,7 +2436,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.time < room.effectCooldownUntil) continue;
       room.effectCooldownUntil = state.time + 10;
       const victims: Array<Intruder | Monster> = [
-        ...aliveIntruders().filter((i) => i.roomId === room.id),
+        ...aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector),
         ...aliveMonsters().filter((m) => m.roomId === room.id),
       ];
       pushEvent('hazard_vent', `The hazard vent in ${room.name} erupts!`, room.id);
@@ -1744,14 +2456,116 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
 
+    guildTimers();
+    inspectorStep();
     claimContestedRooms();
     storyletBeat();
+    checkStoryMilestones();
     checkTagDiscoveries();
     // Emission is recomputed every tick; band crossings whisper.
     updateEmission();
     if (checkEndings(state)) {
       pushEvent('ending', `Ending reached: ${state.ending}.`);
     }
+  }
+
+
+  /* --------------------- click-manipulate ------------------------- */
+
+  function manipulateCooldown(key: string, seconds: number): string | null {
+    const until = manipulateCooldownUntil.get(key) ?? 0;
+    if (state.time < until) {
+      return `Still resonating (${Math.ceil(until - state.time)}s left).`;
+    }
+    manipulateCooldownUntil.set(key, state.time + seconds);
+    return null;
+  }
+
+  /** Harvest a room's delving discovery. Caller checks sealed/cooldown. */
+  function harvestRoom(room: Room): ActionResult {
+    if (room.kind === 'tutorial') {
+      return fail('The practice alcove yields nothing but lessons. Practice a station instead.');
+    }
+    if (room.kind === 'entrance') return fail('The entrance has nothing to harvest but daylight.');
+    if (room.status === 'excavating') return fail(`${room.name} is still being excavated.`);
+    if (room.locked) {
+      return fail(`${room.name} is sealed: ${room.lockReason ?? 'an intruder has entered it.'} You cannot harvest there.`);
+    }
+    if (room.contested) return fail(`${room.name} is contested by the rival dungeon; claim it first.`);
+    if (state.time < (room.harvestReadyAt ?? 0)) {
+      return fail(`${room.name} is picked clean for now (${Math.ceil((room.harvestReadyAt ?? 0) - state.time)}s to regrow).`);
+    }
+    const yields: Record<string, { mana: number; dp: number; what: string }> = {
+      minerals: { mana: 12, dp: 0, what: 'glittering mineral flecks' },
+      fungal_grotto: { mana: 8, dp: 0, what: 'a flush of pale mushrooms' },
+      treasure_cache: { mana: 0, dp: 10, what: 'forgotten coinage' },
+      ancient_ruins: { mana: 0, dp: 6, what: 'carved fragments the surface would pay for' },
+      buried_relic: { mana: 8, dp: 0, what: 'residual relic-light' },
+      hazard: { mana: 0, dp: 4, what: 'bottled vent-heat' },
+      empty: { mana: 3, dp: 0, what: 'seep-water and loose stone' },
+    };
+    const y = yields[room.discovery ?? 'empty'] ?? yields.empty;
+    room.harvestReadyAt = state.time + 60;
+    state.mana += y.mana;
+    state.dp += y.dp;
+    const message =
+      `Harvested ${room.name}: ${y.what}`
+      + `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} DP` : ''}. It will regrow in 60s.`;
+    log(state, message, 'event');
+    pushEvent('harvest', message, room.id);
+    return ok(message);
+  }
+
+  function inspectRoom(room: Room): ActionResult {
+    const monstersHere = aliveMonsters().filter((m) => m.roomId === room.id);
+    const intrudersHere = aliveIntruders().filter((i) => i.roomId === room.id);
+    const bits = [
+      `${room.name} (${room.kind.replace(/_/g, ' ')}) at (${room.x}, ${room.z})`,
+      room.id === state.coreRoomId ? 'the core is seated here' : null,
+      room.status === 'excavating' ? `excavating (${Math.ceil(room.buildRemaining)}s left)` : null,
+      room.locked ? 'sealed against editing' : 'editable',
+      room.traps > 0 ? `${room.traps} trap(s)${room.trapArmed === false ? ', disarmed' : ', armed'}` : 'no traps',
+      room.discovery ? `delving find: ${room.discovery.replace(/_/g, ' ')}` : null,
+      room.contested ? 'contested by the rival dungeon' : null,
+      monstersHere.length ? `monsters: ${monstersHere.map((m) => m.name).join(', ')}` : null,
+      intrudersHere.length ? `adventurers: ${intrudersHere.map((i) => i.name).join(', ')}` : null,
+      room.kind === 'tutorial'
+        ? `stations: ${Object.entries(state.tutorial.stations).map(([k, v]) => `${k}${v ? ' done' : ''}`).join(', ')}`
+        : null,
+    ].filter(Boolean);
+    return ok(`${bits.join('; ')}.`);
+  }
+
+  /** Gate/entrance manipulation: cycle or set open/tolled/locked. */
+  function manipulateGate(action: string | undefined): ActionResult {
+    const gate = state.resonance.gatekeeper;
+    const current = gate.mode !== 'open' && state.time >= gate.until ? 'open' : gate.mode;
+    let next: 'open' | 'tolled' | 'locked';
+    if (!action || action === 'cycle' || action === 'gatekeeper' || action === 'toggle'
+      || action === 'gate-cycle' || action === 'gatekeeper-cycle') {
+      next = current === 'open' ? 'tolled' : current === 'tolled' ? 'locked' : 'open';
+    } else if (action === 'open') next = 'open';
+    else if (action === 'tolled' || action === 'toll') next = 'tolled';
+    else if (action === 'locked' || action === 'lock' || action === 'close') next = 'locked';
+    else return fail(`Unknown gate action: ${action}. Use cycle, open, tolled, or locked.`);
+    if (next === 'open' && current === 'open') {
+      return ok('The entrance gate already stands open.');
+    }
+    const cost = 4;
+    if (state.mana < cost) return fail(`Not enough mana: working the gate costs ${cost} mana.`);
+    spendMana(cost);
+    gate.mode = next;
+    gate.until = next === 'open' ? 0 : state.time + GUILD_TUNING.gateManipulateSeconds;
+    noteGateMode();
+    accrueResonanceAction('rusty_hinges', 0.8);
+    const message = next === 'tolled'
+      ? `The gatekeeper tolls the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: arrivals and the fleeing pay in DP.`
+      : next === 'locked'
+        ? `The gatekeeper locks the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: nobody arrives, nobody leaves.`
+        : 'The gatekeeper stands aside; the entrance is open.';
+    pushEvent('gate', message, ENTRANCE_ROOM_ID, { mode: next });
+    log(state, message, 'system');
+    return ok(message);
   }
 
   /* ------------------------- player actions ------------------------- */
@@ -1804,6 +2618,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ? ` Discovered: ${discovered.join(', ')} — now combinable.`
         : '';
       log(state, `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`, 'event');
+      if (item.id === 'corpse') {
+        registerBreach('no_desecration', 'an intruder corpse was absorbed instead of returned.');
+      }
+      markTutorialStation('absorb');
       notify();
       return ok(`Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}${discoveryNote}`);
     },
@@ -1816,7 +2634,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     buildAt(optionId, x, z) {
       const { option, error, hint } = validatePlacement(optionId, x, z);
       if (error || !option) return { ok: false, message: error ?? 'Cannot dig there.', hint };
-      state.mana -= option.manaCost;
+      spendMana(option.manaCost);
       state.dp -= option.dpCost;
       const sameKind = state.rooms.filter((r) => r.kind === option.kind).length;
       const buildTotal = 6 + option.manaCost / 5;
@@ -1849,6 +2667,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       log(state, message, 'build');
       pushEvent('excavation_started', message, room.id);
       accrueResonanceAction('loose_rocks', 0.7);
+      markTutorialStation('dig');
       notify();
       return { ok: true, message, roomId: room.id, hint };
     },
@@ -1860,7 +2679,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     candidateCells() {
       const seen = new Set<string>();
       const cells: Array<{ x: number; z: number; hint: DigHint }> = [];
-      for (const room of readyRooms()) {
+      for (const room of readyRooms().filter((r) => r.kind !== 'tutorial')) {
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
           const x = room.x + dx;
           const z = room.z + dz;
@@ -1887,14 +2706,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.mana < TRAP_MANA_COST || state.dp < TRAP_DP_COST) {
         return fail(`Not enough resources: a trap costs ${TRAP_MANA_COST} mana / ${TRAP_DP_COST} DP.`);
       }
-      state.mana -= TRAP_MANA_COST;
+      spendMana(TRAP_MANA_COST);
       state.dp -= TRAP_DP_COST;
       room.traps += 1;
+      room.trapArmed = true;
       gainAffinity(state, 'Trap_Architecture', 1);
       const message = `Trap set in ${room.name} (${room.traps}/${MAX_TRAPS_PER_ROOM}).`;
       log(state, message, 'build');
       pushEvent('trap_placed', message, room.id);
       accrueResonanceAction('rusty_hinges', 0.7);
+      markTutorialStation('trap');
       notify();
       return ok(message);
     },
@@ -1918,8 +2739,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.gameOver) return fail('The game is over.');
       const room = roomById(roomId);
       if (!room) return fail('No such room to repurpose.');
-      if (room.id === CORE_ROOM_ID || room.kind === 'core_chamber') {
-        return fail('The Core Chamber is the heart of the dungeon; it cannot be repurposed.');
+      if (room.id === state.coreRoomId || room.kind === 'core_chamber') {
+        return fail('The Core Chamber is the heart of the dungeon; it cannot be repurposed. Dig deeper and the core will move on, freeing this room.');
       }
       const error = editableError(room, 'repurpose this room');
       if (error) return fail(error);
@@ -1933,7 +2754,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.mana < manaCost || state.dp < dpCost) {
         return fail(`Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} DP.`);
       }
-      state.mana -= manaCost;
+      spendMana(manaCost);
       state.dp -= dpCost;
       const oldName = room.name;
       const sameKind = state.rooms.filter((r) => r.kind === option.kind && r.id !== room.id).length;
@@ -1966,7 +2787,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       } else {
         room =
           readyRooms().find((r) => r.kind === 'spawner_den' && !r.locked)
-          ?? readyRooms().find((r) => r.id === CORE_ROOM_ID && !r.locked);
+          ?? readyRooms().find((r) => r.id === state.coreRoomId && !r.locked);
         if (!room) {
           return fail('Every spawner den and the Core Chamber are locked. Choose an unlocked room to spawn in.');
         }
@@ -1984,7 +2805,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.mana < option.manaCost || state.dp < option.dpCost) {
         return fail(`Not enough resources: ${option.name} costs ${option.manaCost} mana / ${option.dpCost} DP.`);
       }
-      state.mana -= option.manaCost;
+      spendMana(option.manaCost);
       state.dp -= option.dpCost;
       const names = MONSTER_NAMES[species];
       const usedNames = new Set(state.monsters.map((m) => m.name));
@@ -1992,6 +2813,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const id = nextId('monster');
       const offset = offsetFor(id);
       const monster: Monster = {
+        command: 'guard',
         id,
         species,
         name,
@@ -2032,7 +2854,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         activateStorylet(picked);
       }
       const storylet = currentStorylet!;
-      const intruder = state.intruders.find((i) => i.alive) ?? null;
+      const intruder = state.intruders.find((i) => i.alive && !i.isInspector) ?? null;
       const character =
         characters.find((c) => c.id === (intruder?.characterId ?? state.activeCharacterId)) ?? null;
       const packet = buildContextPacket(state, storylet, character, intruder, text);
@@ -2085,6 +2907,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.activeCharacterId = intruder?.alive ? intruder.characterId : null;
       checkAffinityThresholds(state);
       checkEndings(state);
+      markTutorialStation('speak');
       notify();
       return ok(
         outcome === 'CLARIFY'
@@ -2100,6 +2923,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         }
         if (!target?.alive) return;
         if (upper.includes('KILL') || upper.includes('SLAY')) {
+          if (target.isInspector) {
+            registerBreach('envoy_sanctity', `the core's will was turned on ${target.name}.`);
+            log(state, `${target.name} does not so much as blink.`, 'system');
+            return;
+          }
           accrueResonanceAction('slaughtering_intruders', 4);
           target.hp -= 12;
           target.emotionalState = 'terrified';
@@ -2134,7 +2962,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     combine(elementIds, roomId) {
       if (state.gameOver) return fail('The game is over.');
-      const room = roomById(roomId ?? CORE_ROOM_ID);
+      const room = roomById(roomId ?? state.coreRoomId);
       const error = editableError(room, 'create a combination');
       if (error || !room) return fail(error ?? 'No such room.');
       const validation = validateCombination(elementIds, undefined, state.discoveredElements);
@@ -2160,7 +2988,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
         return fail(`Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`);
       }
-      state.mana -= result.manaCost;
+      spendMana(result.manaCost);
       state.dp -= result.dpCost;
       state.combinations.push(result);
       state.stats.combos += 1;
@@ -2174,12 +3002,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       addMemoryTag(state, `combo_${result.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32)}`);
       log(state, `Combination created in ${room.name}: ${result.name} (stability ${result.stability}%). ${result.effect}`, 'event');
+      if (result.tags.includes('undead') || elementIds.includes('undead_ichor')) {
+        registerBreach('no_desecration', `undeath was woven into ${result.name}.`);
+      }
       pushEvent('combination', `${result.name} is created in ${room.name}.`, room.id);
 
       let backfireNote = '';
       if (rng() * 100 > result.stability) {
         const manaLoss = Math.min(state.mana, 5 + Math.floor(rng() * 11));
-        state.mana -= manaLoss;
+        spendMana(manaLoss);
         backfireNote = ` It backfires, venting ${manaLoss} mana!`;
         if (result.stability < 30) {
           state.coreHp -= 3;
@@ -2278,6 +3109,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         const gate = state.resonance.gatekeeper;
         gate.mode = gate.mode === 'open' ? 'tolled' : gate.mode === 'tolled' ? 'locked' : 'open';
         gate.until = gate.mode === 'open' ? 0 : state.time + tuning.duration;
+        noteGateMode();
         eventRoomId = ENTRANCE_ROOM_ID;
         message = gate.mode === 'tolled'
           ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in DP.`
@@ -2293,10 +3125,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             counts.set(intruder.roomId, (counts.get(intruder.roomId) ?? 0) + 1);
           }
           const bestId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-          room = (bestId ? roomById(bestId) : undefined) ?? roomById(CORE_ROOM_ID)!;
+          room = (bestId ? roomById(bestId) : undefined) ?? roomById(state.coreRoomId)!;
         }
         const dmg = Math.round(12 + resValue('looking_up_ceiling') / 8);
-        const victims = aliveIntruders().filter((i) => i.roomId === room!.id);
+        const victims = aliveIntruders().filter((i) => i.roomId === room!.id && !i.isInspector);
         for (const victim of [...victims]) {
           victim.fear = clamp(victim.fear + 20, 0, 100);
           damageIntruder(victim, dmg, 'the falling ceiling');
@@ -2307,14 +3139,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           : `A slab crashes down in ${room.name}. Nobody was under it. The ceiling is patient.`;
       } else if (verbId === 'kinetic_shockwave') {
         const dmg = Math.round(8 + resValue('jumping_repeatedly') / 8);
-        const core = roomById(CORE_ROOM_ID)!;
+        const core = roomById(state.coreRoomId)!;
         const entrance = roomById(ENTRANCE_ROOM_ID)!;
         const near = (i: Intruder) =>
           Math.hypot(i.pos.x - core.x, i.pos.z - core.z) <= 1.75
           || Math.hypot(i.pos.x - entrance.x, i.pos.z - entrance.z) <= 1.75;
         let hit = 0;
         for (const victim of [...aliveIntruders()]) {
-          if (!victim.alive || !near(victim)) continue;
+          if (!victim.alive || victim.isInspector || !near(victim)) continue;
           hit += 1;
           victim.attackCooldown += 3;
           victim.fear = clamp(victim.fear + 15, 0, 100);
@@ -2324,8 +3156,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         let trapsSprung = 0;
         for (const room of readyRooms()) {
           if (room.traps <= 0 || state.time < room.trapCooldownUntil) continue;
-          const victims = aliveIntruders().filter((i) => i.roomId === room.id);
-          if (victims.length === 0) continue;
+          const victims = aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector);
+          if (victims.length === 0 || room.trapArmed === false) continue;
           room.trapCooldownUntil = state.time + 8;
           trapsSprung += 1;
           const trapDmg = 5 + 2 * room.traps
@@ -2359,10 +3191,323 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
 
       discoverElements(state, VERB_DISCOVERIES[verbId], `the ${verb.label.toLowerCase()}`);
-      state.mana -= tuning.manaCost;
+      spendMana(tuning.manaCost);
       state.resonance.verbCooldownUntil[verbId] = state.time + tuning.cooldown;
       pushEvent('resonance_verb', message, eventRoomId);
       log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
+    manipulate(target) {
+      if (state.gameOver) return fail('The game is over.');
+      if (!target || typeof target.kind !== 'string') {
+        return fail('Nothing to manipulate: no target kind given.');
+      }
+      const finish = (result: ActionResult): ActionResult => {
+        if (result.ok) markTutorialStation('manipulate');
+        notify();
+        return result;
+      };
+      const action = target.action?.toLowerCase();
+      const room = target.roomId
+        ? roomById(target.roomId)
+        : target.id
+          ? roomById(target.id)
+          : undefined;
+
+      switch (target.kind) {
+        case 'monster': {
+          const monster = state.monsters.find((m) => m.id === target.id && m.alive);
+          if (!monster) return fail('No living monster with that id to command.');
+          if (monster.faction === 'rival') {
+            return fail(`${monster.name} serves the rival core; it does not take your commands.`);
+          }
+          if (action === 'inspect') {
+            return finish(ok(
+              `${monster.name} the ${monster.species}${monster.boss ? ' (boss)' : ''}: `
+              + `${Math.ceil(monster.hp)}/${monster.maxHp} HP, command ${monster.command ?? 'guard'}, `
+              + `${monster.deeds} deed(s). It ${monster.quirk}.`,
+            ));
+          }
+          if (action === 'promote') return finish(engine.promoteBoss(monster.id));
+          const order: MonsterCommand[] = ['guard', 'follow', 'hunt'];
+          let next: MonsterCommand;
+          if (!action || action === 'command' || action === 'cycle') {
+            next = order[(order.indexOf(monster.command ?? 'guard') + 1) % order.length];
+          } else if ((order as string[]).includes(action)) {
+            next = action as MonsterCommand;
+          } else {
+            return fail(`Unknown monster action: ${action}. Use command, guard, follow, hunt, inspect, or promote.`);
+          }
+          monster.command = next;
+          if (next === 'guard') monster.homeRoomId = monster.roomId;
+          const message = next === 'guard'
+            ? `${monster.name} will guard ${roomById(monster.roomId)?.name ?? 'this room'}.`
+            : next === 'follow'
+              ? `${monster.name} will follow the core, wherever it seats.`
+              : `${monster.name} will hunt the nearest adventurer, wherever they hide.`;
+          pushEvent('monster_command', message, monster.roomId, { command: next });
+          log(state, message, 'event');
+          return finish(ok(message));
+        }
+
+        case 'adventurer': {
+          const intruder = state.intruders.find((i) => i.id === target.id && i.alive);
+          if (!intruder) return fail('No living adventurer with that id.');
+          const verb = action ?? 'whisper';
+          if (verb === 'whisper' || verb === 'speak') {
+            const cooling = manipulateCooldown(`whisper_${intruder.id}`, 8);
+            if (cooling) return fail(cooling);
+            if (intruder.isInspector) {
+              const message = `You whisper to ${intruder.name}. She makes a note. "Noted," she says, "in ink."`;
+              log(state, message, 'narrative');
+              return finish(ok(message));
+            }
+            intruder.fear = clamp(intruder.fear + 5, 0, 100);
+            intruder.suspicion = clamp(intruder.suspicion + 8, 0, 100);
+            intruder.trust = clamp(intruder.trust + 3, 0, 100);
+            const message = `The walls whisper to ${intruder.name}. They stop, listening, afraid and intrigued in equal measure.`;
+            pushEvent('whisper', message, intruder.roomId);
+            log(state, message, 'narrative');
+            accrueResonanceAction('watching_adventurers', 0.8);
+            return finish(ok(message));
+          }
+          if (verb === 'mark') {
+            if (intruder.isInspector) {
+              registerBreach('envoy_sanctity', `${intruder.name} was marked for harm.`);
+              return finish(fail(`${intruder.name} brushes the mark away like dust. The Concord counts that.`));
+            }
+            if (intruder.marked) {
+              intruder.marked = false;
+              return finish(ok(`The mark fades from ${intruder.name}. Your monsters lose the scent.`));
+            }
+            if (state.mana < 2) return fail('Not enough mana: marking costs 2 mana.');
+            spendMana(2);
+            intruder.marked = true;
+            intruder.fear = clamp(intruder.fear + 10, 0, 100);
+            const message = `${intruder.name} is marked. Every monster in the dungeon knows that smell now.`;
+            pushEvent('marked', message, intruder.roomId);
+            log(state, message, 'event');
+            return finish(ok(message));
+          }
+          if (verb === 'frighten' || verb === 'threaten') {
+            if (intruder.isInspector) {
+              registerBreach('envoy_sanctity', `the dungeon tried to frighten ${intruder.name}.`);
+              return finish(fail(`${intruder.name} looks at the leaning walls the way one looks at weather. Unmoved.`));
+            }
+            if (state.mana < 4) return fail('Not enough mana: frightening costs 4 mana.');
+            const cooling = manipulateCooldown(`frighten_${intruder.id}`, 10);
+            if (cooling) return fail(cooling);
+            spendMana(4);
+            const gain = intruder.isEnforcement ? 8 : 25;
+            intruder.fear = clamp(intruder.fear + gain, 0, 100);
+            intruder.emotionalState = intruder.fear >= 70 ? 'terrified' : 'wary';
+            const message = intruder.isEnforcement
+              ? `The stone groans at ${intruder.name}. Concord training holds; they only grip their shield tighter.`
+              : `The dark leans in on ${intruder.name}. Their torch shakes.`;
+            pushEvent('frighten', message, intruder.roomId);
+            log(state, message, 'event');
+            return finish(ok(message));
+          }
+          if (verb === 'bargain' || verb === 'bribe' || verb === 'trade') {
+            if (intruder.isInspector) {
+              return finish(ok(`${intruder.name} declines, politely, in writing. "The Concord does not bargain with the audited."`));
+            }
+            if (intruder.isEnforcement) {
+              return fail(`${intruder.name} is under Concord orders. There is no bargain to make.`);
+            }
+            if (state.mana < 8) return fail('Not enough mana: a bargain costs 8 mana in tribute and theatre.');
+            const cooling = manipulateCooldown(`bargain_${intruder.id}`, 15);
+            if (cooling) return fail(cooling);
+            spendMana(8);
+            intruder.trust = clamp(intruder.trust + 15, 0, 100);
+            intruder.greed = clamp(intruder.greed - 10, 0, 100);
+            let message = `Coins spill from a crack for ${intruder.name}, with a whispered offer of safe passage. Trust rises.`;
+            if (intruder.trust >= 65 && intruder.goal !== 'flee') {
+              intruder.goal = 'flee';
+              intruder.path = [];
+              message += ` ${intruder.name} takes the deal and heads for daylight, alive and owing you.`;
+              accrueResonanceAction('sparing_intruders', 2);
+            }
+            pushEvent('bargain', message, intruder.roomId);
+            log(state, message, 'narrative');
+            return finish(ok(message));
+          }
+          return fail(`Unknown adventurer action: ${verb}. Use whisper, mark, frighten, or bargain.`);
+        }
+
+        case 'trap': {
+          if (!room) return fail('No such room for that trap.');
+          const error = editableError(room, 'work a trap');
+          if (error) return fail(error);
+          if (room.traps <= 0 && room.kind !== 'trap_room') {
+            return fail(`${room.name} has no traps to work. Place one first.`);
+          }
+          const verb = action === 'toggle-trap' ? 'toggle' : action ?? 'toggle';
+          if (verb === 'remove') return finish(engine.removeTrap(room.id));
+          if (verb === 'trigger' || verb === 'spring') {
+            if (room.trapArmed === false) return fail(`The traps in ${room.name} are disarmed; arm them first.`);
+            if (state.time < room.trapCooldownUntil) {
+              return fail(`The traps in ${room.name} are resetting (${Math.ceil(room.trapCooldownUntil - state.time)}s).`);
+            }
+            const victims = aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector);
+            room.trapCooldownUntil = state.time + 8;
+            if (victims.length === 0) {
+              const message = `The traps in ${room.name} snap shut on empty air. The floor is embarrassed.`;
+              pushEvent('trap_triggered', message, room.id);
+              return finish(ok(message));
+            }
+            const dmg = 6 + 3 * room.traps + Math.floor(rng() * 5);
+            for (const victim of [...victims]) {
+              if (victim.alive) {
+                victim.fear = clamp(victim.fear + 12, 0, 100);
+                damageIntruder(victim, dmg, 'sprung traps');
+              }
+            }
+            const message = `You spring the traps in ${room.name}: ${dmg} damage to ${victims.length} adventurer(s).`;
+            pushEvent('trap_triggered', message, room.id);
+            log(state, message, 'combat');
+            return finish(ok(message));
+          }
+          if (verb === 'arm' || verb === 'disarm' || verb === 'toggle') {
+            const armed = verb === 'arm' ? true : verb === 'disarm' ? false : room.trapArmed === false;
+            room.trapArmed = armed;
+            const message = armed
+              ? `The traps in ${room.name} are armed and listening.`
+              : `The traps in ${room.name} are disarmed. Safe passage, for now.`;
+            pushEvent(armed ? 'trap_armed' : 'trap_disarmed', message, room.id);
+            log(state, message, 'event');
+            return finish(ok(message));
+          }
+          return fail(`Unknown trap action: ${verb}. Use toggle, arm, disarm, trigger, or remove.`);
+        }
+
+        case 'gate':
+          return finish(manipulateGate(action));
+
+        case 'entrance': {
+          if (action === 'inspect') {
+            const entrance = roomById(ENTRANCE_ROOM_ID)!;
+            const gate = state.resonance.gatekeeper;
+            return finish(ok(
+              `${inspectRoom(entrance).message} Gate: ${gate.mode}. `
+              + (state.dungeonDiscovered
+                ? 'The surface knows the way down.'
+                : `Undiscovered: ${Math.floor(state.manaSpentTotal)}/${DISCOVERY_MANA_GATE} mana spent.`),
+            ));
+          }
+          return finish(manipulateGate(action));
+        }
+
+        case 'room': {
+          if (!room) return fail('No such room to manipulate.');
+          const verb = action ?? 'inspect';
+          if (verb === 'inspect' || verb === 'apply-tool') return finish(inspectRoom(room));
+          if (verb === 'harvest') return finish(harvestRoom(room));
+          return fail(`Unknown room action: ${verb}. Use inspect or harvest.`);
+        }
+
+        case 'discovery': {
+          const found = room ?? state.rooms.find((r) => r.discovery === target.id);
+          if (!found) return fail('No such discovery to harvest.');
+          if (!found.discovery || found.discovery === 'empty') {
+            return fail(`${found.name} hides no delving find worth harvesting.`);
+          }
+          return finish(harvestRoom(found));
+        }
+
+        case 'core': {
+          const coreRoom = roomById(state.coreRoomId)!;
+          if (action === 'inspect') {
+            return finish(ok(
+              `The core: level ${state.coreLevel}, ${Math.ceil(state.coreHp)}/${state.coreMaxHp} HP, `
+              + `seated in ${coreRoom.name}. It moves to the farthest room whenever you dig.`,
+            ));
+          }
+          if (action && action !== 'pulse') {
+            return fail(`Unknown core action: ${action}. Use pulse or inspect.`);
+          }
+          if (state.mana < 6) return fail('Not enough mana: a core pulse costs 6 mana.');
+          const cooling = manipulateCooldown('core_pulse', 20);
+          if (cooling) return fail(cooling);
+          spendMana(6);
+          state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 3);
+          let frightened = 0;
+          const nearIds = new Set([
+            coreRoom.id,
+            ...adjacentReadyRooms(coreRoom).map((r) => r.id),
+          ]);
+          for (const intruder of aliveIntruders()) {
+            if (intruder.isInspector || !nearIds.has(intruder.roomId)) continue;
+            intruder.fear = clamp(intruder.fear + 10, 0, 100);
+            frightened += 1;
+          }
+          const message =
+            `The core pulses, light running through the stone like a heartbeat. +3 core HP`
+            + (frightened > 0 ? `; ${frightened} adventurer(s) nearby feel it in their teeth.` : '.');
+          pushEvent('core_pulse', message, coreRoom.id);
+          log(state, message, 'event');
+          accrueResonanceAction('core_chamber', 1.2);
+          return finish(ok(message));
+        }
+
+        case 'item': {
+          if (!target.id) return fail('No item id given to absorb.');
+          const result = engine.absorbItem(target.id);
+          if (result.ok) markTutorialStation('manipulate');
+          return result;
+        }
+
+        case 'decoration': {
+          const decorRoom = room ?? roomById(state.coreRoomId)!;
+          const cooling = manipulateCooldown(`decoration_${decorRoom.id}_${target.id ?? ''}`, 3);
+          if (cooling) return fail(cooling);
+          const hint = `${target.id ?? ''} ${decorRoom.kind} ${decorRoom.tags.join(' ')}`;
+          const vectorId =
+            /torch|flame|fire/.test(hint) ? 'torch_flame'
+            : /mushroom|fung|spore|moss/.test(hint) ? 'mushrooms'
+            : /book|library|tome/.test(hint) ? 'books'
+            : /gold|coin|vault|treasure/.test(hint) ? 'gold_coins'
+            : /bone|prison|corpse/.test(hint) ? 'bones'
+            : /water|drip/.test(hint) ? 'dripping_water'
+            : /gate|hinge|iron/.test(hint) ? 'rusty_hinges'
+            : /entrance|threshold/.test(hint) ? 'threshold_entrance'
+            : /core|crystal/.test(hint) ? 'core_chamber'
+            : 'loose_rocks';
+          accrueResonanceAction(vectorId, 1.5);
+          const message =
+            `You touch the ${target.id ? target.id.replace(/_/g, ' ') : 'decoration'} in ${decorRoom.name}. `
+            + 'The dungeon notices the habit. It always notices.';
+          pushEvent('decoration_touched', message, decorRoom.id, { vectorId });
+          return finish(ok(message));
+        }
+
+        default:
+          return fail(`Unknown manipulate kind: ${String(target.kind)}.`);
+      }
+    },
+
+    tutorialAction(stationId) {
+      const lessons: Record<string, string> = {
+        dig: 'Practice dig: the alcove wall is soft clay. You carve a practice notch — real digging chooses a cell beside a ready room, and the core reseats itself in the farthest room.',
+        absorb: 'Practice absorb: a practice pebble dissolves into warm mana that was never real. Absorbing real things teaches elements and blueprints.',
+        trap: 'Practice trap: a practice snare snaps on a wooden foot. Traps bite the first adventurer through a room — and sealed rooms refuse new traps.',
+        speak: 'Practice speak: you whisper to a practice dummy. It is terrified, then intrigued, then — wisely — negotiable.',
+        stat_screen: 'Practice stat screen: the ledger rises — combinations, names, abilities, discoveries, story and guild rules — while the dungeon keeps running.',
+        manipulate: 'Practice manipulate: you poke the practice lever. Everything in the dungeon answers a click: monsters, adventurers, traps, gates, rooms, the core itself.',
+      };
+      const lesson = lessons[stationId];
+      if (!lesson) {
+        return fail(`Unknown tutorial station: ${stationId}. Stations: ${TUTORIAL_STATIONS.join(', ')}.`);
+      }
+      const already = state.tutorial.stations[stationId];
+      const newly = markTutorialStation(stationId);
+      const done = TUTORIAL_STATIONS.filter((id) => state.tutorial.stations[id]).length;
+      const message = already && !newly
+        ? `${lesson} (Already practiced — ${done}/${TUTORIAL_STATIONS.length} stations done.)`
+        : `${lesson} Station practiced (${done}/${TUTORIAL_STATIONS.length}).`;
+      pushEvent('tutorial_station', message, TUTORIAL_ROOM_ID, { stationId });
       notify();
       return ok(message);
     },
@@ -2418,6 +3563,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       lastArrivalAt = -Infinity;
       lastEmissionBand = emissionBand(state.manaEmission);
       lastEmissionWhisperAt = -Infinity;
+      buildOrderCounter = 0;
+      gateLockedSince = null;
+      gateTolledSince = null;
+      tollDpThisEpisode = 0;
+      wayOpenBreachThisLock = false;
+      tollBreachThisEpisode = false;
+      enforcementCooldownUntil = 0;
+      inspectorPhase = 'none';
+      inspectorDeliverAt = 0;
+      manipulateCooldownUntil.clear();
       notify();
     },
   };

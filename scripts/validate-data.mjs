@@ -15,7 +15,8 @@ const AFFINITIES = [
   'Dungeon_Ecology',
 ];
 const ROOM_KINDS = [
-  'core_chamber', 'starter_tunnel', 'corridor', 'mossy_ruins', 'library',
+  'entrance', 'core_chamber', 'chamber', 'tutorial',
+  'starter_tunnel', 'corridor', 'mossy_ruins', 'library',
   'prison', 'fungal_cavern', 'torchlit_hall', 'treasure_vault', 'trap_room',
   'spawner_den', 'locked_gate', 'alchemy_lab', 'runic_chamber',
 ];

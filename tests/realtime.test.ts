@@ -75,6 +75,7 @@ function glowingEngine(seed = 42): GameEngine {
     mana: 600,
     dp: 100,
     threat: 40,
+    dungeonDiscovered: true,
     discoveredElements: ['explosive_spore', 'gold_coin_pile'],
   });
 }
@@ -308,7 +309,7 @@ describe('delving', () => {
     const cells = engine.candidateCells();
     const keys = cells.map((c) => `${c.x},${c.z}`).sort();
     expect(keys).toEqual(
-      ['-1,-1', '-1,-2', '-1,0', '0,-3', '0,1', '1,-1', '1,-2', '1,0'].sort(),
+      ['-1,-2', '-1,0', '0,-3', '0,1', '1,-1', '1,-2', '1,0'].sort(), // (-1,-1) is the tutorial alcove
     );
     for (const cell of cells) {
       expect(cell.hint).toEqual(engine.digHint(cell.x, cell.z));

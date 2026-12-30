@@ -85,7 +85,7 @@ function fixtureEngine(
 
 /** A glowing, hoarding dungeon that will draw a party reasonably soon. */
 function glowingEngine(seed = 42) {
-  return fixtureEngine(seed, { mana: 500, dp: 100, threat: 40 });
+  return fixtureEngine(seed, { mana: 500, dp: 100, threat: 40, dungeonDiscovered: true });
 }
 
 function tickUntilIntruder(engine: ReturnType<typeof fixtureEngine>, maxSeconds = 900) {
@@ -118,7 +118,7 @@ describe('initial state', () => {
     expect(a.manaEmission).toBeGreaterThan(0);
     expect(a.threat).toBe(0);
     expect(a.infamy).toBe(0);
-    expect(a.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance']);
+    expect(a.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance', 'tutorial']);
     expect(a.rooms[0]).toMatchObject({ x: 0, z: 0, locked: false, status: 'ready' });
     expect(a.rooms[1]).toMatchObject({ x: 0, z: -1, locked: false });
     expect(a.rooms[2]).toMatchObject({ x: 0, z: -2, locked: true });
@@ -182,19 +182,19 @@ describe('absorb / buildAt / spawn', () => {
     expect(result.roomId).toBeTruthy();
     expect(result.hint).toBeDefined();
     const state = engine.getState();
-    expect(state.rooms).toHaveLength(4);
+    expect(state.rooms).toHaveLength(5); // core, tunnel, entrance, tutorial, new
     expect(state.mana).toBe(50);
     expect(state.dp).toBe(25); // corridor costs 0 DP so the bare start can dig
     expect(state.stats.built).toBe(1);
     expect(state.affinities.Trap_Architecture).toBeGreaterThan(0);
-    const placed = state.rooms[3];
+    const placed = state.rooms.find((r) => r.id === result.roomId)!;
     expect(placed).toMatchObject({ x: 1, z: 0, status: 'excavating', discovery: null });
     expect(placed.buildRemaining).toBeGreaterThan(0);
     // Excavation completes in real time and reveals a discovery.
-    for (let i = 0; i < 20 && engine.getState().rooms[3].status !== 'ready'; i++) {
+    for (let i = 0; i < 20 && engine.getState().rooms.find((r) => r.id === result.roomId)!.status !== 'ready'; i++) {
       engine.tick(1);
     }
-    const done = engine.getState().rooms[3];
+    const done = engine.getState().rooms.find((r) => r.id === result.roomId)!;
     expect(done.status).toBe('ready');
     expect(done.discovery).not.toBeNull();
     expect(engine.getState().stats.discoveries).toBe(1);
@@ -207,7 +207,7 @@ describe('absorb / buildAt / spawn', () => {
     expect(engine.buildAt('build_corridor', 5, 5).ok).toBe(false); // not adjacent
     expect(engine.buildAt('build_corridor', 13, 0).ok).toBe(false); // out of bounds
     expect(engine.canBuildAt('build_corridor', 1, 0).ok).toBe(true);
-    expect(engine.getState().rooms).toHaveLength(3); // canBuildAt does not mutate
+    expect(engine.getState().rooms).toHaveLength(4); // canBuildAt does not mutate
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(false); // now excavating there
   });
@@ -462,6 +462,7 @@ describe('validated deltas and endings', () => {
       hp: 10, maxHp: 10, roomId: 'room_tunnel', fear: 0, greed: 0,
       suspicion: 95, trust: 5, loyalty: 0, alive: true, emotionalState: 'wary',
       pos: { x: 0, z: -1 }, heading: 0, goal: 'core', attackCooldown: 0, path: [],
+      partyId: 'party_fixture',
     });
     const notes = applyValidatedDeltas(state, {
       mana_change: -999, dp_change: 999, npc_suspicion_delta: 999,

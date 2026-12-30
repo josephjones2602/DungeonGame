@@ -11,18 +11,26 @@
  * core all make the dungeon brighter and arrivals more frequent.
  * Spending stored mana dims the glow again — hoarding is bait.
  *
- * Tuning snapshot (instantaneous lambda; expected wait = 1/lambda):
- * - Bare start (12 mana, core+tunnel+entrance): emission ~5.6,
- *   lambda ~0.00044/s, expected wait ~38 minutes. In practice idle
- *   hoarding grows stored mana, so the glow (and hazard) rises over time.
+ * The 67-mana gate sits in front of all of this: until the player has
+ * spent 67 mana cumulatively (state.manaSpentTotal), the surface has
+ * not found the dungeon and lambda is exactly 0, however bright the
+ * glow. Crossing 67 fires 'dungeon_discovered' once; only then do
+ * emission-driven parties (3-5 adventurers) begin.
+ *
+ * Tuning snapshot (instantaneous lambda; expected wait = 1/lambda).
+ * Parties are bigger now (3-5, was 1-3), so lambda is retuned rarer:
+ * - Bare start, undiscovered: lambda 0. After discovery at bare
+ *   emission ~5.6: lambda ~0.00029/s, expected wait ~57 minutes.
  * - Mid dungeon (~8 extra ready rooms incl. vault/fungal/runic, 4
  *   monsters, 80 stored mana, some wealth, 2 combinations, threat 30,
- *   infamy 20): emission ~74, lambda ~0.015/s, expected wait ~66s.
+ *   infamy 20): emission ~74, lambda ~0.0096/s, expected wait ~104s
+ *   for a party of 3-5.
  * - Glowing dungeon (~16 rooms, 10 monsters, 250 stored mana, rich
  *   inventory, 6 combinations, 2 mutations, core level 2, threat 70,
- *   infamy 80): emission ~180, lambda ~0.034/s, expected wait ~30s,
- *   further bounded by the post-arrival refractory period and party cap.
+ *   infamy 80): emission ~180, lambda ~0.021/s, expected wait ~47s,
+ *   further bounded by the 45s refractory period and party cap.
  */
+import { DISCOVERY_MANA_GATE } from './story';
 import type { GameState, RoomKind } from './types';
 
 export const EMISSION_CONFIG = {
@@ -34,6 +42,8 @@ export const EMISSION_CONFIG = {
   roomWeights: {
     entrance: 0.5,
     core_chamber: 1.5,
+    chamber: 1.5,
+    tutorial: 0,
     starter_tunnel: 0.5,
     corridor: 1,
     mossy_ruins: 2,
@@ -78,13 +88,13 @@ export const EMISSION_CONFIG = {
   coreLevelWeight: 10,
 
   /** Lambda floor: even a bare hole occasionally draws a stray wanderer. */
-  lambdaFloorPerSecond: 0.0003,
+  lambdaFloorPerSecond: 0.0002,
   /** Saturating lambda ceiling before threat/infamy/resonance scaling. */
-  lambdaMaxPerSecond: 0.022,
+  lambdaMaxPerSecond: 0.014,
   /** Emission at which the saturating term reaches half its ceiling. */
   lambdaHalfEmission: 70,
   /** Hard cap on lambda after all scaling. */
-  lambdaCapPerSecond: 0.045,
+  lambdaCapPerSecond: 0.028,
   /** Lambda multiplier per point of threat / infamy (additive). */
   threatLambdaPerPoint: 1 / 150,
   infamyLambdaPerPoint: 1 / 300,
@@ -96,7 +106,7 @@ export const EMISSION_CONFIG = {
   jumpingAttunedLambdaFactor: 1.08,
   jumpingObsessedLambdaFactor: 1.2,
   /** Minimum sim seconds between arriving parties (anti-flood). */
-  refractorySeconds: 20,
+  refractorySeconds: 45,
   /** Emission thresholds for whispered band-crossing events. */
   bandThresholds: [8, 18, 35, 65, 110] as readonly number[],
   /** A band is only lost below threshold * this factor (hysteresis). */
@@ -120,7 +130,8 @@ function fungalResonanceValue(state: GameState): number {
  * the engine's substep adds exactly this rate, and emission counts it.
  */
 export function manaRegenRate(state: GameState): number {
-  const ready = state.rooms.filter((r) => r.status === 'ready');
+  // The tutorial alcove is inert: it feeds no regen and emits nothing.
+  const ready = state.rooms.filter((r) => r.status === 'ready' && r.kind !== 'tutorial');
   const ecoRooms = ready.filter(
     (r) => ECO_ROOM_KINDS.includes(r.kind) || r.tags.includes('fungal'),
   ).length;
@@ -131,7 +142,9 @@ export function manaRegenRate(state: GameState): number {
 
 /** Dungeon points regenerated per sim second. */
 export function dpRegenRate(state: GameState): number {
-  const readyCount = state.rooms.filter((r) => r.status === 'ready').length;
+  const readyCount = state.rooms.filter(
+    (r) => r.status === 'ready' && r.kind !== 'tutorial',
+  ).length;
   return (2 + Math.floor(readyCount / 3)) / 20;
 }
 
@@ -146,7 +159,7 @@ export function computeManaEmission(state: GameState): number {
   emission += Math.max(0, state.mana) * cfg.storedManaWeight;
   emission += manaRegenRate(state) * cfg.regenWeight;
   for (const room of state.rooms) {
-    if (room.status !== 'ready') continue;
+    if (room.status !== 'ready' || room.kind === 'tutorial') continue;
     emission += cfg.roomWeights[room.kind] ?? 1;
     for (const tag of room.tags) {
       emission += cfg.discoveryTagWeights[tag] ?? 0;
@@ -179,6 +192,10 @@ export function computeManaEmission(state: GameState): number {
  */
 export function arrivalLambda(state: GameState): number {
   const cfg = EMISSION_CONFIG;
+  // The 67-mana gate: undiscovered dungeons draw nobody, at any emission.
+  if (!state.dungeonDiscovered || (state.manaSpentTotal ?? 0) < DISCOVERY_MANA_GATE) {
+    return 0;
+  }
   const gate = state.resonance?.gatekeeper;
   if (gate && gate.mode === 'locked' && state.time < gate.until) return 0;
 

@@ -4,9 +4,14 @@
  * Creates the IWSDK World (WebXR + IWER desktop emulation + locomotion +
  * grabbing), the deterministic real-time game engine, the procedural voxel
  * dungeon scene, and the in-dungeon controls. There is no external screen:
- * editing is keyboard-first (KEYMAP, carved on the one rune tablet beside
- * the Core), and pointing only confirms targets — ghost excavation cells,
- * rooms, and items. The start is bare (Core chamber, tunnel, entrance, no
+ * editing is keyboard-first (KEYMAP, carved on the rune tablet beside
+ * the Core, duplicated in the tutorial alcove), and pointing manipulates
+ * anything it lands on (creatures, traps, gates, rooms, discoveries, the
+ * Core, the entrance, items, decorations, stations, tablet). Tab/G pulls
+ * up the read-only stat screen. Rooms are 6m cells with 4.5m walls,
+ * people are 0.65x, camera fov 55 — and the Core assembly migrates to
+ * the back room (state.coreRoomId) whenever a new room is built. The
+ * start is bare (Core chamber, tunnel, entrance, tutorial alcove, no
  * items); adventurer arrivals are driven by mana emission, and combining
  * only uses discovered elements. A minimal DOM bar remains only for the
  * flat-page Enter VR button and a whisper-text fallback.
@@ -45,6 +50,7 @@ World.create(
   const controls = new InWorldControls(world, engine, {
     audio,
     onToast: (message) => scene.showToast(message),
+    getCoreAnchor: () => scene.coreRoomAnchor,
   });
 
   // ECS mirror of headline state for IWSDK tooling (ecs query / set-component).
