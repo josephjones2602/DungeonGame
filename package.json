@@ -45,5 +45,5 @@
   "engines": {
     "node": ">=20.19.0 <21.0.0-0 || >=22.12.0 <23.0.0-0 || >=24.0.0"
   },
-  "description": "Narrative-driven VR/WebXR Dungeon Core game built with Meta Immersive Web SDK (IWSDK): storylet engine + grounded hybrid AI, voxel dungeon, Quest 2 + desktop."
+  "description": "Narrative-driven VR/WebXR Dungeon Core game built with Meta Immersive Web SDK (IWSDK): storylet engine + grounded hybrid AI, low-poly dungeon, Quest 2 + desktop."
 }

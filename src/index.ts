@@ -2,7 +2,7 @@
  * Dungeon Core — entry point.
  *
  * Creates the IWSDK World (WebXR + IWER desktop emulation + locomotion +
- * grabbing), the deterministic real-time game engine, the procedural voxel
+ * grabbing), the deterministic real-time game engine, the procedural low-poly
  * dungeon scene, and the in-dungeon controls. Editing happens inside the
  * dungeon: keyboard-first on desktop (KEYMAP, carved on the rune tablet),
  * full controller controls in VR (thumbstick flick cycles tools, hold

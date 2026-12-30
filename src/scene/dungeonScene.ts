@@ -1,5 +1,5 @@
 /**
- * DungeonScene: the voxel 3D dungeon, driven entirely by GameState.
+ * DungeonScene: the low-poly 3D dungeon, driven entirely by GameState.
  *
  * Layout: rooms sit on a 6m grid (state.rooms x/z; authored at 4m and
  * scaled 1.5x, walls 4.5m — see scale.ts), tunnel extending -Z to the
@@ -38,8 +38,9 @@
  * inWorldControls.ts; status/narrative/toast are floating labels here —
  * there is no screen outside the dungeon.
  *
- * Performance (Quest 2): instanced room shells, shared geometry/materials,
- * MeshLambert/Basic only, no shadow maps, <= 6 point lights; update()
+ * Performance (Quest 2): instanced room shells, shared faceted geometry
+ * and flat-shaded standard materials, fake glow sprites instead of extra
+ * lights, no shadow maps, <= 6 point lights; update()
  * avoids per-frame rebuilds (label strings aside). Rooms/creatures/items
  * are diffed by id on
  * engine.subscribe — nothing rebuilds per frame.
@@ -123,6 +124,24 @@ import {
 } from './creatures.js';
 import { emissionFactor } from './keymap.js';
 import { makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import {
+  colorMaterial,
+  disposeObject,
+  getLowPolyMaterials,
+  hashString,
+  InstanceBatch,
+  type LowPolyMaterialKey,
+  makeGlowSprite,
+  mulberry32,
+  PALETTE,
+  phaseFor,
+  polyBox,
+  polyCone,
+  polyCrystal,
+  polyPrism,
+  polyRock,
+  polySphere,
+} from './lowpoly.js';
 import { TUTORIAL_STATION_LABELS, TUTORIAL_STATIONS } from './manipulation.js';
 import {
   attackerColor,
@@ -140,19 +159,6 @@ import {
   PEOPLE_SCALE,
   ROOM_SCALE,
 } from './scale.js';
-import {
-  colorMaterial,
-  disposeObject,
-  getVoxelMaterials,
-  hashString,
-  InstanceBatch,
-  mulberry32,
-  phaseFor,
-  type VoxelMaterialKey,
-  voxelBox,
-  voxelCone,
-  voxelSphere,
-} from './voxel.js';
 
 const AUTHORED_WALL_HEIGHT = 3; // authored metres; effective 4.5 after ROOM_SCALE (= scale AUTHORED_WALL_HEIGHT)
 const MAX_POINT_LIGHTS = 5; // room lights; the Core light is the 6th
@@ -500,15 +506,17 @@ export class DungeonScene {
     this.engine = engine;
     this.audio = audio ?? new DungeonAudio();
 
-    world.scene.background = new Color('#0b0814');
+    world.scene.background = new Color(PALETTE.fog);
     // Matches the scene document fog colour; density lowered for 6m cells
     // so the grander dungeon does not fog out at two rooms.
-    world.scene.fog = new FogExp2('#0b0814', 0.02);
+    world.scene.fog = new FogExp2(PALETTE.fog, 0.02);
 
+    // Low-poly lighting: cool hemisphere fill against warm key light so
+    // facets read; torches/Core add the warm/cool point-light accents.
     const ambient = new Group();
-    ambient.add(new AmbientLight('#8a93b8', 0.85));
-    ambient.add(new HemisphereLight('#5a6a9c', '#2b2118', 0.9));
-    const dir = new DirectionalLight('#ffe0b8', 0.55);
+    ambient.add(new AmbientLight('#8a93c8', 0.42));
+    ambient.add(new HemisphereLight('#7a86c8', '#3a2a1c', 0.95));
+    const dir = new DirectionalLight('#ffe2b0', 1.25);
     dir.position.set(3, 8, 2);
     dir.castShadow = false;
     ambient.add(dir);
@@ -905,6 +913,8 @@ export class DungeonScene {
       }
       if (c.parts.armL) c.parts.armL.rotation.x = Math.sin(t * 2.6) * 0.35;
       if (c.parts.armR) c.parts.armR.rotation.x = -Math.sin(t * 2.6) * 0.35;
+      if (c.parts.legL) c.parts.legL.rotation.x = -Math.sin(t * 2.6) * 0.42;
+      if (c.parts.legR) c.parts.legR.rotation.x = Math.sin(t * 2.6) * 0.42;
       if (c.parts.head) {
         c.parts.head.rotation.y = Math.sin(t * 0.9) * 0.22;
         // At ceiling-obsessed, the dungeon's creatures start glancing up too.
@@ -1489,8 +1499,8 @@ export class DungeonScene {
         const bar = new Group();
         bar.position.set(0, authoredTopY + 0.3, 0);
         bar.scale.setScalar(1.7);
-        bar.add(voxelBox(colorMaterial('#14161c'), 0.64, 0.09, 0.04, 0, 0, 0));
-        const fg = voxelBox(
+        bar.add(polyBox(colorMaterial('#14161c'), 0.64, 0.09, 0.04, 0, 0, 0));
+        const fg = polyBox(
           colorMaterial(kind === 'monster' && !rival ? '#57d977' : '#ff5566', {
             basic: true,
           }),
@@ -1505,7 +1515,7 @@ export class DungeonScene {
         group.add(bar);
         if (rival) {
           // Rival-dungeon monster: red ring at the feet + RIVAL label.
-          const ring = voxelBox(
+          const ring = polyBox(
             colorMaterial('#ff2233', { basic: true, transparent: true, opacity: 0.55 }),
             0.95,
             0.04,
@@ -1529,7 +1539,7 @@ export class DungeonScene {
         if (extra.partyId) {
           // Shared party colour disc at the feet: who walks together.
           const partyColors = ['#ffd94d', '#7fe7ff', '#ff7ad9', '#59ffc0', '#ff9a3d'];
-          const disc = voxelBox(
+          const disc = polyBox(
             colorMaterial(partyColors[hashString(extra.partyId) % partyColors.length], {
               basic: true,
               transparent: true,
@@ -1732,7 +1742,7 @@ export class DungeonScene {
         const group = buildItemProp(item);
         group.scale.setScalar(1.25);
         // Generous invisible hit volume: small props, big room, easy click.
-        const hit = voxelBox(
+        const hit = polyBox(
           new MeshBasicMaterial({
             transparent: true,
             opacity: 0,
@@ -1855,7 +1865,7 @@ export class DungeonScene {
         depthWrite: false,
       });
       beamMat.userData.owned = true;
-      const beam = voxelBox(beamMat, 0.16, style.beamHeight, 0.16, 0, style.beamHeight / 2, 0);
+      const beam = polyBox(beamMat, 0.16, style.beamHeight, 0.16, 0, style.beamHeight / 2, 0);
       beam.renderOrder = 90;
       group.add(beam);
       const diamondMat = new MeshBasicMaterial({
@@ -1866,20 +1876,17 @@ export class DungeonScene {
         depthWrite: false,
       });
       diamondMat.userData.owned = true;
-      const diamond = voxelBox(
+      const diamond = polyCrystal(
         diamondMat,
-        style.size,
-        style.size,
-        style.size,
+        style.size * 0.62,
+        style.size * 1.7,
         0,
         style.beamHeight + 0.45,
         0,
-        Math.PI / 4,
       );
-      diamond.rotation.x = Math.PI / 4;
       diamond.renderOrder = 91;
       group.add(diamond);
-      const ring = voxelBox(beamMat, 1.25, 0.07, 1.25, 0, 0.06, 0, Math.PI / 4);
+      const ring = polyBox(beamMat, 1.25, 0.07, 1.25, 0, 0.06, 0, Math.PI / 4);
       ring.renderOrder = 90;
       group.add(ring);
       if (label) {
@@ -1984,12 +1991,28 @@ export class DungeonScene {
    * (glow at 1.55m) so the small viewpoint looks slightly up at it.
    */
   private buildCoreAssembly(): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const group = new Group();
     const z = CORE_OFFSET.z;
-    group.add(voxelBox(mats.rockDark, 2.4, 0.3, 2.4, 0, 0.15, z));
-    group.add(voxelBox(mats.rock, 1.7, 0.55, 1.7, 0, 0.57, z));
-    group.add(voxelBox(mats.runes, 1.15, 0.45, 1.15, 0, 1.07, z));
+    // Tiered faceted dais: rock plinth, tapered drum, rune collar.
+    group.add(polyPrism(mats.rockDark, 1.45, 0.32, 0, 0.16, z));
+    group.add(polyPrism(mats.rock, 1.05, 0.55, 0, 0.58, z));
+    group.add(polyPrism(mats.runes, 0.72, 0.45, 0, 1.07, z));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      group.add(
+        polyCrystal(
+          mats.crystal,
+          0.11,
+          0.62,
+          Math.cos(a) * 1.28,
+          0.42,
+          z + Math.sin(a) * 1.28,
+          0.35,
+          -a,
+        ),
+      );
+    }
     const glowMat = new MeshBasicMaterial({
       color: '#7fe7ff',
       transparent: true,
@@ -1997,14 +2020,43 @@ export class DungeonScene {
       depthWrite: false,
     });
     glowMat.userData.owned = true;
-    const glowMesh = voxelSphere(glowMat, 0.42, 0, CORE_OFFSET.y, z);
+    const glowMesh = polySphere(glowMat, 0.42, 0, CORE_OFFSET.y, z);
     group.add(glowMesh);
-    const crystal = new Mesh(
-      new IcosahedronGeometry(0.27, 0),
-      colorMaterial('#d8fbff', { basic: true }),
-    );
-    crystal.position.set(0, CORE_OFFSET.y, z);
+    // The Core itself: a tall faceted crystal with an inner-bright heart,
+    // orbiting shards, and a soft halo sprite (no extra light needed).
+    const crystal = polyCrystal(mats.crystal, 0.3, 1.05, 0, CORE_OFFSET.y, z);
     group.add(crystal);
+    const heart = polyCrystal(
+      colorMaterial('#eaffff', { basic: true }),
+      0.13,
+      0.55,
+      0,
+      CORE_OFFSET.y,
+      z,
+    );
+    group.add(heart);
+    const halo = makeGlowSprite(PALETTE.manaCyan, 2.6, 0.5);
+    halo.position.set(0, CORE_OFFSET.y, z);
+    group.add(halo);
+    const shardRing = new Group();
+    shardRing.position.set(0, CORE_OFFSET.y, z);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      shardRing.add(
+        polyCrystal(
+          i % 2 ? mats.crystal : mats.runes,
+          0.07,
+          0.34,
+          Math.cos(a) * 0.72,
+          Math.sin(i * 2.3) * 0.22,
+          Math.sin(a) * 0.72,
+          0.5,
+          -a,
+        ),
+      );
+    }
+    group.add(shardRing);
+    this.spinners.push({ roomId: '__core__', obj: shardRing, speed: -0.55 });
     this.coreGlow = glowMesh;
     this.coreGlowMat = glowMat;
     this.coreCrystal = crystal;
@@ -2017,7 +2069,7 @@ export class DungeonScene {
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       ring.add(
-        voxelBox(mats.runes, 0.45, 0.07, 0.27, Math.cos(a) * 1.65, 0, Math.sin(a) * 1.65, -a),
+        polyBox(mats.runes, 0.45, 0.07, 0.27, Math.cos(a) * 1.65, 0, Math.sin(a) * 1.65, -a),
       );
     }
     group.add(ring);
@@ -2096,7 +2148,7 @@ export class DungeonScene {
     );
     this.resCrackGroup = new Group();
     for (let i = 0; i < 16; i++) {
-      const crack = voxelBox(
+      const crack = polyBox(
         this.resCrackMat,
         (0.5 + rng() * 1.3) * ROOM_SCALE,
         0.04,
@@ -2145,7 +2197,7 @@ export class DungeonScene {
       const angle = (i / 10) * Math.PI * 2 + rng() * 0.4;
       const radius = 1.35 + rng() * 0.85;
       const size = 0.14 + rng() * 0.12;
-      const mesh = voxelBox(pebbleMat, size, size * 0.8, size, 0, size * 0.4, 0, rng() * 3);
+      const mesh = polyBox(pebbleMat, size, size * 0.8, size, 0, size * 0.4, 0, rng() * 3);
       group.add(mesh);
       this.resPebbles.push({ mesh, angle, radius, phase: rng() * 6.28 });
     }
@@ -2164,19 +2216,19 @@ export class DungeonScene {
     for (let i = 0; i < 8; i++) {
       const side = i % 2 === 0 ? -1.68 : 1.68;
       group.add(
-        voxelBox(this.resRuneMat, 0.24, 0.45, 0.09, side, 0.68 + Math.floor(i / 2) * 0.93, -14.35),
+        polyBox(this.resRuneMat, 0.24, 0.45, 0.09, side, 0.68 + Math.floor(i / 2) * 0.93, -14.35),
       );
     }
     this.resTollBowl = new Group();
     this.resTollBowl.position.set(1.73, 0, -13.05);
     this.resTollBowl.scale.setScalar(ROOM_SCALE);
-    this.resTollBowl.add(voxelBox(colorMaterial('#5a4a3a'), 0.16, 0.55, 0.16, 0, 0.27, 0));
-    const bowl = voxelCone(colorMaterial('#8a6a2a'), 0.34, 0.24, 0, 0.66, 0);
+    this.resTollBowl.add(polyBox(colorMaterial('#5a4a3a'), 0.16, 0.55, 0.16, 0, 0.27, 0));
+    const bowl = polyCone(colorMaterial('#8a6a2a'), 0.34, 0.24, 0, 0.66, 0);
     bowl.rotation.x = Math.PI;
     this.resTollBowl.add(bowl);
     for (let i = 0; i < 5; i++)
       this.resTollBowl.add(
-        voxelSphere(
+        polySphere(
           colorMaterial('#ffd94d', { basic: true }),
           0.07,
           (rng() - 0.5) * 0.3,
@@ -2189,9 +2241,9 @@ export class DungeonScene {
     this.resBars = new Group();
     for (let i = 0; i < 5; i++)
       this.resBars.add(
-        voxelBox(colorMaterial('#3d3a47'), 0.14, 4.05, 0.14, -1.5 + i * 0.75, 2.02, -14.55),
+        polyBox(colorMaterial('#3d3a47'), 0.14, 4.05, 0.14, -1.5 + i * 0.75, 2.02, -14.55),
       );
-    this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 3.45, 0.18, 0.15, 0, 3.3, -14.55));
+    this.resBars.add(polyBox(colorMaterial('#3d3a47'), 3.45, 0.18, 0.15, 0, 3.3, -14.55));
     this.resBars.visible = false;
     group.add(this.resBars);
 
@@ -2231,7 +2283,7 @@ export class DungeonScene {
       }),
     );
     for (let i = 0; i < 20; i++) {
-      const print = voxelBox(this.resPrintMat, 0.15, 0.03, 0.26, 0, 0.05, 0);
+      const print = polyBox(this.resPrintMat, 0.15, 0.03, 0.26, 0, 0.05, 0);
       print.renderOrder = 999;
       print.visible = false;
       group.add(print);
@@ -2483,7 +2535,7 @@ export class DungeonScene {
    * anchor cell; boss/stair dressing spans the footprint.
    */
   private buildRoom(room: Room, cellMasks: Map<string, number>, signature: string): RoomVisual {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const cells = roomCells(room);
     const contract = roomContract(room);
     const group = new Group();
@@ -2520,18 +2572,23 @@ export class DungeonScene {
       const openMask = (packed >> 4) & 15;
       const isAnchor = cell.x === room.x && cell.z === room.z;
 
-      // Floor: 4x4 one-metre tiles per cell, top surface at y=0.
+      // Floor: 4x4 flagstones per cell, top surface at y~0. Each stone
+      // sits at a slightly different height/angle with seeded tint, so
+      // the floor reads as laid low-poly slabs, not a checkerboard.
       for (let ix = 0; ix < 4; ix++) {
         for (let iz = 0; iz < 4; iz++) {
           const checker = (ix + iz + cell.x + cell.z) % 2 === 0;
+          const lift = (rng() - 0.5) * 0.05;
           batch.add(
             checker ? floorMat : mats.rockDark,
-            ox - 1.5 + ix,
-            -0.25,
-            oz - 1.5 + iz,
-            1,
+            ox - 1.5 + ix + (rng() - 0.5) * 0.03,
+            -0.25 + lift,
+            oz - 1.5 + iz + (rng() - 0.5) * 0.03,
+            0.97,
             0.5,
-            1,
+            0.97,
+            (rng() - 0.5) * 0.05,
+            { jitter: 0.075, tint: rng() < 0.08 ? '#9db98a' : undefined },
           );
         }
       }
@@ -2557,22 +2614,58 @@ export class DungeonScene {
             const mat = rng() < 0.14 ? mats.rockDark : wallMat;
             const x = ox + (side.dx !== 0 ? side.dx * 1.82 : along);
             const z = oz + (side.dz !== 0 ? side.dz * 1.82 : along);
+            // Rock slabs lean and protrude a touch, seeded per block, so
+            // walls feel quarried rather than extruded.
+            const protrude = (rng() - 0.5) * 0.07;
             batch.add(
               mat,
-              x,
-              0.5 + level,
-              z,
-              side.dx !== 0 ? 0.36 : 1,
-              1,
-              side.dz !== 0 ? 0.36 : 1,
+              x + side.dx * protrude,
+              0.5 + level + (rng() - 0.5) * 0.03,
+              z + side.dz * protrude,
+              side.dx !== 0 ? 0.38 : 0.98,
+              0.98,
+              side.dz !== 0 ? 0.38 : 0.98,
+              (rng() - 0.5) * 0.045,
+              { jitter: 0.08 },
             );
+            // Irregular rock outcrops shouldering the wall base.
+            if (level === 0 && rng() < 0.3) {
+              const rs = 0.32 + rng() * 0.4;
+              batch.add(
+                rng() < 0.5 ? mats.rock : mats.rockDark,
+                x - side.dx * 0.34,
+                rs * 0.3,
+                z - side.dz * 0.34,
+                rs,
+                rs * 0.85,
+                rs,
+                rng() * Math.PI,
+                { geometry: 'rock', jitter: 0.09 },
+              );
+            }
           }
         }
         if (door && !isArchSide) {
+          // Arched doorway: tapered stone posts, voussoir arch stones
+          // fanning over the gap, and a glowing keystone.
           for (const post of [-1.05, 1.05]) {
             const x = ox + (side.dx !== 0 ? side.dx * 1.82 : post);
             const z = oz + (side.dz !== 0 ? side.dz * 1.82 : post);
-            batch.add(mats.woodDark, x, 1, z, 0.22, 2, 0.22);
+            batch.add(mats.rockDark, x, 1, z, 0.42, 2.05, 0.42, 0, { geometry: 'prism' });
+            batch.add(mats.woodDark, x, 0.16, z, 0.5, 0.32, 0.5, 0, { geometry: 'prism' });
+          }
+          for (let k = 0; k < 5; k++) {
+            const t = k / 4; // 0..1 across the arch
+            const alongArch = -1.05 + t * 2.1;
+            const archY = 2.05 + Math.sin(t * Math.PI) * 0.42;
+            const x = ox + (side.dx !== 0 ? side.dx * 1.82 : alongArch);
+            const z = oz + (side.dz !== 0 ? side.dz * 1.82 : alongArch);
+            const tilt = (0.5 - t) * 0.85;
+            batch.add(k === 2 ? mats.runes : mats.rock, x, archY, z, 0.46, 0.34, 0.44, 0, {
+              rx: side.dz !== 0 ? tilt : 0,
+              rz: side.dx !== 0 ? -tilt : 0,
+              jitter: 0.06,
+            });
           }
         }
       }
@@ -2584,15 +2677,43 @@ export class DungeonScene {
     let ceiling: Group | null = null;
     if (!isEntrance) {
       ceiling = new Group();
+      const ceilBatch = new InstanceBatch();
       for (const cell of cells) {
         const ox = (cell.x - room.x) * 4;
         const oz = (cell.z - room.z) * 4;
         for (const bx of [-1.2, 0, 1.2]) {
-          ceiling.add(
-            voxelBox(mats.woodDark, 0.24, 0.24, 3.9, ox + bx, AUTHORED_WALL_HEIGHT + 0.12, oz),
+          ceilBatch.add(
+            mats.woodDark,
+            ox + bx,
+            AUTHORED_WALL_HEIGHT + 0.12,
+            oz,
+            0.26,
+            0.26,
+            3.9,
+            0,
+            {
+              jitter: 0.05,
+            },
+          );
+        }
+        // Stalactites hanging between the beams (inverted cones).
+        const spikes = 3 + Math.floor(rng() * 3);
+        for (let i = 0; i < spikes; i++) {
+          const len = 0.45 + rng() * 0.85;
+          ceilBatch.add(
+            rng() < 0.4 ? mats.rockDark : mats.rock,
+            ox + (rng() - 0.5) * 3.2,
+            AUTHORED_WALL_HEIGHT + 0.1 - len / 2,
+            oz + (rng() - 0.5) * 3.2,
+            0.3 + rng() * 0.22,
+            len,
+            0.3 + rng() * 0.22,
+            rng() * Math.PI,
+            { geometry: 'cone', rx: Math.PI, jitter: 0.08 },
           );
         }
       }
+      ceilBatch.buildInto(ceiling);
       ceiling.visible = !this.overviewOn;
       group.add(ceiling);
     }
@@ -2609,40 +2730,25 @@ export class DungeonScene {
         if (cell.x === room.x && cell.z === room.z) continue;
         const ox = (cell.x - room.x) * 4;
         const oz = (cell.z - room.z) * 4;
-        group.add(
-          voxelBox(
-            mats.rockDark,
-            0.4,
-            AUTHORED_WALL_HEIGHT,
-            0.4,
-            ox - 1.5,
-            AUTHORED_WALL_HEIGHT / 2,
-            oz - 1.5,
-          ),
-        );
-        group.add(
-          voxelBox(
-            mats.rockDark,
-            0.4,
-            AUTHORED_WALL_HEIGHT,
-            0.4,
-            ox + 1.5,
-            AUTHORED_WALL_HEIGHT / 2,
-            oz + 1.5,
-          ),
-        );
-        for (let i = 0; i < 4; i++) {
-          const size = 0.14 + rng() * 0.3;
+        for (const [px, pz] of [
+          [ox - 1.5, oz - 1.5],
+          [ox + 1.5, oz + 1.5],
+        ] as const) {
           group.add(
-            voxelBox(
+            polyPrism(mats.rockDark, 0.3, AUTHORED_WALL_HEIGHT, px, AUTHORED_WALL_HEIGHT / 2, pz),
+          );
+          group.add(polyPrism(mats.rock, 0.42, 0.3, px, 0.15, pz));
+          group.add(polyPrism(mats.rock, 0.4, 0.26, px, AUTHORED_WALL_HEIGHT - 0.13, pz));
+        }
+        for (let i = 0; i < 4; i++) {
+          const size = 0.16 + rng() * 0.34;
+          group.add(
+            polyRock(
               rng() < 0.5 ? mats.rock : mats.rockDark,
               size,
-              size * 0.7,
-              size,
               ox + (rng() - 0.5) * 3,
-              size * 0.32,
+              size * 0.5,
               oz + (rng() - 0.5) * 3,
-              rng() * Math.PI,
             ),
           );
         }
@@ -2721,14 +2827,14 @@ export class DungeonScene {
    * from bossTheme (fire/frost/fungal/gold/blood/void/...).
    */
   private addBossDressing(room: Room, group: Group, wantLight: () => boolean): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const contract = roomContract(room);
     const theme = bossThemeColor(contract.bossTheme);
     const b = this.footprintBounds(room);
     // Glowing ring at the footprint centre.
     const ringSize = Math.max(2.2, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.62);
     group.add(
-      voxelBox(
+      polyBox(
         colorMaterial(theme, { basic: true, transparent: true, opacity: 0.5 }),
         ringSize,
         0.05,
@@ -2747,16 +2853,16 @@ export class DungeonScene {
       [b.maxX - 0.45, b.maxZ - 0.45],
     ] as const) {
       group.add(
-        voxelBox(mats.rockDark, 0.5, AUTHORED_WALL_HEIGHT, 0.5, x, AUTHORED_WALL_HEIGHT / 2, z),
+        polyPrism(mats.rockDark, 0.34, AUTHORED_WALL_HEIGHT, x, AUTHORED_WALL_HEIGHT / 2, z),
       );
+      group.add(polyPrism(mats.rock, 0.46, 0.3, x, 0.15, z));
       group.add(
-        voxelBox(
+        polyCrystal(
           colorMaterial(theme, { basic: true }),
-          0.56,
-          0.22,
-          0.56,
+          0.2,
+          0.55,
           x,
-          AUTHORED_WALL_HEIGHT - 0.12,
+          AUTHORED_WALL_HEIGHT - 0.05,
           z,
         ),
       );
@@ -2764,8 +2870,24 @@ export class DungeonScene {
     const bannerCount = Math.max(2, Math.min(5, roomCells(room).length));
     for (let i = 0; i < bannerCount; i++) {
       const x = b.minX + ((i + 0.5) / bannerCount) * (b.maxX - b.minX);
-      group.add(voxelBox(colorMaterial(theme), 0.62, 1.7, 0.06, x, 1.95, b.minZ + 0.24));
-      group.add(voxelBox(mats.gold, 0.24, 0.24, 0.07, x, 2.25, b.minZ + 0.24, Math.PI / 4));
+      group.add(polyBox(colorMaterial(theme), 0.62, 1.7, 0.06, x, 1.95, b.minZ + 0.24));
+      group.add(polyBox(mats.gold, 0.24, 0.24, 0.07, x, 2.25, b.minZ + 0.24, Math.PI / 4));
+    }
+    // Throne dais against the north wall: tiered steps, high-backed
+    // throne with theme crystal, so the room reads imposing at a glance.
+    const throneZ = b.minZ + 0.85;
+    group.add(polyPrism(mats.rockDark, 1.05, 0.22, b.cx, 0.11, throneZ));
+    group.add(polyPrism(mats.rock, 0.78, 0.22, b.cx, 0.33, throneZ));
+    group.add(polyBox(mats.rockDark, 0.85, 0.5, 0.7, b.cx, 0.68, throneZ));
+    const throneBack = polyBox(mats.rockDark, 0.95, 2.1, 0.24, b.cx, 1.75, throneZ - 0.32);
+    throneBack.rotation.x = -0.08;
+    group.add(throneBack);
+    group.add(
+      polyCrystal(colorMaterial(theme, { basic: true }), 0.24, 0.85, b.cx, 2.95, throneZ - 0.36),
+    );
+    for (const side of [-1, 1]) {
+      group.add(polyPrism(mats.rock, 0.14, 0.85, b.cx + side * 0.58, 0.85, throneZ + 0.1));
+      group.add(polySphere(mats.gold, 0.13, b.cx + side * 0.58, 1.34, throneZ + 0.1));
     }
     // Braziers flanking the centre (flames via the torch system).
     this.addTorch(room, group, b.cx - ringSize * 0.62, 0.55, b.cz, wantLight, theme);
@@ -2790,15 +2912,15 @@ export class DungeonScene {
 
   /** Stair visual: descending steps into a dark, glowing-edged pit. */
   private addStairDown(room: Room, group: Group, toFloor: number): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const b = this.footprintBounds(room);
     const sx = b.maxX - 1.15;
     const sz = b.maxZ - 1.15;
     // Pit mouth + steps sinking below the floor plane.
-    group.add(voxelBox(colorMaterial('#06040c', { basic: true }), 1.7, 0.08, 1.7, sx, 0.03, sz));
+    group.add(polyBox(colorMaterial('#06040c', { basic: true }), 1.7, 0.08, 1.7, sx, 0.03, sz));
     for (let i = 0; i < 6; i++) {
       group.add(
-        voxelBox(
+        polyBox(
           i % 2 ? mats.rock : mats.rockDark,
           1.5 - i * 0.12,
           0.16,
@@ -2810,7 +2932,7 @@ export class DungeonScene {
       );
     }
     group.add(
-      voxelBox(
+      polyBox(
         colorMaterial('#ffb84d', { basic: true, transparent: true, opacity: 0.65 }),
         1.85,
         0.06,
@@ -2822,9 +2944,9 @@ export class DungeonScene {
       ),
     );
     for (const dx of [-0.95, 0.95]) {
-      group.add(voxelBox(mats.woodDark, 0.16, 1.15, 0.16, sx + dx, 0.57, sz - 0.85));
+      group.add(polyBox(mats.woodDark, 0.16, 1.15, 0.16, sx + dx, 0.57, sz - 0.85));
       group.add(
-        voxelBox(
+        polyBox(
           colorMaterial('#ffc46b', { basic: true }),
           0.2,
           0.26,
@@ -2848,11 +2970,11 @@ export class DungeonScene {
 
   /** Stairwell landing dressing on the lower floor. */
   private addStairwellProps(_room: Room, group: Group): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     // Steps rising toward the ceiling hole + lantern posts.
     for (let i = 0; i < 6; i++) {
       group.add(
-        voxelBox(
+        polyBox(
           i % 2 ? mats.rock : mats.rockDark,
           1.5 - i * 0.1,
           0.2,
@@ -2864,7 +2986,7 @@ export class DungeonScene {
       );
     }
     group.add(
-      voxelBox(
+      polyBox(
         colorMaterial('#7fe7ff', { basic: true, transparent: true, opacity: 0.35 }),
         1.8,
         0.06,
@@ -2901,10 +3023,10 @@ export class DungeonScene {
     });
     mat.userData.owned = true;
     const len = inset * 2 + 0.14;
-    group.add(voxelBox(mat, len, 0.07, 0.14, 0, 0.045, -inset));
-    group.add(voxelBox(mat, len, 0.07, 0.14, 0, 0.045, inset));
-    group.add(voxelBox(mat, 0.14, 0.07, len, -inset, 0.045, 0));
-    group.add(voxelBox(mat, 0.14, 0.07, len, inset, 0.045, 0));
+    group.add(polyBox(mat, len, 0.07, 0.14, 0, 0.045, -inset));
+    group.add(polyBox(mat, len, 0.07, 0.14, 0, 0.045, inset));
+    group.add(polyBox(mat, 0.14, 0.07, len, -inset, 0.045, 0));
+    group.add(polyBox(mat, 0.14, 0.07, len, inset, 0.045, 0));
     return mat;
   }
 
@@ -2916,7 +3038,7 @@ export class DungeonScene {
    * the room signature whenever room.locked flips.
    */
   private addSealedTrim(group: Group, room: Room): MeshBasicMaterial {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const b = this.footprintBounds(room);
     const permanent = isPermanentLock(room);
     const mat = new MeshBasicMaterial({
@@ -2929,20 +3051,20 @@ export class DungeonScene {
     const inset = 0.28;
     const w = b.maxX - b.minX - inset * 2;
     const d = b.maxZ - b.minZ - inset * 2;
-    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.minZ + inset));
-    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.maxZ - inset));
-    group.add(voxelBox(mat, 0.14, 0.07, d, b.minX + inset, 0.045, b.cz));
-    group.add(voxelBox(mat, 0.14, 0.07, d, b.maxX - inset, 0.045, b.cz));
+    group.add(polyBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.minZ + inset));
+    group.add(polyBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.maxZ - inset));
+    group.add(polyBox(mat, 0.14, 0.07, d, b.minX + inset, 0.045, b.cz));
+    group.add(polyBox(mat, 0.14, 0.07, d, b.maxX - inset, 0.045, b.cz));
     for (const [x, z] of [
       [b.minX + 0.45, b.minZ + 0.45],
       [b.maxX - 0.45, b.minZ + 0.45],
       [b.minX + 0.45, b.maxZ - 0.45],
       [b.maxX - 0.45, b.maxZ - 0.45],
     ] as const) {
-      group.add(voxelBox(mats.rockDark, 0.34, 0.72, 0.34, x, 0.36, z));
-      group.add(voxelBox(mats.iron, 0.4, 0.16, 0.4, x, 0.8, z));
+      group.add(polyBox(mats.rockDark, 0.34, 0.72, 0.34, x, 0.36, z));
+      group.add(polyBox(mats.iron, 0.4, 0.16, 0.4, x, 0.8, z));
       group.add(
-        voxelBox(
+        polyBox(
           colorMaterial('#ff4455', { basic: true }),
           0.16,
           0.22,
@@ -2968,7 +3090,7 @@ export class DungeonScene {
 
   /** Player-placed traps: pressure plates + sprung spikes, count = traps. */
   private addTraps(room: Room, group: Group): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const spots: ReadonlyArray<readonly [number, number]> = [
       [0, 0],
       [-0.95, -0.7],
@@ -2980,9 +3102,9 @@ export class DungeonScene {
     const count = Math.min(room.traps, spots.length);
     for (let i = 0; i < count; i++) {
       const [x, z] = spots[i];
-      group.add(voxelBox(mats.rockDark, 0.8, 0.09, 0.8, x, 0.05, z));
+      group.add(polyBox(mats.rockDark, 0.8, 0.09, 0.8, x, 0.05, z));
       group.add(
-        voxelBox(
+        polyBox(
           colorMaterial('#d93b4d', { basic: true }),
           0.28,
           0.11,
@@ -2999,7 +3121,7 @@ export class DungeonScene {
         [-0.24, 0.24],
         [0.24, 0.24],
       ] as const) {
-        group.add(voxelCone(colorMaterial('#b9bec9'), 0.07, 0.34, x + dx, 0.17, z + dz));
+        group.add(polyCone(colorMaterial('#b9bec9'), 0.07, 0.34, x + dx, 0.17, z + dz));
       }
     }
     if (room.traps > 1) {
@@ -3023,14 +3145,14 @@ export class DungeonScene {
     group: Group,
     rng: () => number,
   ): { earthGroup: Group; earthLabel: TextSprite } {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const earthGroup = new Group();
-    earthGroup.add(voxelBox(mats.dirt, 3.55, 2.4, 3.55, 0, 1.2, 0));
-    earthGroup.add(voxelBox(mats.rockDark, 3.2, 0.5, 3.2, 0, 2.55, 0));
+    earthGroup.add(polyBox(mats.dirt, 3.55, 2.4, 3.55, 0, 1.2, 0));
+    earthGroup.add(polyBox(mats.rockDark, 3.2, 0.5, 3.2, 0, 2.55, 0));
     for (let i = 0; i < 16; i++) {
       const s = 0.18 + rng() * 0.34;
       earthGroup.add(
-        voxelBox(
+        polyBox(
           rng() < 0.5 ? mats.dirt : mats.rock,
           s,
           s * 0.75,
@@ -3059,16 +3181,16 @@ export class DungeonScene {
       [-1.6, 1.6],
       [1.6, 1.6],
     ] as const) {
-      group.add(voxelBox(mats.woodDark, 0.2, 3.1, 0.2, x, 1.55, z));
+      group.add(polyBox(mats.woodDark, 0.2, 3.1, 0.2, x, 1.55, z));
     }
-    group.add(voxelBox(mats.woodDark, 3.5, 0.2, 0.2, 0, 3.05, -1.6));
-    group.add(voxelBox(mats.woodDark, 3.5, 0.2, 0.2, 0, 3.05, 1.6));
-    group.add(voxelBox(mats.wood, 1.4, 0.1, 0.5, -0.9, 1.9, 1.62));
-    group.add(voxelBox(mats.wood, 1.4, 0.1, 0.5, 0.9, 1.25, 1.62));
+    group.add(polyBox(mats.woodDark, 3.5, 0.2, 0.2, 0, 3.05, -1.6));
+    group.add(polyBox(mats.woodDark, 3.5, 0.2, 0.2, 0, 3.05, 1.6));
+    group.add(polyBox(mats.wood, 1.4, 0.1, 0.5, -0.9, 1.9, 1.62));
+    group.add(polyBox(mats.wood, 1.4, 0.1, 0.5, 0.9, 1.25, 1.62));
     // A pick + lantern-ish glow cube on the scaffold.
-    group.add(voxelBox(mats.wood, 0.08, 0.7, 0.08, 1.35, 2.2, 1.55, 0.5));
+    group.add(polyBox(mats.wood, 0.08, 0.7, 0.08, 1.35, 2.2, 1.55, 0.5));
     group.add(
-      voxelBox(colorMaterial('#ffc46b', { basic: true }), 0.18, 0.24, 0.18, -1.6, 2.7, 1.45),
+      polyBox(colorMaterial('#ffc46b', { basic: true }), 0.18, 0.24, 0.18, -1.6, 2.7, 1.45),
     );
 
     const earthLabel = makeTextSprite('⛏ EXCAVATING 0%', {
@@ -3096,43 +3218,59 @@ export class DungeonScene {
     wantLight: () => boolean,
     countLight: () => void,
   ): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
 
-    // Gate arch: rock pillars + lintel + key block over the open mouth.
+    // Gate arch: tapered rock pillars + voussoir arch over the mouth.
     for (const x of [-1.12, 1.12]) {
-      group.add(voxelBox(mats.rock, 0.44, 3.1, 0.5, x, 1.55, -1.82));
-      group.add(voxelBox(mats.rockDark, 0.58, 0.3, 0.62, x, 0.15, -1.82));
-      group.add(voxelBox(mats.rockDark, 0.58, 0.28, 0.62, x, 3.0, -1.82));
-      group.add(voxelBox(mats.runes, 0.2, 0.5, 0.06, x, 2.2, -1.55));
+      group.add(polyPrism(mats.rock, 0.34, 3.1, x, 1.55, -1.82));
+      group.add(polyBox(mats.rockDark, 0.58, 0.3, 0.62, x, 0.15, -1.82));
+      group.add(polyBox(mats.rockDark, 0.58, 0.28, 0.62, x, 3.0, -1.82));
+      group.add(polyBox(mats.runes, 0.2, 0.5, 0.06, x, 2.2, -1.55));
     }
-    group.add(voxelBox(mats.rock, 2.9, 0.5, 0.55, 0, 3.32, -1.82));
-    group.add(voxelBox(mats.rockDark, 0.5, 0.72, 0.6, 0, 3.28, -1.82));
+    for (let k = 0; k < 7; k++) {
+      const t = k / 6;
+      const stone = polyBox(
+        k === 3 ? mats.runes : mats.rock,
+        0.52,
+        0.42,
+        0.58,
+        -1.35 + t * 2.7,
+        3.05 + Math.sin(t * Math.PI) * 0.5,
+        -1.82,
+      );
+      stone.rotation.z = (0.5 - t) * 0.9;
+      group.add(stone);
+    }
+    group.add(polyBox(mats.rockDark, 0.5, 0.72, 0.6, 0, 3.62, -1.82));
     group.add(
-      voxelBox(
-        colorMaterial('#7fe7ff', { basic: true }),
-        0.2,
-        0.2,
-        0.1,
-        0,
-        3.28,
-        -1.5,
-        Math.PI / 4,
-      ),
+      polyBox(colorMaterial('#7fe7ff', { basic: true }), 0.2, 0.2, 0.1, 0, 3.28, -1.5, Math.PI / 4),
     );
+    // God-ray cone: daylight shaft slanting through the arch.
+    const shaft = polyCone(
+      colorMaterial('#fff3c4', { basic: true, transparent: true, opacity: 0.13 }),
+      1.15,
+      4.6,
+      0,
+      2.2,
+      -3.1,
+    );
+    shaft.rotation.x = -0.62;
+    shaft.renderOrder = 5;
+    group.add(shaft);
     // Weathered warning sign beside the arch.
-    group.add(voxelBox(mats.woodDark, 0.1, 1.1, 0.1, 1.55, 0.55, -1.5));
-    group.add(voxelBox(mats.wood, 0.85, 0.42, 0.07, 1.55, 1.15, -1.5, -0.18));
+    group.add(polyBox(mats.woodDark, 0.1, 1.1, 0.1, 1.55, 0.55, -1.5));
+    group.add(polyBox(mats.wood, 0.85, 0.42, 0.07, 1.55, 1.15, -1.5, -0.18));
 
     // Stairs rising out of the mouth (-z), 8 steps to daylight.
     const steps = 8;
     for (let i = 0; i < steps; i++) {
       const topY = 0.22 * (i + 1);
       const z = -2.2 - i * 0.42;
-      group.add(voxelBox(i % 2 ? mats.rock : mats.rockDark, 2.1, topY, 0.46, 0, topY / 2, z));
+      group.add(polyBox(i % 2 ? mats.rock : mats.rockDark, 2.1, topY, 0.46, 0, topY / 2, z));
       // Dirt/grass retaining banks flanking the stair cut.
       for (const x of [-1.55, 1.55]) {
-        group.add(voxelBox(mats.dirt, 1.0, topY + 0.5, 0.46, x, (topY + 0.5) / 2, z));
-        group.add(voxelBox(mats.leaf, 1.05, 0.16, 0.5, x, topY + 0.58, z));
+        group.add(polyBox(mats.dirt, 1.0, topY + 0.5, 0.46, x, (topY + 0.5) / 2, z));
+        group.add(polyBox(mats.leaf, 1.05, 0.16, 0.5, x, topY + 0.58, z));
       }
     }
     const topY = 0.22 * steps; // 1.76 at the surface
@@ -3141,36 +3279,46 @@ export class DungeonScene {
     for (let ix = -3; ix <= 3; ix++) {
       for (let iz = 0; iz < 4; iz++) {
         const z = -5.9 - iz * 1.0;
-        group.add(voxelBox(mats.dirt, 1, 0.5, 1, ix, topY - 0.33, z));
-        group.add(voxelBox(mats.leaf, 1, 0.18, 1, ix, topY - 0.01, z));
+        group.add(polyBox(mats.dirt, 1, 0.5, 1, ix, topY - 0.33, z));
+        group.add(polyBox(mats.leaf, 1, 0.18, 1, ix, topY - 0.01, z));
       }
     }
-    // Voxel trees, bushes, flowers, rocks on the surface.
+    // Low-poly pines, bushes, flowers, rocks on the surface.
     const tree = (x: number, z: number, s: number): void => {
-      group.add(voxelBox(mats.woodDark, 0.3 * s, 1.3 * s, 0.3 * s, x, topY + 0.65 * s, z));
-      group.add(voxelBox(mats.leaf, 1.25 * s, 0.9 * s, 1.25 * s, x, topY + 1.7 * s, z));
-      group.add(voxelBox(mats.leaf, 0.85 * s, 0.7 * s, 0.85 * s, x, topY + 2.35 * s, z, 0.4));
+      group.add(polyPrism(mats.woodDark, 0.17 * s, 1.15 * s, x, topY + 0.57 * s, z));
+      group.add(polyCone(mats.leaf, 0.78 * s, 1.25 * s, x, topY + 1.55 * s, z));
+      group.add(polyCone(colorMaterial('#5d9c4a'), 0.56 * s, 1.0 * s, x, topY + 2.2 * s, z));
+      group.add(polyCone(colorMaterial('#7fae5f'), 0.34 * s, 0.75 * s, x, topY + 2.8 * s, z));
     };
     tree(-2.6, -6.6, 1.15);
     tree(2.7, -7.3, 1.35);
     tree(-1.9, -8.4, 0.95);
     tree(2.1, -6.1, 0.8);
+    for (const [x, z, s] of [
+      [-3.4, -6.2, 0.5],
+      [3.5, -6.8, 0.62],
+      [-2.2, -9.2, 0.7],
+      [2.9, -9.4, 0.55],
+    ] as const) {
+      group.add(polySphere(mats.leaf, s, x, topY + s * 0.62, z, 0.78));
+      group.add(
+        polySphere(colorMaterial('#5d9c4a'), s * 0.66, x + s * 0.7, topY + s * 0.5, z + 0.2, 0.8),
+      );
+    }
     for (let i = 0; i < 14; i++) {
       const x = (rng() - 0.5) * 6.4;
       const z = -5.7 - rng() * 3.4;
       if (Math.abs(x) < 1.3) continue; // keep the path clear
       const flower = ['#ff8fb3', '#ffd94d', '#ffffff', '#c44dff'][i % 4];
-      group.add(voxelBox(mats.leaf, 0.07, 0.24, 0.07, x, topY + 0.12, z));
-      group.add(
-        voxelBox(colorMaterial(flower, { basic: true }), 0.14, 0.12, 0.14, x, topY + 0.3, z),
-      );
+      group.add(polyCone(mats.leaf, 0.09, 0.3, x, topY + 0.15, z));
+      group.add(polySphere(colorMaterial(flower, { basic: true }), 0.085, x, topY + 0.34, z, 0.8));
     }
     for (const [x, z, s] of [
       [-1.7, -5.6, 0.5],
       [1.8, -5.9, 0.65],
       [-3.1, -7.6, 0.8],
     ] as const) {
-      group.add(voxelBox(mats.rock, s, s * 0.7, s, x, topY + s * 0.3, z, rng()));
+      group.add(polyRock(mats.rock, s * 0.62, x, topY + s * 0.34, z));
     }
 
     // Daylight backdrop: painted sky plane (fog-exempt so it stays bright).
@@ -3193,8 +3341,8 @@ export class DungeonScene {
     torch(-1.5, 1.5, -1.45);
     torch(1.5, 1.5, -1.45);
     // Rubble + old bones of previous visitors.
-    group.add(voxelBox(mats.bone, 0.42, 0.12, 0.16, -1.25, 0.08, 0.9, 0.6));
-    group.add(voxelBox(mats.bone, 0.3, 0.26, 0.28, 1.3, 0.15, 1.15, -0.4));
+    group.add(polyBox(mats.bone, 0.42, 0.12, 0.16, -1.25, 0.08, 0.9, 0.6));
+    group.add(polyBox(mats.bone, 0.3, 0.26, 0.28, 1.3, 0.15, 1.15, -0.4));
     void room;
 
     const label = makeTextSprite('☀ ENTRANCE', {
@@ -3212,41 +3360,38 @@ export class DungeonScene {
    * Placed at corners/edges so the room centre stays walkable/readable.
    */
   private addDiscovery(room: Room, group: Group, rng: () => number): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const discovery = room.discovery as DiscoveryKind;
     const rubble = (n: number): void => {
       for (let i = 0; i < n; i++) {
         const s = 0.14 + rng() * 0.3;
         group.add(
-          voxelBox(
+          polyRock(
             rng() < 0.5 ? mats.rock : mats.rockDark,
-            s,
-            s * 0.7,
-            s,
+            s * 0.72,
             (rng() - 0.5) * 3.1,
-            s * 0.32,
+            s * 0.42,
             (rng() - 0.5) * 3.1,
-            rng() * Math.PI,
           ),
         );
       }
     };
     const banner = (x: number, z: number, color: string): void => {
-      group.add(voxelBox(colorMaterial(color), 0.55, 1.5, 0.06, x, 2, z));
-      group.add(voxelBox(mats.gold, 0.2, 0.2, 0.07, x, 2.25, z, Math.PI / 4));
+      group.add(polyBox(colorMaterial(color), 0.55, 1.5, 0.06, x, 2, z));
+      group.add(polyBox(mats.gold, 0.2, 0.2, 0.07, x, 2.25, z, Math.PI / 4));
     };
 
     switch (discovery) {
       case 'minerals': {
         const cluster = (x: number, z: number, color: string, s: number): void => {
-          group.add(voxelBox(mats.rockDark, 0.7 * s, 0.3 * s, 0.7 * s, x, 0.15 * s, z));
+          group.add(polyBox(mats.rockDark, 0.7 * s, 0.3 * s, 0.7 * s, x, 0.15 * s, z));
           for (const [dx, dz, h] of [
             [0, 0, 1.05],
             [0.24, 0.14, 0.7],
             [-0.22, 0.18, 0.55],
             [0.05, -0.26, 0.42],
           ] as const) {
-            const shard = voxelCone(
+            const shard = polyCone(
               colorMaterial(color, { basic: true, transparent: true, opacity: 0.92 }),
               0.15 * s,
               h * s,
@@ -3257,7 +3402,7 @@ export class DungeonScene {
             shard.rotation.z = dx * 0.7;
             group.add(shard);
           }
-          const sparkle = voxelSphere(
+          const sparkle = polySphere(
             colorMaterial('#ffffff', { basic: true }),
             0.05,
             x,
@@ -3280,22 +3425,22 @@ export class DungeonScene {
       }
       case 'ancient_ruins': {
         const column = (x: number, z: number, h: number): void => {
-          group.add(voxelBox(mats.rock, 0.56, 0.24, 0.56, x, 0.12, z));
-          group.add(voxelBox(mats.mossy, 0.44, h, 0.44, x, 0.24 + h / 2, z));
-          group.add(voxelBox(mats.rock, 0.56, 0.2, 0.56, x, 0.34 + h, z));
+          group.add(polyBox(mats.rock, 0.56, 0.24, 0.56, x, 0.12, z));
+          group.add(polyBox(mats.mossy, 0.44, h, 0.44, x, 0.24 + h / 2, z));
+          group.add(polyBox(mats.rock, 0.56, 0.2, 0.56, x, 0.34 + h, z));
         };
         column(-1.35, -1.35, 1.7);
         column(1.35, -1.35, 0.75);
         column(-1.35, 1.35, 0.4);
         // Fallen column drums.
         for (let i = 0; i < 3; i++) {
-          group.add(voxelBox(mats.mossy, 0.44, 0.42, 0.44, 0.7 + i * 0.5, 0.22, 1.35, rng() * 0.8));
+          group.add(polyBox(mats.mossy, 0.44, 0.42, 0.44, 0.7 + i * 0.5, 0.22, 1.35, rng() * 0.8));
         }
         // Rune tablet leaning on the east wall.
-        const tablet = voxelBox(mats.runes, 0.8, 1.25, 0.14, 1.5, 0.62, 0.3);
+        const tablet = polyBox(mats.runes, 0.8, 1.25, 0.14, 1.5, 0.62, 0.3);
         tablet.rotation.z = -0.16;
         group.add(tablet);
-        group.add(voxelBox(mats.rockDark, 0.95, 0.18, 0.4, 1.45, 0.09, 0.3));
+        group.add(polyBox(mats.rockDark, 0.95, 0.18, 0.4, 1.45, 0.09, 0.3));
         rubble(8);
         break;
       }
@@ -3303,9 +3448,9 @@ export class DungeonScene {
         banner(-1.05, -1.58, '#8a1622');
         banner(1.05, -1.58, '#8a1622');
         // Rival core shard hovering over a cracked pedestal.
-        group.add(voxelBox(mats.rockDark, 0.85, 0.55, 0.85, 0, 0.28, -1.15));
+        group.add(polyBox(mats.rockDark, 0.85, 0.55, 0.85, 0, 0.28, -1.15));
         group.add(
-          voxelBox(
+          polyBox(
             colorMaterial('#ff2233', { basic: true, transparent: true, opacity: 0.5 }),
             1.05,
             0.05,
@@ -3331,11 +3476,9 @@ export class DungeonScene {
       }
       case 'fungal_grotto': {
         const mushroom = (x: number, z: number, s: number): void => {
-          group.add(
-            voxelBox(colorMaterial('#d8cfb8'), 0.16 * s, 0.5 * s, 0.16 * s, x, 0.25 * s, z),
-          );
-          group.add(voxelCone(mats.fungus, 0.42 * s, 0.4 * s, x, 0.68 * s, z));
-          const glow = voxelSphere(
+          group.add(polyBox(colorMaterial('#d8cfb8'), 0.16 * s, 0.5 * s, 0.16 * s, x, 0.25 * s, z));
+          group.add(polyCone(mats.fungus, 0.42 * s, 0.4 * s, x, 0.68 * s, z));
+          const glow = polySphere(
             mats.fungusGlow,
             0.09 * s,
             x + 0.18 * s,
@@ -3358,7 +3501,7 @@ export class DungeonScene {
         mushroom(0.5, -1.55, 0.6);
         for (let i = 0; i < 12; i++) {
           group.add(
-            voxelSphere(
+            polySphere(
               mats.fungusGlow,
               0.05 + rng() * 0.05,
               (rng() - 0.5) * 3.3,
@@ -3371,16 +3514,16 @@ export class DungeonScene {
         break;
       }
       case 'treasure_cache': {
-        group.add(voxelCone(mats.gold, 0.72, 0.62, -1.05, 0.31, -1.1));
-        group.add(voxelSphere(mats.gold, 0.42, -0.55, 0.14, -0.75, 0.45));
-        group.add(voxelCone(mats.gold, 0.5, 0.45, 1.25, 0.23, 1.2));
+        group.add(polyCone(mats.gold, 0.72, 0.62, -1.05, 0.31, -1.1));
+        group.add(polySphere(mats.gold, 0.42, -0.55, 0.14, -0.75, 0.45));
+        group.add(polyCone(mats.gold, 0.5, 0.45, 1.25, 0.23, 1.2));
         // The cache chest, lid ajar with light spilling out.
-        group.add(voxelBox(mats.woodDark, 0.85, 0.48, 0.58, 0.95, 0.24, -1.15, -0.3));
-        const lid = voxelBox(mats.wood, 0.89, 0.16, 0.62, 0.95, 0.6, -1.3, -0.3);
+        group.add(polyBox(mats.woodDark, 0.85, 0.48, 0.58, 0.95, 0.24, -1.15, -0.3));
+        const lid = polyBox(mats.wood, 0.89, 0.16, 0.62, 0.95, 0.6, -1.3, -0.3);
         lid.rotation.x = -0.5;
         group.add(lid);
         group.add(
-          voxelBox(
+          polyBox(
             colorMaterial('#ffe98a', { basic: true }),
             0.7,
             0.12,
@@ -3394,21 +3537,21 @@ export class DungeonScene {
         const gemColors = ['#ff4d6d', '#4dd2ff', '#7dff8a'];
         gemColors.forEach((color, i) => {
           group.add(
-            voxelSphere(colorMaterial(color, { basic: true }), 0.09, -1.3 + i * 0.4, 0.12, 1.4),
+            polySphere(colorMaterial(color, { basic: true }), 0.09, -1.3 + i * 0.4, 0.12, 1.4),
           );
         });
         break;
       }
       case 'hazard': {
         // Vent grate with green gas bubbles + warning stripes.
-        group.add(voxelBox(mats.iron, 1.15, 0.14, 1.15, -0.85, 0.07, -0.85));
+        group.add(polyBox(mats.iron, 1.15, 0.14, 1.15, -0.85, 0.07, -0.85));
         for (let i = 0; i < 4; i++) {
           group.add(
-            voxelBox(colorMaterial('#0d0e13'), 0.95, 0.16, 0.13, -0.85, 0.08, -1.22 + i * 0.25),
+            polyBox(colorMaterial('#0d0e13'), 0.95, 0.16, 0.13, -0.85, 0.08, -1.22 + i * 0.25),
           );
         }
         for (let i = 0; i < 5; i++) {
-          const bubble = voxelSphere(
+          const bubble = polySphere(
             colorMaterial('#7dff57', { basic: true, transparent: true, opacity: 0.65 }),
             0.13,
             -0.85 + (rng() - 0.5) * 0.7,
@@ -3425,7 +3568,7 @@ export class DungeonScene {
         }
         for (let i = 0; i < 5; i++) {
           group.add(
-            voxelBox(
+            polyBox(
               colorMaterial(i % 2 ? '#c9a227' : '#24222e'),
               0.5,
               0.14,
@@ -3448,10 +3591,10 @@ export class DungeonScene {
         break;
       }
       case 'buried_relic': {
-        group.add(voxelBox(mats.rockDark, 0.9, 0.24, 0.9, 0, 0.12, -1.2));
-        group.add(voxelBox(mats.rock, 0.58, 0.72, 0.58, 0, 0.6, -1.2));
+        group.add(polyBox(mats.rockDark, 0.9, 0.24, 0.9, 0, 0.12, -1.2));
+        group.add(polyBox(mats.rock, 0.58, 0.72, 0.58, 0, 0.6, -1.2));
         group.add(
-          voxelBox(
+          polyBox(
             colorMaterial('#ffe98a', { basic: true, transparent: true, opacity: 0.45 }),
             0.95,
             0.05,
@@ -3465,9 +3608,9 @@ export class DungeonScene {
         // The relic: a golden reliquary cross with a gem heart.
         const relic = new Group();
         relic.position.set(0, 1.45, -1.2);
-        relic.add(voxelBox(mats.gold, 0.16, 0.85, 0.16, 0, 0, 0));
-        relic.add(voxelBox(mats.gold, 0.55, 0.16, 0.16, 0, 0.16, 0));
-        relic.add(voxelSphere(colorMaterial('#ff4d6d', { basic: true }), 0.13, 0, 0.16, 0.08));
+        relic.add(polyBox(mats.gold, 0.16, 0.85, 0.16, 0, 0, 0));
+        relic.add(polyBox(mats.gold, 0.55, 0.16, 0.16, 0, 0.16, 0));
+        relic.add(polySphere(colorMaterial('#ff4d6d', { basic: true }), 0.13, 0, 0.16, 0.08));
         group.add(relic);
         this.spinners.push({ roomId: room.id, obj: relic, speed: 0.7 });
         rubble(6);
@@ -3489,9 +3632,12 @@ export class DungeonScene {
     wantLight: () => boolean,
     lightColor = '#ff9a3d',
   ): void {
-    const mats = getVoxelMaterials();
-    group.add(voxelBox(mats.woodDark, 0.09, 0.42, 0.09, x, y, z));
-    const flame = voxelCone(
+    const mats = getLowPolyMaterials();
+    // Iron sconce cup on a tapered wooden haft; teardrop low-poly flames
+    // (outer amber, inner pale core) plus a fake-glow halo sprite.
+    group.add(polyPrism(mats.woodDark, 0.055, 0.42, x, y, z));
+    group.add(polyPrism(mats.iron, 0.13, 0.14, x, y + 0.24, z));
+    const flame = polyCone(
       colorMaterial('#ff8c2e', { basic: true, transparent: true, opacity: 0.92 }),
       0.13,
       0.42,
@@ -3500,8 +3646,18 @@ export class DungeonScene {
       z,
     );
     group.add(flame);
-    const inner = voxelCone(colorMaterial('#ffd94d', { basic: true }), 0.07, 0.26, x, y + 0.4, z);
+    const inner = polyCone(
+      colorMaterial(PALETTE.flameCore, { basic: true }),
+      0.065,
+      0.27,
+      x,
+      y + 0.4,
+      z,
+    );
     group.add(inner);
+    const halo = makeGlowSprite(lightColor, 1.15, 0.42);
+    halo.position.set(x, y + 0.45, z);
+    group.add(halo);
     let light: PointLight | null = null;
     if (wantLight()) {
       light = new PointLight(lightColor, 7, 8.5, 1.8);
@@ -3533,15 +3689,15 @@ export class DungeonScene {
     wantLight: () => boolean,
     countLight: () => void,
   ): void {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     const stations = this.latestState ? contractOf(this.latestState).tutorial?.stations : undefined;
     // Welcoming banners + carpet + warm light.
     for (const x of [-1.1, 1.1]) {
-      group.add(voxelBox(colorMaterial('#2e7d5b'), 0.6, 1.7, 0.06, x, 2.05, -1.58));
-      group.add(voxelBox(mats.gold, 0.22, 0.22, 0.07, x, 2.35, -1.58, Math.PI / 4));
+      group.add(polyBox(colorMaterial('#2e7d5b'), 0.6, 1.7, 0.06, x, 2.05, -1.58));
+      group.add(polyBox(mats.gold, 0.22, 0.22, 0.07, x, 2.35, -1.58, Math.PI / 4));
     }
     for (let i = 0; i < 4; i++) {
-      group.add(voxelBox(colorMaterial('#2e7d5b'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
+      group.add(polyBox(colorMaterial('#2e7d5b'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
     }
     if (wantLight()) {
       countLight();
@@ -3573,9 +3729,9 @@ export class DungeonScene {
     TUTORIAL_STATIONS.forEach((stationId, i) => {
       const [x, z] = spots[i];
       const done = stations?.[stationId] === true;
-      group.add(voxelBox(mats.rockDark, 0.62, 0.5, 0.62, x, 0.25, z));
-      group.add(voxelBox(mats.wood, 0.72, 0.12, 0.72, x, 0.56, z));
-      const icon = voxelSphere(
+      group.add(polyBox(mats.rockDark, 0.62, 0.5, 0.62, x, 0.25, z));
+      group.add(polyBox(mats.wood, 0.72, 0.12, 0.72, x, 0.56, z));
+      const icon = polySphere(
         colorMaterial(colors[i], { basic: true, transparent: true, opacity: done ? 0.35 : 0.95 }),
         0.2,
         x,
@@ -3591,7 +3747,7 @@ export class DungeonScene {
       });
       if (done) {
         group.add(
-          voxelBox(
+          polyBox(
             colorMaterial('#59ffc0', { basic: true }),
             0.5,
             0.08,
@@ -3622,7 +3778,7 @@ export class DungeonScene {
     rng: () => number,
     wantLight: () => boolean,
   ): number {
-    const mats = getVoxelMaterials();
+    const mats = getLowPolyMaterials();
     let lights = 0;
     const torch = (x: number, y: number, z: number, color?: string): void => {
       const before = this.flames.length;
@@ -3633,20 +3789,17 @@ export class DungeonScene {
       for (let i = 0; i < n; i++) {
         const s = 0.14 + rng() * 0.3;
         group.add(
-          voxelBox(
+          polyRock(
             rng() < 0.5 ? mats.rock : mats.rockDark,
-            s,
-            s * 0.7,
-            s,
+            s * 0.72,
             (rng() - 0.5) * 3.1,
-            s * 0.32,
+            s * 0.42,
             (rng() - 0.5) * 3.1,
-            rng() * Math.PI,
           ),
         );
       }
     };
-    const pillars = (matKey: VoxelMaterialKey = 'rock'): void => {
+    const pillars = (matKey: LowPolyMaterialKey = 'rock'): void => {
       for (const [x, z] of [
         [-1.45, -1.45],
         [1.45, -1.45],
@@ -3654,9 +3807,10 @@ export class DungeonScene {
         [1.45, 1.45],
       ] as const) {
         group.add(
-          voxelBox(mats[matKey], 0.42, AUTHORED_WALL_HEIGHT, 0.42, x, AUTHORED_WALL_HEIGHT / 2, z),
+          polyPrism(mats[matKey], 0.3, AUTHORED_WALL_HEIGHT, x, AUTHORED_WALL_HEIGHT / 2, z),
         );
-        group.add(voxelBox(mats.rockDark, 0.56, 0.22, 0.56, x, AUTHORED_WALL_HEIGHT - 0.1, z));
+        group.add(polyPrism(mats.rockDark, 0.44, 0.26, x, AUTHORED_WALL_HEIGHT - 0.13, z));
+        group.add(polyPrism(mats.rockDark, 0.46, 0.3, x, 0.15, z));
       }
     };
 
@@ -3676,8 +3830,8 @@ export class DungeonScene {
         torch(-1.55, 1.15, -1.55);
         torch(1.55, 1.15, -1.55);
         for (const x of [-1.1, 1.1]) {
-          group.add(voxelBox(colorMaterial('#5e2b6e'), 0.55, 1.5, 0.06, x, 2, -1.58));
-          group.add(voxelBox(mats.gold, 0.2, 0.2, 0.07, x, 2.25, -1.58, Math.PI / 4));
+          group.add(polyBox(colorMaterial('#5e2b6e'), 0.55, 1.5, 0.06, x, 2, -1.58));
+          group.add(polyBox(mats.gold, 0.2, 0.2, 0.07, x, 2.25, -1.58, Math.PI / 4));
         }
         break;
       }
@@ -3685,13 +3839,13 @@ export class DungeonScene {
       case 'corridor': {
         // Timber support frames + crates + rubble.
         for (const z of [-1.2, 0.6]) {
-          group.add(voxelBox(mats.woodDark, 0.22, 2.6, 0.22, -1.35, 1.3, z));
-          group.add(voxelBox(mats.woodDark, 0.22, 2.6, 0.22, 1.35, 1.3, z));
-          group.add(voxelBox(mats.woodDark, 3, 0.24, 0.24, 0, 2.65, z));
+          group.add(polyBox(mats.woodDark, 0.22, 2.6, 0.22, -1.35, 1.3, z));
+          group.add(polyBox(mats.woodDark, 0.22, 2.6, 0.22, 1.35, 1.3, z));
+          group.add(polyBox(mats.woodDark, 3, 0.24, 0.24, 0, 2.65, z));
         }
-        group.add(voxelBox(mats.wood, 0.62, 0.62, 0.62, -1.25, 0.31, 1.2, 0.3));
-        group.add(voxelBox(mats.wood, 0.48, 0.48, 0.48, -1.2, 0.86, 1.25, -0.2));
-        group.add(voxelBox(mats.woodDark, 0.55, 0.55, 0.55, 1.3, 0.28, -1.3, 0.5));
+        group.add(polyBox(mats.wood, 0.62, 0.62, 0.62, -1.25, 0.31, 1.2, 0.3));
+        group.add(polyBox(mats.wood, 0.48, 0.48, 0.48, -1.2, 0.86, 1.25, -0.2));
+        group.add(polyBox(mats.woodDark, 0.55, 0.55, 0.55, 1.3, 0.28, -1.3, 0.5));
         rubble(7);
         torch(1.55, 1.5, 0.2);
         break;
@@ -3703,25 +3857,20 @@ export class DungeonScene {
           [-1.4, 1.4, 0.7],
           [1.4, 1.4, 1.8],
         ] as const) {
-          group.add(voxelBox(mats.mossy, 0.45, h, 0.45, x, h / 2, z));
-          group.add(voxelBox(mats.mossy, 0.5, 0.3, 0.5, x + 0.45, 0.15, z + 0.3, rng()));
+          group.add(polyPrism(mats.mossy, 0.3, h, x, h / 2, z));
+          group.add(polyRock(mats.mossy, 0.34, x + 0.45, 0.2, z + 0.3));
         }
         // Vines: hanging leaf boxes on two walls.
         for (let i = 0; i < 26; i++) {
           const onNorth = rng() < 0.5;
           const along = (rng() - 0.5) * 3.2;
           const len = 0.3 + rng() * 1.3;
-          group.add(
-            voxelBox(
-              mats.leaf,
-              0.2,
-              len,
-              0.12,
-              onNorth ? along : -1.58,
-              AUTHORED_WALL_HEIGHT - len / 2,
-              onNorth ? -1.58 : along,
-            ),
-          );
+          const vx = onNorth ? along : -1.58;
+          const vz = onNorth ? -1.58 : along;
+          const vine = polyCone(mats.leaf, 0.11, len, vx, AUTHORED_WALL_HEIGHT - len / 2, vz);
+          vine.rotation.x = Math.PI;
+          group.add(vine);
+          group.add(polySphere(mats.leaf, 0.13, vx, AUTHORED_WALL_HEIGHT - len, vz, 0.8));
         }
         rubble(9);
         break;
@@ -3734,27 +3883,60 @@ export class DungeonScene {
           [-1.5, 0.4, Math.PI / 2],
           [1.5, 0.4, -Math.PI / 2],
         ] as const) {
-          group.add(voxelBox(mats.woodDark, 1.1, 2.5, 0.34, x, 1.25, z, ry));
-          group.add(voxelBox(mats.books, 1.0, 2.3, 0.1, x, 1.25, z, ry));
-          // Offset the book face toward the room centre.
-          const face = group.children[group.children.length - 1];
-          if (Math.abs(x) > 1.4) face.position.x += x < 0 ? 0.16 : -0.16;
-          else face.position.z += 0.16;
+          group.add(polyBox(mats.woodDark, 1.1, 2.5, 0.34, x, 1.25, z, ry));
+          // Rows of individual low-poly books, seeded colours/heights,
+          // the odd one leaning or missing.
+          const shelf = new Group();
+          shelf.position.set(x, 0, z);
+          shelf.rotation.y = ry;
+          const bookPalette = [
+            '#a63d40',
+            '#3d6ea6',
+            '#4d9c57',
+            '#c9a227',
+            '#7a4da6',
+            '#c46a2b',
+            '#3fa6a0',
+          ];
+          for (let row = 0; row < 4; row++) {
+            const shelfY = 0.32 + row * 0.58;
+            shelf.add(polyBox(mats.wood, 1.02, 0.06, 0.3, 0, shelfY, 0.04));
+            let bx = -0.46;
+            while (bx < 0.42) {
+              const bw = 0.07 + rng() * 0.06;
+              if (rng() > 0.12) {
+                const bh = 0.34 + rng() * 0.16;
+                const book = polyBox(
+                  colorMaterial(bookPalette[Math.floor(rng() * bookPalette.length)]),
+                  bw,
+                  bh,
+                  0.22,
+                  bx + bw / 2,
+                  shelfY + 0.03 + bh / 2,
+                  0.05,
+                );
+                if (rng() < 0.14) book.rotation.z = 0.16;
+                shelf.add(book);
+              }
+              bx += bw + 0.012;
+            }
+          }
+          group.add(shelf);
         }
         // Reading table + stacked books + candle.
-        group.add(voxelBox(mats.wood, 1.3, 0.12, 0.8, 0, 0.78, 0.5));
+        group.add(polyBox(mats.wood, 1.3, 0.12, 0.8, 0, 0.78, 0.5));
         for (const [x, z] of [
           [-0.55, 0.2],
           [0.55, 0.2],
           [-0.55, 0.8],
           [0.55, 0.8],
         ] as const) {
-          group.add(voxelBox(mats.woodDark, 0.12, 0.78, 0.12, x, 0.39, z));
+          group.add(polyBox(mats.woodDark, 0.12, 0.78, 0.12, x, 0.39, z));
         }
         const bookColors = ['#a63d40', '#3d6ea6', '#4d9c57'];
         bookColors.forEach((color, i) => {
           group.add(
-            voxelBox(
+            polyBox(
               colorMaterial(color),
               0.4 - i * 0.05,
               0.09,
@@ -3772,11 +3954,18 @@ export class DungeonScene {
       case 'prison': {
         // Two barred cells along the west wall.
         for (const z of [-0.85, 0.85]) {
-          group.add(voxelBox(mats.iron, 0.08, 2.4, 1.6, -0.85, 1.2, z));
-          group.add(voxelBox(mats.iron, 0.85, 2.4, 0.08, -1.25, 1.2, z - 0.8));
-          group.add(voxelBox(mats.iron, 0.85, 2.4, 0.08, -1.25, 1.2, z + 0.8));
-          group.add(voxelBox(mats.dirt, 0.8, 0.1, 1.4, -1.25, 0.05, z)); // straw-ish floor
-          group.add(voxelBox(mats.bone, 0.3, 0.12, 0.16, -1.35, 0.14, z + 0.4, 0.6)); // old bones
+          for (let i = 0; i < 7; i++) {
+            group.add(polyPrism(mats.iron, 0.035, 2.4, -0.85, 1.2, z - 0.72 + i * 0.24));
+          }
+          for (const zz of [z - 0.8, z + 0.8]) {
+            for (let i = 0; i < 4; i++) {
+              group.add(polyPrism(mats.iron, 0.035, 2.4, -1.58 + i * 0.24, 1.2, zz));
+            }
+          }
+          group.add(polyBox(mats.iron, 0.07, 0.09, 1.6, -0.85, 2.32, z));
+          group.add(polyBox(mats.iron, 0.07, 0.09, 1.6, -0.85, 0.5, z));
+          group.add(polyBox(mats.dirt, 0.8, 0.1, 1.4, -1.25, 0.05, z)); // straw-ish floor
+          group.add(polyBox(mats.bone, 0.3, 0.12, 0.16, -1.35, 0.14, z + 0.4, 0.6)); // old bones
         }
         // Chains from the ceiling.
         for (const [x, z] of [
@@ -3785,7 +3974,7 @@ export class DungeonScene {
         ] as const) {
           for (let i = 0; i < 5; i++) {
             group.add(
-              voxelBox(colorMaterial('#33383f'), 0.09, 0.16, 0.09, x, 2.85 - i * 0.18, z, i * 0.6),
+              polyBox(colorMaterial('#33383f'), 0.09, 0.16, 0.09, x, 2.85 - i * 0.18, z, i * 0.6),
             );
           }
         }
@@ -3795,12 +3984,23 @@ export class DungeonScene {
       }
       case 'fungal_cavern': {
         const mushroom = (x: number, z: number, s: number): void => {
-          group.add(
-            voxelBox(colorMaterial('#d8cfb8'), 0.16 * s, 0.5 * s, 0.16 * s, x, 0.25 * s, z),
-          );
-          const cap = voxelCone(mats.fungus, 0.42 * s, 0.4 * s, x, 0.68 * s, z);
+          group.add(polyPrism(colorMaterial('#d8cfb8'), 0.11 * s, 0.52 * s, x, 0.26 * s, z));
+          const cap = polySphere(mats.fungus, 0.44 * s, x, 0.6 * s, z, 0.52);
           group.add(cap);
-          const glow = voxelSphere(
+          for (let i = 0; i < 4; i++) {
+            const a = rng() * Math.PI * 2;
+            group.add(
+              polySphere(
+                mats.fungusGlow,
+                0.055 * s,
+                x + Math.cos(a) * 0.26 * s,
+                0.78 * s,
+                z + Math.sin(a) * 0.26 * s,
+                0.5,
+              ),
+            );
+          }
+          const glow = polySphere(
             mats.fungusGlow,
             0.09 * s,
             x + 0.18 * s,
@@ -3824,7 +4024,7 @@ export class DungeonScene {
         mushroom(-0.7, 1.5, 0.65);
         for (let i = 0; i < 14; i++) {
           group.add(
-            voxelSphere(
+            polySphere(
               mats.fungusGlow,
               0.05 + rng() * 0.05,
               (rng() - 0.5) * 3.3,
@@ -3847,22 +4047,22 @@ export class DungeonScene {
         pillars('torchRock');
         // Red carpet down the middle.
         for (let i = 0; i < 4; i++) {
-          group.add(voxelBox(colorMaterial('#7a2436'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
-          group.add(voxelBox(mats.gold, 1.16, 0.03, 0.08, 0, 0.02, -1.02 + i));
+          group.add(polyBox(colorMaterial('#7a2436'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
+          group.add(polyBox(mats.gold, 1.16, 0.03, 0.08, 0, 0.02, -1.02 + i));
         }
         torch(-1.58, 1.7, -0.8);
         torch(1.58, 1.7, -0.8);
         torch(-1.58, 1.7, 0.8);
         torch(1.58, 1.7, 0.8);
         for (const x of [-0.9, 0.9]) {
-          group.add(voxelBox(colorMaterial('#7a2436'), 0.6, 1.6, 0.06, x, 1.95, -1.58));
+          group.add(polyBox(colorMaterial('#7a2436'), 0.6, 1.6, 0.06, x, 1.95, -1.58));
         }
         break;
       }
       case 'treasure_vault': {
         const pile = (x: number, z: number, s: number): void => {
-          group.add(voxelCone(mats.gold, 0.55 * s, 0.5 * s, x, 0.25 * s, z));
-          group.add(voxelSphere(mats.gold, 0.34 * s, x + 0.3 * s, 0.1, z + 0.2 * s, 0.45));
+          group.add(polyCone(mats.gold, 0.55 * s, 0.5 * s, x, 0.25 * s, z));
+          group.add(polySphere(mats.gold, 0.34 * s, x + 0.3 * s, 0.1, z + 0.2 * s, 0.45));
         };
         pile(-1.15, -1.15, 1.25);
         pile(1.2, -1.2, 1);
@@ -3873,21 +4073,35 @@ export class DungeonScene {
           [1.25, 1.1, -0.4],
           [0.9, 0.2, 0.3],
         ] as const) {
-          group.add(voxelBox(mats.woodDark, 0.72, 0.42, 0.5, x, 0.21, z, ry));
-          group.add(voxelBox(mats.gold, 0.76, 0.12, 0.54, x, 0.48, z, ry));
+          group.add(polyBox(mats.woodDark, 0.72, 0.42, 0.5, x, 0.21, z, ry));
+          group.add(polyBox(mats.gold, 0.76, 0.12, 0.54, x, 0.48, z, ry));
         }
         const gemColors = ['#ff4d6d', '#4dd2ff', '#7dff8a', '#c44dff'];
         gemColors.forEach((color, i) => {
           group.add(
-            voxelSphere(
+            polyCrystal(
               colorMaterial(color, { basic: true }),
               0.09,
+              0.34,
               -0.9 + i * 0.55,
-              0.12,
+              0.18,
               1.45 - (i % 2) * 0.3,
+              (i % 2 ? 1 : -1) * 0.3,
             ),
           );
         });
+        for (let i = 0; i < 16; i++) {
+          const coin = polyPrism(
+            mats.gold,
+            0.07,
+            0.025,
+            (rng() - 0.5) * 2.8,
+            0.04,
+            (rng() - 0.5) * 2.8,
+          );
+          coin.rotation.set(rng() * 0.5, rng() * 3, rng() * 0.5);
+          group.add(coin);
+        }
         torch(0, 1.9, -1.58, '#ffc46b');
         break;
       }
@@ -3899,9 +4113,9 @@ export class DungeonScene {
           [-0.2, 1.0],
           [1.0, -1.1],
         ] as const) {
-          group.add(voxelBox(mats.rockDark, 0.85, 0.09, 0.85, x, 0.05, z));
+          group.add(polyBox(mats.rockDark, 0.85, 0.09, 0.85, x, 0.05, z));
           group.add(
-            voxelBox(
+            polyBox(
               colorMaterial('#d93b4d', { basic: true }),
               0.3,
               0.11,
@@ -3917,7 +4131,7 @@ export class DungeonScene {
         for (let row = 0; row < 2; row++) {
           for (let i = 0; i < 6; i++) {
             const sprung = rng() < 0.55;
-            const spike = voxelCone(
+            const spike = polyCone(
               colorMaterial('#b9bec9'),
               0.09,
               sprung ? 0.55 : 0.16,
@@ -3930,11 +4144,9 @@ export class DungeonScene {
         }
         // Dart holes + warning stripes.
         for (let i = 0; i < 5; i++) {
+          group.add(polyBox(colorMaterial('#0d0e13'), 0.16, 0.16, 0.06, -1.2 + i * 0.6, 1.5, -1.6));
           group.add(
-            voxelBox(colorMaterial('#0d0e13'), 0.16, 0.16, 0.06, -1.2 + i * 0.6, 1.5, -1.6),
-          );
-          group.add(
-            voxelBox(
+            polyBox(
               colorMaterial(i % 2 ? '#c9a227' : '#24222e'),
               0.5,
               0.14,
@@ -3953,15 +4165,12 @@ export class DungeonScene {
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * Math.PI * 2;
           group.add(
-            voxelBox(
+            polyRock(
               i % 2 ? mats.dirt : mats.woodDark,
-              0.42,
-              0.34,
               0.3,
               Math.cos(a) * 0.95,
-              0.17,
+              0.2,
               Math.sin(a) * 0.95,
-              -a,
             ),
           );
         }
@@ -3971,24 +4180,28 @@ export class DungeonScene {
           [0, 0.42, 0.26],
           [-0.05, -0.45, 0.24],
         ] as const) {
-          group.add(voxelSphere(mats.bone, s, x, s * 0.8, z, 1.25));
-          group.add(voxelSphere(mats.fungusGlow, s * 0.35, x + s * 0.4, s * 1.5, z, 0.6));
+          group.add(polySphere(mats.bone, s, x, s * 0.8, z, 1.25));
+          group.add(polySphere(mats.fungusGlow, s * 0.35, x + s * 0.4, s * 1.5, z, 0.6));
         }
-        group.add(voxelBox(mats.bone, 0.5, 0.1, 0.14, -1.3, 0.08, 1.2, 0.7));
-        group.add(voxelBox(mats.bone, 0.4, 0.1, 0.14, 1.35, 0.08, -1.1, -0.4));
+        group.add(polyBox(mats.bone, 0.5, 0.1, 0.14, -1.3, 0.08, 1.2, 0.7));
+        group.add(polyBox(mats.bone, 0.4, 0.1, 0.14, 1.35, 0.08, -1.1, -0.4));
         rubble(5);
         break;
       }
       case 'locked_gate': {
         // Heavy barred gate across the north side + padlock.
-        group.add(voxelBox(mats.iron, 2.3, 2.6, 0.12, 0, 1.3, -1.55));
-        group.add(voxelBox(mats.woodDark, 2.5, 0.3, 0.2, 0, 2.72, -1.55));
-        group.add(voxelBox(mats.woodDark, 0.3, 2.9, 0.24, -1.3, 1.45, -1.55));
-        group.add(voxelBox(mats.woodDark, 0.3, 2.9, 0.24, 1.3, 1.45, -1.55));
-        group.add(voxelBox(mats.gold, 0.34, 0.42, 0.18, 0, 1.25, -1.42));
-        group.add(voxelBox(colorMaterial('#24222e'), 0.12, 0.18, 0.2, 0, 1.28, -1.42));
+        for (let i = 0; i < 11; i++) {
+          group.add(polyPrism(mats.iron, 0.045, 2.6, -1.1 + i * 0.22, 1.3, -1.55));
+        }
+        group.add(polyBox(mats.iron, 2.3, 0.12, 0.1, 0, 2.45, -1.55));
+        group.add(polyBox(mats.iron, 2.3, 0.12, 0.1, 0, 0.45, -1.55));
+        group.add(polyBox(mats.woodDark, 2.5, 0.3, 0.2, 0, 2.72, -1.55));
+        group.add(polyBox(mats.woodDark, 0.3, 2.9, 0.24, -1.3, 1.45, -1.55));
+        group.add(polyBox(mats.woodDark, 0.3, 2.9, 0.24, 1.3, 1.45, -1.55));
+        group.add(polyBox(mats.gold, 0.34, 0.42, 0.18, 0, 1.25, -1.42));
+        group.add(polyBox(colorMaterial('#24222e'), 0.12, 0.18, 0.2, 0, 1.28, -1.42));
         for (const x of [-0.8, 0.8]) {
-          group.add(voxelBox(mats.runes, 0.4, 0.4, 0.06, x, 2.1, -1.46));
+          group.add(polyBox(mats.runes, 0.4, 0.4, 0.06, x, 2.1, -1.46));
         }
         torch(-1.58, 1.7, 0.6);
         torch(1.58, 1.7, 0.6);
@@ -3997,13 +4210,12 @@ export class DungeonScene {
       }
       case 'alchemy_lab': {
         // Workbench with bubbling flasks.
-        group.add(voxelBox(mats.wood, 2.2, 0.12, 0.85, 0, 0.85, -1.15));
-        for (const x of [-1, 1])
-          group.add(voxelBox(mats.woodDark, 0.14, 0.85, 0.7, x, 0.42, -1.15));
+        group.add(polyBox(mats.wood, 2.2, 0.12, 0.85, 0, 0.85, -1.15));
+        for (const x of [-1, 1]) group.add(polyBox(mats.woodDark, 0.14, 0.85, 0.7, x, 0.42, -1.15));
         const flaskColors = ['#59ffc0', '#c44dff', '#4dd2ff', '#ffb84d'];
         flaskColors.forEach((color, i) => {
           const x = -0.8 + i * 0.52;
-          const flask = voxelSphere(
+          const flask = polySphere(
             colorMaterial(color, {
               transparent: true,
               opacity: 0.75,
@@ -4018,7 +4230,7 @@ export class DungeonScene {
           );
           group.add(flask);
           group.add(
-            voxelBox(
+            polyBox(
               colorMaterial('#cfd8e3', { transparent: true, opacity: 0.6 }),
               0.09,
               0.22,
@@ -4028,14 +4240,14 @@ export class DungeonScene {
               -1.15,
             ),
           );
-          const bubble = voxelSphere(colorMaterial(color, { basic: true }), 0.06, x, 1.5, -1.15);
+          const bubble = polySphere(colorMaterial(color, { basic: true }), 0.06, x, 1.5, -1.15);
           group.add(bubble);
           this.bubbles.push({ roomId: room.id, mesh: bubble, phase: i * 1.7, baseScale: 0.12 });
         });
         // Cauldron.
-        const cauldron = voxelSphere(colorMaterial('#24222e'), 0.48, 1.15, 0.42, 0.9, 0.85);
+        const cauldron = polySphere(colorMaterial('#24222e'), 0.48, 1.15, 0.42, 0.9, 0.85);
         group.add(cauldron);
-        const brew = voxelSphere(
+        const brew = polySphere(
           colorMaterial('#57d977', { basic: true, transparent: true, opacity: 0.9 }),
           0.4,
           1.15,
@@ -4046,10 +4258,10 @@ export class DungeonScene {
         group.add(brew);
         this.bubbles.push({ roomId: room.id, mesh: brew, phase: 0.6, baseScale: 0.8 });
         // Bottle shelf.
-        group.add(voxelBox(mats.woodDark, 1.6, 0.1, 0.32, -1.5, 1.7, 0.3, Math.PI / 2));
+        group.add(polyBox(mats.woodDark, 1.6, 0.1, 0.32, -1.5, 1.7, 0.3, Math.PI / 2));
         for (let i = 0; i < 5; i++) {
           group.add(
-            voxelBox(
+            polyBox(
               colorMaterial(flaskColors[i % flaskColors.length], {
                 transparent: true,
                 opacity: 0.8,
@@ -4080,7 +4292,7 @@ export class DungeonScene {
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2;
           ring.add(
-            voxelBox(mats.runes, 0.36, 0.06, 0.22, Math.cos(a) * 1.25, 0, Math.sin(a) * 1.25, -a),
+            polyBox(mats.runes, 0.36, 0.06, 0.22, Math.cos(a) * 1.25, 0, Math.sin(a) * 1.25, -a),
           );
         }
         group.add(ring);
@@ -4090,8 +4302,8 @@ export class DungeonScene {
           [-1.35, 0],
           [1.35, 0],
         ] as const) {
-          group.add(voxelBox(mats.rockDark, 0.4, 1.5, 0.4, x, 0.75, z));
-          const tip = voxelCone(mats.runes, 0.3, 0.5, x, 1.75, z);
+          group.add(polyBox(mats.rockDark, 0.4, 1.5, 0.4, x, 0.75, z));
+          const tip = polyCone(mats.runes, 0.3, 0.5, x, 1.75, z);
           group.add(tip);
         }
         if (wantLight()) {
@@ -4136,40 +4348,80 @@ function makeSkyTexture(): CanvasTexture {
   ctx.beginPath();
   ctx.arc(392, 62, 24, 0, Math.PI * 2);
   ctx.fill();
-  // Chunky pixel clouds.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  // Faceted low-poly clouds: overlapping angular puffs.
   const cloud = (x: number, y: number, s: number): void => {
-    ctx.fillRect(x, y, 74 * s, 16 * s);
-    ctx.fillRect(x + 14 * s, y - 12 * s, 44 * s, 14 * s);
-    ctx.fillRect(x + 26 * s, y + 14 * s, 40 * s, 10 * s);
+    const puff = (cx: number, cy: number, r: number, fill: string): void => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2;
+        const rr = r * (k % 2 === 0 ? 1 : 0.78);
+        const px = cx + Math.cos(a) * rr * 1.5;
+        const py = cy + Math.sin(a) * rr * 0.55;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    puff(x + 36 * s, y + 8 * s, 20 * s, 'rgba(226, 238, 250, 0.95)');
+    puff(x + 22 * s, y, 16 * s, 'rgba(255, 255, 255, 0.97)');
+    puff(x + 52 * s, y + 2 * s, 14 * s, 'rgba(255, 255, 255, 0.97)');
   };
   cloud(48, 52, 1);
   cloud(196, 96, 0.75);
   cloud(330, 140, 0.6);
   cloud(96, 150, 0.55);
-  // Distant green hills along the bottom edge.
-  ctx.fillStyle = '#5d9c4a';
-  ctx.beginPath();
-  ctx.moveTo(0, 256);
-  ctx.quadraticCurveTo(110, 196, 250, 232);
-  ctx.quadraticCurveTo(380, 262, 512, 214);
-  ctx.lineTo(512, 256);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#4a843c';
-  ctx.beginPath();
-  ctx.moveTo(0, 256);
-  ctx.quadraticCurveTo(160, 226, 330, 248);
-  ctx.quadraticCurveTo(440, 262, 512, 240);
-  ctx.lineTo(512, 256);
-  ctx.closePath();
-  ctx.fill();
+  // Faceted low-poly hills: angular ridges in layered greens.
+  const ridge = (pts: Array<[number, number]>, fill: string): void => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(0, 256);
+    for (const [x, y] of pts) ctx.lineTo(x, y);
+    ctx.lineTo(512, 256);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ridge(
+    [
+      [0, 228],
+      [70, 204],
+      [150, 224],
+      [230, 198],
+      [320, 226],
+      [410, 206],
+      [512, 222],
+    ],
+    '#6fae57',
+  );
+  ridge(
+    [
+      [0, 244],
+      [90, 224],
+      [180, 240],
+      [270, 220],
+      [370, 242],
+      [450, 228],
+      [512, 238],
+    ],
+    '#4a843c',
+  );
+  ridge(
+    [
+      [0, 256],
+      [120, 240],
+      [260, 252],
+      [390, 238],
+      [512, 250],
+    ],
+    '#38652e',
+  );
   skyTexture = new CanvasTexture(canvas);
   skyTexture.colorSpace = SRGBColorSpace;
   return skyTexture;
 }
 
-function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material>) {
+function floorMaterialFor(kind: RoomKind, mats: Record<LowPolyMaterialKey, Material>) {
   switch (kind) {
     case 'entrance':
     case 'starter_tunnel':
@@ -4192,7 +4444,7 @@ function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Materia
   }
 }
 
-function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material>) {
+function wallMaterialFor(kind: RoomKind, mats: Record<LowPolyMaterialKey, Material>) {
   switch (kind) {
     case 'mossy_ruins':
       return mats.mossy;
@@ -4225,14 +4477,20 @@ function buildDropProp(drop: DroppedItemLike): Group {
     emissive: '#8a6a2b',
     emissiveIntensity: 0.55,
   });
-  const letter = voxelBox(parchment, 0.62, 0.08, 0.46, 0, 0, 0, 0.35);
+  const letter = polyBox(parchment, 0.62, 0.08, 0.46, 0, 0, 0, 0.35);
   letter.rotation.z = 0.18;
   g.add(letter);
-  g.add(
-    voxelBox(colorMaterial('#c44dff', { basic: true }), 0.16, 0.1, 0.16, 0, 0.06, 0, Math.PI / 4),
-  );
-  g.add(voxelBox(colorMaterial('#7a2b3a'), 0.5, 0.05, 0.08, 0, 0.05, 0.12, 0.35));
-  const ring = voxelBox(
+  // Rolled scroll edge + wax-seal badge crystal + violet halo.
+  const scroll = polyPrism(parchment, 0.09, 0.58, -0.3, 0.03, 0.1);
+  scroll.rotation.z = Math.PI / 2;
+  scroll.rotation.y = 0.35;
+  g.add(scroll);
+  g.add(polyCrystal(colorMaterial('#c44dff', { basic: true }), 0.11, 0.3, 0, 0.16, 0));
+  const halo = makeGlowSprite('#c44dff', 1.5, 0.5);
+  halo.position.set(0, 0.1, 0);
+  g.add(halo);
+  g.add(polyBox(colorMaterial('#7a2b3a'), 0.5, 0.05, 0.08, 0, 0.05, 0.12, 0.35));
+  const ring = polyBox(
     colorMaterial('#c44dff', { basic: true, transparent: true, opacity: 0.55 }),
     0.95,
     0.04,
@@ -4261,17 +4519,17 @@ function buildDropProp(drop: DroppedItemLike): Group {
 /* ------------------------------------------------------------------ */
 
 function buildItemProp(item: InventoryItem): Group {
-  const mats = getVoxelMaterials();
+  const mats = getLowPolyMaterials();
   const g = new Group();
   const s = `${item.name} ${item.tags.join(' ')}`.toLowerCase();
   const has = (...words: string[]) => words.some((w) => s.includes(w));
 
   if (has('sword', 'blade', 'dagger', 'weapon', 'axe', 'spear')) {
-    g.add(voxelBox(colorMaterial('#cfd8e3'), 0.07, 0.62, 0.03, 0, 0.12, 0));
-    const tip = voxelCone(colorMaterial('#cfd8e3'), 0.05, 0.16, 0, 0.5, 0);
+    g.add(polyBox(colorMaterial('#cfd8e3'), 0.07, 0.62, 0.03, 0, 0.12, 0));
+    const tip = polyCone(colorMaterial('#cfd8e3'), 0.05, 0.16, 0, 0.5, 0);
     g.add(tip);
-    g.add(voxelBox(mats.gold, 0.26, 0.06, 0.07, 0, -0.2, 0));
-    g.add(voxelBox(mats.woodDark, 0.08, 0.2, 0.08, 0, -0.32, 0));
+    g.add(polyBox(mats.gold, 0.26, 0.06, 0.07, 0, -0.2, 0));
+    g.add(polyBox(mats.woodDark, 0.08, 0.2, 0.08, 0, -0.32, 0));
   } else if (has('potion', 'flask', 'elixir', 'vial', 'alchemy', 'brew')) {
     const color = has('health', 'red', 'blood')
       ? '#ff4d6d'
@@ -4279,7 +4537,7 @@ function buildItemProp(item: InventoryItem): Group {
         ? '#4dd2ff'
         : '#59ffc0';
     g.add(
-      voxelSphere(
+      polySphere(
         colorMaterial(color, {
           transparent: true,
           opacity: 0.85,
@@ -4294,7 +4552,7 @@ function buildItemProp(item: InventoryItem): Group {
       ),
     );
     g.add(
-      voxelBox(
+      polyBox(
         colorMaterial('#cfd8e3', { transparent: true, opacity: 0.6 }),
         0.1,
         0.2,
@@ -4304,43 +4562,46 @@ function buildItemProp(item: InventoryItem): Group {
         0,
       ),
     );
-    g.add(voxelBox(mats.wood, 0.12, 0.09, 0.12, 0, 0.37, 0));
+    g.add(polyBox(mats.wood, 0.12, 0.09, 0.12, 0, 0.37, 0));
   } else if (has('book', 'tome', 'scroll', 'letter', 'map', 'paper', 'knowledge')) {
-    g.add(voxelBox(colorMaterial('#7a2b3a'), 0.42, 0.12, 0.32, 0, 0, 0, 0.3));
-    g.add(voxelBox(colorMaterial('#f0e6cc'), 0.38, 0.09, 0.28, 0.02, 0.01, 0, 0.3));
-    g.add(voxelBox(mats.gold, 0.14, 0.13, 0.14, 0, 0.02, 0, Math.PI / 4));
+    g.add(polyBox(colorMaterial('#7a2b3a'), 0.42, 0.12, 0.32, 0, 0, 0, 0.3));
+    g.add(polyBox(colorMaterial('#f0e6cc'), 0.38, 0.09, 0.28, 0.02, 0.01, 0, 0.3));
+    g.add(polyBox(mats.gold, 0.14, 0.13, 0.14, 0, 0.02, 0, Math.PI / 4));
   } else if (has('gold', 'coin', 'treasure', 'money', 'gem', 'jewel', 'crystal')) {
-    g.add(voxelCone(mats.gold, 0.3, 0.3, 0, -0.08, 0));
-    g.add(voxelSphere(colorMaterial('#ff4d6d', { basic: true }), 0.1, 0.12, 0.12, 0.08));
-    g.add(voxelSphere(colorMaterial('#4dd2ff', { basic: true }), 0.08, -0.14, 0.1, -0.05));
+    g.add(polyCone(mats.gold, 0.3, 0.3, 0, -0.08, 0));
+    g.add(polyCrystal(colorMaterial('#ff4d6d', { basic: true }), 0.1, 0.34, 0.12, 0.14, 0.08, 0.3));
+    g.add(
+      polyCrystal(colorMaterial('#4dd2ff', { basic: true }), 0.08, 0.28, -0.14, 0.12, -0.05, -0.35),
+    );
+    g.add(polyCrystal(mats.crystal, 0.07, 0.24, 0, 0.16, -0.12, 0.15));
   } else if (has('mushroom', 'spore', 'fung', 'herb', 'plant')) {
-    g.add(voxelBox(colorMaterial('#d8cfb8'), 0.16, 0.34, 0.16, 0, -0.08, 0));
-    g.add(voxelCone(colorMaterial('#b84d4d'), 0.34, 0.3, 0, 0.22, 0));
-    g.add(voxelSphere(colorMaterial('#f4efdd'), 0.06, 0.14, 0.34, 0.08, 0.6));
+    g.add(polyBox(colorMaterial('#d8cfb8'), 0.16, 0.34, 0.16, 0, -0.08, 0));
+    g.add(polyCone(colorMaterial('#b84d4d'), 0.34, 0.3, 0, 0.22, 0));
+    g.add(polySphere(colorMaterial('#f4efdd'), 0.06, 0.14, 0.34, 0.08, 0.6));
   } else if (has('key', 'lock')) {
-    g.add(voxelBox(mats.gold, 0.07, 0.44, 0.05, 0, -0.05, 0));
-    g.add(voxelBox(mats.gold, 0.2, 0.07, 0.05, 0.1, -0.22, 0));
-    g.add(voxelBox(mats.gold, 0.14, 0.07, 0.05, 0.07, -0.1, 0));
-    const bow = voxelSphere(mats.gold, 0.13, 0, 0.28, 0, 1);
+    g.add(polyBox(mats.gold, 0.07, 0.44, 0.05, 0, -0.05, 0));
+    g.add(polyBox(mats.gold, 0.2, 0.07, 0.05, 0.1, -0.22, 0));
+    g.add(polyBox(mats.gold, 0.14, 0.07, 0.05, 0.07, -0.1, 0));
+    const bow = polySphere(mats.gold, 0.13, 0, 0.28, 0, 1);
     bow.scale.z = 0.35;
     g.add(bow);
   } else if (has('food', 'bread', 'meat', 'ration', 'cheese', 'apple')) {
-    g.add(voxelSphere(colorMaterial('#c98f4d'), 0.24, 0, 0, 0, 0.75));
-    g.add(voxelBox(colorMaterial('#8a6238'), 0.3, 0.06, 0.08, 0, 0.14, 0, 0.5));
+    g.add(polySphere(colorMaterial('#c98f4d'), 0.24, 0, 0, 0, 0.75));
+    g.add(polyBox(colorMaterial('#8a6238'), 0.3, 0.06, 0.08, 0, 0.14, 0, 0.5));
   } else if (has('bone', 'skull', 'corpse', 'remains')) {
-    g.add(voxelBox(mats.bone, 0.34, 0.3, 0.32, 0, 0.05, 0));
-    g.add(voxelBox(colorMaterial('#14161c'), 0.08, 0.1, 0.04, -0.09, 0.08, 0.17));
-    g.add(voxelBox(colorMaterial('#14161c'), 0.08, 0.1, 0.04, 0.09, 0.08, 0.17));
-    g.add(voxelBox(mats.bone, 0.24, 0.1, 0.24, 0, -0.16, 0.02));
+    g.add(polyBox(mats.bone, 0.34, 0.3, 0.32, 0, 0.05, 0));
+    g.add(polyBox(colorMaterial('#14161c'), 0.08, 0.1, 0.04, -0.09, 0.08, 0.17));
+    g.add(polyBox(colorMaterial('#14161c'), 0.08, 0.1, 0.04, 0.09, 0.08, 0.17));
+    g.add(polyBox(mats.bone, 0.24, 0.1, 0.24, 0, -0.16, 0.02));
   } else if (has('armor', 'shield', 'helmet', 'gear', 'equipment')) {
-    g.add(voxelBox(colorMaterial('#8a8f99'), 0.44, 0.52, 0.08, 0, 0, 0));
-    g.add(voxelBox(mats.gold, 0.18, 0.3, 0.1, 0, 0, 0.01));
+    g.add(polyBox(colorMaterial('#8a8f99'), 0.44, 0.52, 0.08, 0, 0, 0));
+    g.add(polyBox(mats.gold, 0.18, 0.3, 0.1, 0, 0, 0.01));
   } else {
     // Generic loot crate with a glowing seam.
-    g.add(voxelBox(mats.wood, 0.44, 0.4, 0.44, 0, 0, 0, 0.4));
-    g.add(voxelBox(mats.woodDark, 0.48, 0.1, 0.48, 0, 0.22, 0, 0.4));
+    g.add(polyBox(mats.wood, 0.44, 0.4, 0.44, 0, 0, 0, 0.4));
+    g.add(polyBox(mats.woodDark, 0.48, 0.1, 0.48, 0, 0.22, 0, 0.4));
     g.add(
-      voxelBox(
+      polyBox(
         colorMaterial('#7fe7ff', { basic: true }),
         0.12,
         0.12,
@@ -4353,7 +4614,7 @@ function buildItemProp(item: InventoryItem): Group {
     );
   }
   // Soft glow ring so props read as interactive.
-  const ring = voxelBox(
+  const ring = polyBox(
     colorMaterial('#7fe7ff', { basic: true, transparent: true, opacity: 0.35 }),
     0.62,
     0.03,
@@ -4364,5 +4625,7 @@ function buildItemProp(item: InventoryItem): Group {
     Math.PI / 4,
   );
   g.add(ring);
+  const halo = makeGlowSprite(PALETTE.manaCyan, 1.05, 0.35);
+  g.add(halo);
   return g;
 }
