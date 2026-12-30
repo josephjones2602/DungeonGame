@@ -150,7 +150,7 @@ describe('entrance, arrivals, and pathing', () => {
     const moved = state.intruders.find((i) => i.id === intruder!.id)!;
     expect(Math.hypot(moved.pos.x - posBefore.x, moved.pos.z - posBefore.z)).toBeGreaterThan(0.5);
 
-    // Given time it reaches the tunnel/core and seals them behind it.
+    // Given time it reaches the tunnel/core and locks them behind it.
     tickSeconds(engine, 20);
     state = engine.getState();
     const tunnel = state.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!;
@@ -222,7 +222,7 @@ describe('room edit-lock', () => {
     // defender would intercept the intruder in the entrance, by design.)
     expect(engine.spawnMonster('slime', CORE_ROOM_ID).ok).toBe(true);
 
-    // Let the first intruder walk in; the tunnel seals.
+    // Let the first intruder walk in; the tunnel locks behind it.
     tickUntil(engine, (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked);
     expect(engine.getState().rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked).toBe(true);
 

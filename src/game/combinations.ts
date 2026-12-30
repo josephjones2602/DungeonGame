@@ -4,6 +4,7 @@
  * (the optional rng is accepted for API symmetry but deliberately unused, so
  * the same recipe always yields the same creation).
  */
+import { hashString } from '../util';
 import { COMBINE_ELEMENTS } from './catalog';
 import type { AffinityKey, CombinationResult, CombineElement } from './types';
 
@@ -174,15 +175,6 @@ const NOUNS: Record<string, string> = {
   holy: 'Halo', undead: 'Gravekin', water: 'Puddle', shadow: 'Shadowling',
   memory: 'Rememberer', trick: 'Trickster', magic: 'Hexling', organic: 'Bloom',
 };
-
-function hashString(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 
 export interface CombinationResonanceBias {
   /** Storylet/element tags of the player's top resonance vectors. */

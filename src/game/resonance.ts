@@ -440,10 +440,6 @@ export function resonanceValue(input: ResonanceLike, vectorId: string): number {
   return asResonanceState(input)?.vectors?.[vectorId]?.value ?? 0;
 }
 
-export function hasResonance(input: ResonanceLike, vectorId: string, min: number): boolean {
-  return resonanceValue(input, vectorId) >= min;
-}
-
 /** Emergent recipe condition: jumping + fungal + rocks, noticed or combined. */
 export function emergentComboActive(res: ResonanceState): boolean {
   const jumping = res.vectors.jumping_repeatedly?.value ?? 0;

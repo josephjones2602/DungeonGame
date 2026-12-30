@@ -1,7 +1,7 @@
 /**
  * Procedural canvas-texture text sprites for in-world labels.
  *
- * The redesign has no external screen: tool names, room seals, dig hints,
+ * The redesign has no external screen: tool names, room locks, dig hints,
  * core status, narrative speech, and toasts are all floating sprites inside
  * the dungeon. Each TextSprite owns one canvas + CanvasTexture + Sprite;
  * setText() redraws only when the text actually changes, so callers may

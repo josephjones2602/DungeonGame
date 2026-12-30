@@ -33,28 +33,34 @@ export const AFFINITY_THRESHOLD = 30;
 /** Affinity value at which a path dominates and locks its opposite. */
 export const AFFINITY_DOMINANCE = 70;
 
-export type RoomKind =
-  | 'entrance'
-  | 'core_chamber'
-  /** Generic chamber: what a vacated core chamber becomes when the core moves deeper. */
-  | 'chamber'
-  /** Practice alcove off the entrance path; never emits, seals, or attracts. */
-  | 'tutorial'
-  | 'starter_tunnel'
-  | 'corridor'
-  | 'mossy_ruins'
-  | 'library'
-  | 'prison'
-  | 'fungal_cavern'
-  | 'torchlit_hall'
-  | 'treasure_vault'
-  | 'trap_room'
-  | 'spawner_den'
-  | 'locked_gate'
-  | 'alchemy_lab'
-  | 'runic_chamber'
-  /** Stair landing on a lower floor; connects via stairToFloor. */
-  | 'stairwell';
+/**
+ * Every room kind. 'chamber' is the generic room a vacated core chamber
+ * becomes when the core moves deeper; 'tutorial' is the practice alcove off
+ * the entrance path (never emits, locks, or attracts); 'stairwell' is a
+ * stair landing on a lower floor, connected via stairToFloor.
+ * scripts/validate-data.mjs reads this list, so keep it a plain string array.
+ */
+export const ROOM_KINDS = [
+  'entrance',
+  'core_chamber',
+  'chamber',
+  'tutorial',
+  'starter_tunnel',
+  'corridor',
+  'mossy_ruins',
+  'library',
+  'prison',
+  'fungal_cavern',
+  'torchlit_hall',
+  'treasure_vault',
+  'trap_room',
+  'spawner_den',
+  'locked_gate',
+  'alchemy_lab',
+  'runic_chamber',
+  'stairwell',
+] as const;
+export type RoomKind = (typeof ROOM_KINDS)[number];
 
 export const CORE_ROOM_ID = 'room_core';
 export const TUTORIAL_ROOM_ID = 'room_tutorial';

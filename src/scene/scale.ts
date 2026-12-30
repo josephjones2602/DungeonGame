@@ -75,11 +75,6 @@ export const HIT_VOLUMES = {
   station: { w: 1.5, h: 2.2, d: 1.5 },
 } as const;
 
-/** World position of a room centre. */
-export function roomWorldPos(room: { x: number; z: number }): { x: number; z: number } {
-  return { x: room.x * CELL_SIZE, z: room.z * CELL_SIZE };
-}
-
 /**
  * Resolve which room holds the Core: state.coreRoomId is authoritative
  * (the engine moves it to the very back whenever a new room is built);

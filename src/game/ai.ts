@@ -8,6 +8,7 @@
  * proxy (server/llm-proxy.mjs) that holds the key server-side.
  */
 import { habitCallbackLine } from './resonance';
+import { hashString } from '../util';
 import { AFFINITIES } from './types';
 import type {
   ContextPacket,
@@ -194,15 +195,6 @@ export function classifyIntent(playerInput: string, storylet: Storylet): IntentC
 /* ------------------------------------------------------------------ */
 /* Mock narration (deterministic)                                      */
 /* ------------------------------------------------------------------ */
-
-function hashString(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 
 const HOSTILE = ['KILL', 'ATTACK', 'THREATEN', 'CURSE', 'AMBUSH', 'CAPTURE', 'DEVOUR', 'SLAUGHTER', 'INTIMIDATE'];
 const PEACEFUL = ['SPARE', 'TRADE', 'PROMISE', 'HEAL', 'BLESS', 'RECRUIT', 'NEGOTIATE', 'BRIBE', 'RELEASE', 'BARGAIN', 'FEED'];

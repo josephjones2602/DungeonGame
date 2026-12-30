@@ -5,7 +5,8 @@ dungeon. Adventurers, guild scouts, inquisitors, and worse walk your halls.
 Absorb what they drop, build rooms and traps, spawn monsters with
 personalities, bluff and bargain through a grounded AI narrator — and evolve.
 Every playthrough starts identically and bare: one empty Core Chamber, one
-tunnel to the surface entrance, no items, 0 DP, and a small mana seed. From
+tunnel to the surface entrance, no items, 0 DP, no discovered
+elements, and a 12-mana seed. From
 there it mutates into a different game based on what you focus on: trap
 architecture, spore alchemy, slaughter, deception, arcane engineering, chaos
 synthesis, or dungeon ecology.
@@ -100,7 +101,7 @@ Production build / checks:
 npm run build      # vite build -> dist/
 npm run preview    # serve the production build locally
 npm run typecheck  # tsc --noEmit
-npm test           # vitest: engine, AI contract, combinations, full-loop sim
+npm test           # vitest suite in tests/ (201 tests, 10 files)
 npm run validate   # data counts/fields: 10 characters, 100 storylets
 ```
 
@@ -117,7 +118,7 @@ and a plain click always does something meaningful.
 | `1` Dig | Click a ghost cell to excavate the selected room there |
 | `2` Trap | Click a room to place/remove a trap (`Q`/`E` toggles place/remove) |
 | `3` Spawn | Click a room to spawn the selected species there |
-| `4` Reshape | Click an unsealed room to reshape it into the selected room type |
+| `4` Reshape | Click an editable room to reshape it into the selected room type |
 | `5` Combine | `Q`/`E` choose a discovered element, `Enter` adds it (up to 3; `Enter` on a full combo fires), `F` fires at the last pointed room or the Core chamber, or click a room to place it there |
 | `6` Speak | `Q`/`E` choose a phrase, `Enter`/`F` whispers it |
 | `7` Voice | `F` starts/stops listening (browser speech recognition) |
@@ -308,7 +309,7 @@ the tutorial's stat-screen station.
   attackers lit red-orange and defenders teal through the walls, Core
   gold, entrance cyan. Clicking still manipulates and digs from up there;
   `M` again returns you to exactly where you were.
-- **Talk**: when a storylet fires (on arrivals, discoveries, room seals,
+- **Talk**: when a storylet fires (on arrivals, discoveries, room locks,
   kills), speak with `6` (Speak: `Q`/`E` phrase, `Enter`/`F` to whisper),
   `7`+`F` (Voice), or type in the whisper box — bluff, bribe, threaten,
   spare, lie about saving
@@ -413,6 +414,16 @@ The LLM never mutates game state directly.
   no wall clock), so the sim is deterministic and testable; rendering feeds
   it frame deltas. Adventurer/monster positions are continuous; rooms lock by depth against adventurers inside; excavation reveals seeded delving discoveries
   (`src/game/delving.ts`).
+- **Progression modules** (`src/game/`): `story.ts` (the Concord storyline,
+  67-mana discovery gate, Inspector-General Maud Vellum and the guild
+  rules), `emission.ts` (mana emission driving party arrivals),
+  `discovery.ts` (element/blueprint discovery gating combinations),
+  `shapes.ts` (random room footprints), `plotDrops.ts` (the 30% lore
+  drops), and `statScreen.ts` (the read-only stat-screen model). Dungeon
+  levels (200 mana spent each), threat-matched parties, floors, and boss
+  rooms live in the engine; `src/scene/overview.ts` is the zoom-out view
+  and `src/scene/contract.ts` the scene layer's defensive view of engine
+  state.
 - **Behavioral resonance** (`src/game/resonance.ts`): 26 hidden vectors
   across spatial, physical, object, and social families, fed by a pose
   sampler in the controls layer (head/camera position, gaze, height,
@@ -427,9 +438,8 @@ The LLM never mutates game state directly.
 
 ## Honest limitations
 
-- Verified on desktop (typecheck, unit/simulation/real-time/resonance/
-  controls tests, production build, preview server, scene-document
-  validation). **Not yet verified on physical Quest 2 hardware** — frame
+- Verified on desktop (typecheck, the vitest suite in `tests/`, production
+  build, preview server, scene-document validation). **Not yet verified on physical Quest 2 hardware** — frame
   rate, controller feel, tablet/label readability, and head-pose resonance
   sampling (real crouch/jump/gaze) need an on-headset pass. Desktop
   resonance gaze is a mouse-position proxy.

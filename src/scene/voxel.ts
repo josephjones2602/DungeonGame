@@ -33,30 +33,12 @@ import {
 } from '@iwsdk/core';
 
 /* ------------------------------------------------------------------ */
-/* Deterministic RNG                                                   */
+/* Deterministic RNG (shared with the engine via src/util.ts)          */
 /* ------------------------------------------------------------------ */
 
-/** Stable string hash (FNV-1a) so patterns/placement never reshuffle. */
-export function hashString(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
+import { hashString, mulberry32 } from '../util';
 
-/** Small seeded PRNG (mulberry32). */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { hashString, mulberry32 };
 
 /** Deterministic phase in [0, 2π) for an entity id (animation offsets). */
 export function phaseFor(id: string): number {
@@ -186,7 +168,7 @@ function runesPainter(x: number, y: number, rng: () => number): string {
   return shade('#2e2a3d', (rng() - 0.5) * 0.06);
 }
 
-function dirtPainter(x: number, y: number, rng: () => number): string {
+function dirtPainter(_x: number, _y: number, rng: () => number): string {
   if (rng() < 0.08) return '#6b5a44';
   if (rng() < 0.05) return '#3c3226';
   return shade('#4d3f2e', (rng() - 0.5) * 0.09);
@@ -243,7 +225,7 @@ export function getVoxelMaterials(): Record<VoxelMaterialKey, Material> {
     leaf: lambert(makePixelTexture('leaf', (x, y, rng) =>
       shade(rng() < 0.5 ? '#3f7a34' : '#2e5c28', (rng() - 0.5) * 0.1 + ((x + y) % 5 === 0 ? 0.05 : 0)),
     )),
-    bone: lambert(makePixelTexture('bone', (x, y, rng) =>
+    bone: lambert(makePixelTexture('bone', (_x, y, rng) =>
       shade('#ddd6c2', (rng() - 0.5) * 0.06 - (y % 8 === 7 ? 0.12 : 0)),
     )),
   };

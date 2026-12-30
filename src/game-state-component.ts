@@ -16,6 +16,6 @@ export const DungeonCoreState = createComponent('DungeonCoreState', {
   paused: { type: Types.Boolean, default: false },
   infamy: { type: Types.Float32, default: 0 },
   rooms: { type: Types.Int32, default: 3 },
-  /** Rooms sealed forever because an adventurer has entered them. */
+  /** Rooms currently locked against editing (occupied, or between a party and the entrance). */
   lockedRooms: { type: Types.Int32, default: 1 },
 });

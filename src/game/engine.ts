@@ -60,6 +60,7 @@
  * stair. Pathing, depth, and core migration all work cross-floor;
  * the core always seats at maximum depth across floors.
  */
+import { clamp, mulberry32 } from '../util';
 import { mockNarrativeTurn, renderTurn, validateNarrativeTurn } from './ai';
 import {
   BUILD_OPTIONS,
@@ -114,7 +115,6 @@ import {
 } from './resonance';
 import { PLOT_DROP_CHANCE, pickPlotFragment } from './plotDrops';
 import { footprintForSeed } from './shapes';
-import { buildStatScreen } from './statScreen';
 import {
   DISCOVERY_MANA_GATE,
   ENFORCEMENT_CAPTAIN_NAME,
@@ -153,7 +153,6 @@ import type {
   GameEngine,
   GameState,
   Intruder,
-  ManipulateTarget,
   Monster,
   MonsterCommand,
   MonsterSpecies,
@@ -402,17 +401,8 @@ const TAG_BLUEPRINT: Record<string, string> = {
 /* RNG + initial state                                                 */
 /* ------------------------------------------------------------------ */
 
-/** mulberry32: small deterministic PRNG. Returns [0, 1). */
-export function createRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** Seeded PRNG for the engine (mulberry32, shared via src/util.ts). */
+export const createRng = mulberry32;
 
 function startingRoom(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z' | 'tags'>): Room {
   return {
@@ -561,10 +551,6 @@ function clone<T>(value: T): T {
   return typeof structuredClone === 'function'
     ? structuredClone(value)
     : (JSON.parse(JSON.stringify(value)) as T);
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
 }
 
 function log(state: GameState, text: string, kind: GameState['eventLog'][number]['kind'] = 'event'): void {

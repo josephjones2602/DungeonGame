@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createGameEngine } from '../src/game/engine.js';
-import { BUILD_OPTIONS, COMBINE_ELEMENTS, MONSTER_OPTIONS } from '../src/game/catalog.js';
-import { CHARACTERS, STORYLETS } from '../src/game/data.js';
+import { createGameEngine } from '../src/game/engine';
+import { BUILD_OPTIONS, COMBINE_ELEMENTS, MONSTER_OPTIONS } from '../src/game/catalog';
+import { CHARACTERS, STORYLETS } from '../src/game/data';
 
 describe('full desktop loop simulation', () => {
   it('data layer is complete', () => {

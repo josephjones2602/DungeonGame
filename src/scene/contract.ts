@@ -120,22 +120,6 @@ export function lockLabelFor(room: Room): string {
 /* Creatures                                                           */
 /* ------------------------------------------------------------------ */
 
-export interface IntruderContract {
-  threatLevel?: number;
-  partyStrength?: number;
-  partyName?: string;
-  floor?: number;
-  isPartyLeader?: boolean;
-  isInspector?: boolean;
-  isEnforcement?: boolean;
-}
-
-export interface MonsterContract {
-  floor?: number;
-  isFloorBoss?: boolean;
-  bossTheme?: string;
-}
-
 /** Floor a creature stands on; falls back to its room, then base floor. */
 export function creatureFloor(
   creature: { floor?: number; roomId: string },

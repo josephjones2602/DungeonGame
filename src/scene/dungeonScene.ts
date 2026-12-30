@@ -2545,7 +2545,7 @@ export class DungeonScene {
   }
 
   /** Stairwell landing dressing on the lower floor. */
-  private addStairwellProps(room: Room, group: Group): void {
+  private addStairwellProps(_room: Room, group: Group): void {
     const mats = getVoxelMaterials();
     // Steps rising toward the ceiling hole + lantern posts.
     for (let i = 0; i < 6; i++) {

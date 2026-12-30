@@ -5,7 +5,8 @@
  * below keeps the old widget vocabulary out of scene/ui/index entirely.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   KEYMAP,
@@ -260,20 +261,26 @@ describe('mana emission diegetics', () => {
   });
 });
 
+/** All .ts files under src/scene, src/ui, plus src/index.ts. */
+function sceneSourceFiles(): string[] {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (path.endsWith('.ts')) files.push(path);
+    }
+  };
+  walk(join(root, 'src', 'scene'));
+  walk(join(root, 'src', 'ui'));
+  files.push(join(root, 'src', 'index.ts'));
+  return files;
+}
+
 describe('no clickable tool widgets remain', () => {
   it('src/scene, src/ui, src/index.ts are grep-clean for the old widget words', () => {
-    const root = join(__dirname, '..');
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir)) {
-        const path = join(dir, entry);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (path.endsWith('.ts')) files.push(path);
-      }
-    };
-    walk(join(root, 'src', 'scene'));
-    walk(join(root, 'src', 'ui'));
-    files.push(join(root, 'src', 'index.ts'));
+    const files = sceneSourceFiles();
     expect(files.length).toBeGreaterThan(5);
     // Word-boundary match: 'absorb'/'orbit'/'keyboard' must not false-positive.
     const banned = /\b(stone|stones|orb|orbs)\b/i;
@@ -288,18 +295,7 @@ describe('no clickable tool widgets remain', () => {
   });
 
   it('no nextArrivalIn references remain in controls/scene/ui/index', () => {
-    const root = join(__dirname, '..');
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir)) {
-        const path = join(dir, entry);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (path.endsWith('.ts')) files.push(path);
-      }
-    };
-    walk(join(root, 'src', 'scene'));
-    walk(join(root, 'src', 'ui'));
-    files.push(join(root, 'src', 'index.ts'));
+    const files = sceneSourceFiles();
     for (const file of files) {
       expect(readFileSync(file, 'utf8')).not.toContain('nextArrivalIn');
     }
