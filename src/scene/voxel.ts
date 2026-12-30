@@ -364,11 +364,6 @@ export class InstanceBatch {
     list.push({ x, y, z, sx, sy, sz, ry });
   }
 
-  get count(): number {
-    let n = 0;
-    for (const list of this.byMaterial.values()) n += list.length;
-    return n;
-  }
 
   buildInto(group: Group): void {
     const matrix = new Matrix4();

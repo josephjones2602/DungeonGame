@@ -11,6 +11,8 @@
  * dungeon, by clicking things.
  */
 
+import { DISCOVERY_MANA_GATE, INSPECTOR_KILL_THRESHOLD } from '../game/story.js';
+
 export interface StatSection {
   heading: string;
   lines: string[];
@@ -165,7 +167,7 @@ export function fallbackStatScreen(
           `Threat ${Math.round(state.threat ?? 0)} · Infamy ${Math.round(state.infamy ?? 0)} · Kills ${kills} · Absorbed ${state.stats?.absorbed ?? 0} · Spared ${state.stats?.spared ?? 0}`,
           state.dungeonDiscovered
             ? 'The dungeon has been discovered. They know where you are.'
-            : `Undiscovered. Spend 67 mana in total and the surface will notice (${Math.floor(state.manaSpentTotal ?? 0)}/67).`,
+            : `Undiscovered. Spend ${DISCOVERY_MANA_GATE} mana in total and the surface will notice (${Math.floor(state.manaSpentTotal ?? 0)}/${DISCOVERY_MANA_GATE}).`,
           ...(state.ending ? [`Ending: ${state.ending}`] : []),
         ],
       },
@@ -238,7 +240,7 @@ export function fallbackStatScreen(
             ? '⚖ The Guild Inspector is inside your dungeon.'
             : guild.inspectorVisited
               ? 'The Guild Inspector has visited and laid out the rules.'
-              : 'The Guild has not inspected you. Yet. (After 20 kills, expect a visit.)',
+              : `The Guild has not inspected you. Yet. (After ${INSPECTOR_KILL_THRESHOLD} kills, expect a visit.)`,
           ...(guild.standing !== undefined ? [`Guild standing: ${String(guild.standing)}`] : []),
           ...((guild.warnings ?? []).length ? [`Warnings: ${(guild.warnings ?? []).length}`] : []),
           ...((guild.breaches ?? []).length ? [`Breaches: ${(guild.breaches ?? []).length}`] : []),

@@ -17,7 +17,6 @@ export type AudioCue =
   | 'spawn'
   | 'hit'
   | 'death'
-  | 'turn'
   | 'combo'
   | 'ending'
   | 'ui'
@@ -81,13 +80,6 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'triangle', from: 196, to: 65, start: 0.05, dur: 0.75, gain: 0.14 },
     ],
     noise: [{ start: 0.1, dur: 0.5, gain: 0.05, filterFreq: 600, filterType: 'lowpass', sweepTo: 140 }],
-  },
-  turn: {
-    tones: [
-      { type: 'sine', from: 659, start: 0, dur: 0.5, gain: 0.1 },
-      { type: 'sine', from: 988, start: 0.16, dur: 0.6, gain: 0.08 },
-    ],
-    noise: [],
   },
   combo: {
     tones: [
@@ -195,10 +187,6 @@ export class DungeonAudio {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
     }
-  }
-
-  get isMuted(): boolean {
-    return this.muted;
   }
 
   playCue(cue: AudioCue, position?: { x: number; y: number; z: number }): void {

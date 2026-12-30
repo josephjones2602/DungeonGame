@@ -85,7 +85,7 @@ export interface DigHint {
   x: number;
   z: number;
   kind: DigHintKind;
-  /** 0..1, grows with depth (distance from the core). */
+  /** 0..1, grows with depth (distance from the origin cell). */
   strength: number;
   label: string;
 }
@@ -94,7 +94,7 @@ export interface Room {
   id: string;
   kind: RoomKind;
   name: string;
-  /** Grid coordinates; the Core Chamber is always (0,0). */
+  /** Grid coordinates; the Core starts at (0,0) and migrates to the back room. */
   x: number;
   z: number;
   /** Floor index: 0 = first (top) floor, 1 = the floor below, ... */
@@ -655,7 +655,7 @@ export interface Storylet {
   category: StoryletCategory;
   conditions: StoryletConditions;
   priority: number;
-  /** Minimum turns before this storylet may fire again. */
+  /** Minimum era-counter units (20 sim-seconds each) before this storylet may fire again. */
   cooldown: number;
   repeatable: boolean;
   scene_goal: string;
@@ -698,7 +698,7 @@ export interface ContextPacket {
 }
 
 /* ------------------------------------------------------------------ */
-/* Catalog options exposed to the UI                                   */
+/* Catalog options exposed to the controls                                   */
 /* ------------------------------------------------------------------ */
 
 export interface BuildOption {
@@ -739,7 +739,7 @@ export interface CombineElement {
 }
 
 /* ------------------------------------------------------------------ */
-/* Engine API used by desktop UI, VR panel, and scene                  */
+/* Engine API used by the in-world controls, minimal overlay, and scene                  */
 /* ------------------------------------------------------------------ */
 
 export interface ActionResult {

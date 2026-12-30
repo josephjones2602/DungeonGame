@@ -43,10 +43,9 @@ import { mountMinimalOverlay } from './ui/minimalOverlay.js';
 const engine = createGameEngine({ seed: Date.now() & 0xffff });
 const audio = new DungeonAudio();
 
-World.create(
-  document.getElementById('scene-container') as HTMLDivElement,
-  projectOptions,
-).then((world) => {
+const sceneContainer = document.getElementById('scene-container');
+if (!sceneContainer) throw new Error('Missing #scene-container element');
+World.create(sceneContainer, projectOptions).then((world) => {
   // One shared audio instance: the overlay mute toggle and the scene's
   // positional world cues must act on the same DungeonAudio.
   const scene = new DungeonScene(world, engine, audio);

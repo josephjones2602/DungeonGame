@@ -78,8 +78,8 @@ import {
   type Room,
 } from '../game/types.js';
 import type { DungeonAudio } from './audio.js';
-import { CELL_SIZE } from './dungeonScene.js';
 import {
+  CELL_SIZE,
   CORE_OFFSET,
   HIT_VOLUMES,
   PAN_SPEED,
@@ -148,9 +148,6 @@ import {
   voxelBox,
   voxelCone,
 } from './voxel.js';
-
-export type { ToolId, VerbId } from './keymap.js';
-export { KEYMAP } from './keymap.js';
 
 const TOOL_NAMES: Record<ToolId, string> = {
   dig: 'DIG',
@@ -1204,10 +1201,6 @@ export class InWorldControls {
       this.toast('Back inside the dungeon.');
     }
     this.refreshToolLabel(state);
-  }
-
-  get isOverview(): boolean {
-    return this.overviewOn;
   }
 
   /** [ ] / PgUp PgDn: shift focus floor (ghosts + digging + rig). */

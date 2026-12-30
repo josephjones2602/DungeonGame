@@ -8,8 +8,8 @@
  * dungeonScene.ts (through-wall beacons); the camera move lives in
  * inWorldControls.ts (M key / VR B-Y / thumbstick click).
  */
-import { FLOOR_DROP, floorYOffset, type CellRef } from './contract.js';
-import { CELL_SIZE } from './scale.js';
+import { floorYOffset, type CellRef } from './contract.js';
+import { CAMERA_FOV, CELL_SIZE, WALL_HEIGHT } from './scale.js';
 
 export type MarkerKind =
   | 'attacker'
@@ -57,7 +57,6 @@ export function markerKindForCreature(input: {
   side: 'intruder' | 'monster';
   faction?: string;
   isFloorBoss?: boolean;
-  boss?: boolean;
 }): MarkerKind {
   if (input.side === 'intruder') return 'attacker';
   if (input.faction === 'rival') return 'attacker';
@@ -106,7 +105,7 @@ export function frameDungeon(
   opts: { baseFloor?: number; fovDeg?: number; aspect?: number } = {},
 ): DungeonFrame {
   const baseFloor = opts.baseFloor ?? 0;
-  const fovDeg = opts.fovDeg ?? 55;
+  const fovDeg = opts.fovDeg ?? CAMERA_FOV;
   const aspect = Math.max(0.5, opts.aspect ?? 1.6);
   const list = cells.length > 0 ? cells : [{ x: 0, z: 0, floor: baseFloor }];
 
@@ -128,7 +127,7 @@ export function frameDungeon(
     minZ = Math.min(minZ, wz - CELL_SIZE / 2);
     maxZ = Math.max(maxZ, wz + CELL_SIZE / 2);
     minY = Math.min(minY, wy);
-    maxY = Math.max(maxY, wy + 4.5); // wall top
+    maxY = Math.max(maxY, wy + WALL_HEIGHT); // wall top
   }
   const center = {
     x: (minX + maxX) / 2,
@@ -162,6 +161,3 @@ export function frameDungeon(
     floors: [...floorSet].sort((a, b) => a - b),
   };
 }
-
-/** Re-exported so callers framing floors share one drop constant. */
-export { FLOOR_DROP };

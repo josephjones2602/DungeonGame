@@ -161,69 +161,11 @@ import type {
   Storylet,
 } from './types';
 
-export { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID, TUTORIAL_ROOM_ID } from './types';
-export { discoveryForCell, hintForCell } from './delving';
-export {
-  EMISSION_CONFIG,
-  arrivalLambda,
-  computeManaEmission,
-  dpRegenRate,
-  emissionBand,
-  manaRegenRate,
-} from './emission';
-export {
-  ELEMENT_DISCOVERY_SOURCES,
-  discoverElement,
-  discoverElements,
-} from './discovery';
-export type {
-  ElementDiscoverySource,
-  ElementDiscoverySourceKind,
-} from './discovery';
-export {
-  RESONANCE_CONFIG,
-  RESONANCE_VECTORS,
-  RESONANCE_VERBS,
-  bandForValue,
-  detectBehaviors,
-  topResonance,
-} from './resonance';
-export type { BehaviorSample, ResonanceBand, ResonanceState } from './types';
-export type {
-  DigHint,
-  DigHintKind,
-  DiscoveryKind,
-  GameEvent,
-  GuildRule,
-  GuildState,
-  ManipulateTarget,
-  MonsterCommand,
-  StoryState,
-  TutorialState,
-} from './types';
-export {
-  DISCOVERY_MANA_GATE,
-  GUILD_NAME,
-  GUILD_RULES,
-  INSPECTOR_KILL_THRESHOLD,
-  INSPECTOR_NAME,
-  STORY_BEATS,
-  fireStoryBeat,
-} from './story';
-export { buildStatScreen } from './statScreen';
-export { PLOT_DROP_CHANCE, PLOT_FRAGMENTS, pickPlotFragment } from './plotDrops';
-export type { PlotFragment } from './plotDrops';
-export {
-  CELL_METERS,
-  FOOTPRINT_SHAPE_IDS,
-  MIN_ROOM_AREA_M2,
-  MIN_ROOM_CELLS,
-  footprintForSeed,
-  scaledBuildCost,
-} from './shapes';
-export type { Footprint } from './shapes';
-export type { BossGate, DroppedItem, LoreEntry } from './types';
-export type { StatScreen, StatScreenSection } from './statScreen';
+// Re-exports kept only where tests import them via the engine; everything
+// else is imported from its origin module (types/story/shapes/plotDrops…).
+export { GUILD_RULES } from './story';
+export { PLOT_FRAGMENTS, pickPlotFragment } from './plotDrops';
+export { MIN_ROOM_AREA_M2, scaledBuildCost } from './shapes';
 
 /* ------------------------------------------------------------------ */
 /* Design constants                                                    */
@@ -424,7 +366,8 @@ function startingRoom(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name'
 
 /**
  * The identical bare start every run begins from: an empty core chamber,
- * a starter tunnel, and the entrance path to the surface — nothing else.
+ * a starter tunnel, the entrance path to the surface, and the tutorial
+ * alcove — nothing else.
  * No inventory, monsters, traps, treasure, blueprints, combinations, or
  * discovered elements; 0 DP, 0 threat/infamy, and a 12-mana seed.
  *

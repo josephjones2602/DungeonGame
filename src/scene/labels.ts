@@ -131,10 +131,6 @@ export class TextSprite {
     this.setText(text);
   }
 
-  get text(): string {
-    return this.currentText ?? '';
-  }
-
   /** Redraw only when the text changed. Returns true if it repainted. */
   setText(text: string): boolean {
     if (this.disposed || text === this.currentText) return false;

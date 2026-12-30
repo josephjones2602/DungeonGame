@@ -14,8 +14,8 @@
  * in an arc around the pedestal: on desktop, ray-clicking one absorbs it;
  * in VR, distance-grab one (trigger) and carry it into the Core glow to
  * absorb it (ray-press alone does not absorb in VR, so grabbing is never
- * pre-empted by a click). The start is bare: Core chamber, tunnel, and
- * entrance only, with no items.
+ * pre-empted by a click). The start is bare: Core chamber, tunnel,
+ * entrance, and tutorial alcove, with no items.
  *
  * Mana emission is diegetic: state.manaEmission drives the Core glow and
  * light, the mana motes, and light spilling at the entrance arch. The
@@ -39,8 +39,9 @@
  * there is no screen outside the dungeon.
  *
  * Performance (Quest 2): instanced room shells, shared geometry/materials,
- * MeshLambert/Basic only, no shadow maps, <= 6 point lights, and update()
- * performs zero allocations. Rooms/creatures/items are diffed by id on
+ * MeshLambert/Basic only, no shadow maps, <= 6 point lights; update()
+ * avoids per-frame rebuilds (label strings aside). Rooms/creatures/items
+ * are diffed by id on
  * engine.subscribe — nothing rebuilds per frame.
  *
  * Total Behavioral Resonance is shown diegetically, never numerically:
@@ -66,7 +67,6 @@ import {
   Group,
   HemisphereLight,
   IcosahedronGeometry,
-  LocomotionSystem,
   Mesh,
   MeshBasicMaterial,
   MovementMode,
@@ -78,7 +78,6 @@ import {
   Pressed,
   RayInteractable,
   SRGBColorSpace,
-  TurningMethod,
   Vector3,
   VisibilityState,
   type Entity,
@@ -94,6 +93,7 @@ import type {
   Room,
   RoomKind,
 } from '../game/types.js';
+import { DISCOVERY_MANA_GATE } from '../game/story.js';
 import { DungeonAudio } from './audio.js';
 import { emissionFactor } from './keymap.js';
 import {
@@ -103,11 +103,9 @@ import {
   INSPECTOR_SCALE,
   PEOPLE_SCALE,
   ROOM_SCALE,
-  SLIDING_SPEED,
   coreRoomOf,
 } from './scale.js';
 import { TUTORIAL_STATIONS, TUTORIAL_STATION_LABELS } from './manipulation.js';
-export { CELL_SIZE, WALL_HEIGHT } from './scale.js';
 import {
   bossThemeColor,
   buildIntruderMesh,
@@ -153,7 +151,7 @@ import {
   type VoxelMaterialKey,
 } from './voxel.js';
 
-const WALL_HEIGHT = 3; // authored metres; effective 4.5 after ROOM_SCALE
+const AUTHORED_WALL_HEIGHT = 3; // authored metres; effective 4.5 after ROOM_SCALE (= scale AUTHORED_WALL_HEIGHT)
 const MAX_POINT_LIGHTS = 5; // room lights; the Core light is the 6th
 const MAX_ITEM_PROPS = 8;
 
@@ -339,9 +337,9 @@ function lateralOffset(key: string): readonly [number, number] {
 
 /**
  * Ground height for creature feet. Flat 0 everywhere except the entrance
- * stair cut (entrance room centre world (0,-8); stairs run local
- * z -2.2..-5.2 rising to 1.76), where intruders spawn at grid (0,-2.8)
- * and walk down into the dungeon.
+ * stair cut (entrance centre world z = -2 cells * CELL_SIZE; authored
+ * local z un-scales by ROOM_SCALE), where intruders spawn above the
+ * stairs and walk down into the dungeon.
  */
 function groundHeightAt(worldX: number, worldZ: number): number {
   if (Math.abs(worldX) > 1.25 * ROOM_SCALE) return 0;
@@ -510,15 +508,6 @@ export class DungeonScene {
   get coreRoomAnchor(): { x: number; y: number; z: number } {
     return this.coreAnchor;
   }
-  /** Animated Core glow position (world). */
-  get coreGlowPosition(): { x: number; y: number; z: number } {
-    return this.corePos;
-  }
-
-  get isOverview(): boolean {
-    return this.overviewOn;
-  }
-
   /**
    * Whole-dungeon overview cutaway: ceiling beams clipped, fog thinned,
    * through-wall beacons lit (attackers red/orange, defenders teal,
@@ -800,7 +789,7 @@ export class DungeonScene {
         const contract = contractOf(state);
         const discoveryLine = contract.dungeonDiscovered
           ? '⚠ DISCOVERED — they know where you are'
-          : `Undiscovered · mana spent ${Math.floor(contract.manaSpentTotal ?? 0)}/67`;
+          : `Undiscovered · mana spent ${Math.floor(contract.manaSpentTotal ?? 0)}/${DISCOVERY_MANA_GATE}`;
         const guildLine = contract.guild?.inspectorPresent
           ? '\n⚖ GUILD INSPECTOR INSIDE'
           : contract.guild?.enforcementActive
@@ -907,26 +896,6 @@ export class DungeonScene {
         this.tryAbsorb(item);
       }
     }
-  }
-
-  /**
-   * Comfort: 'teleport' disables smooth sliding (teleport arc remains the
-   * locomotion), 'smooth' enables thumbstick sliding with a comfort
-   * vignette. Snap turning is independent. No-op if the coordinator did
-   * not enable locomotion in the world features.
-   */
-  setComfort(mode: 'teleport' | 'smooth', snapTurn: boolean): void {
-    const locomotion = this.world.getSystem(LocomotionSystem);
-    if (!locomotion) return;
-    locomotion.config.slidingSpeed.value = mode === 'smooth' ? SLIDING_SPEED : 0;
-    locomotion.config.comfortAssist.value = mode === 'smooth' ? 0.55 : 0;
-    locomotion.config.turningMethod.value = snapTurn
-      ? TurningMethod.SnapTurn
-      : TurningMethod.SmoothTurn;
-  }
-
-  setMuted(muted: boolean): void {
-    this.audio.setMuted(muted);
   }
 
   dispose(): void {
@@ -1246,7 +1215,7 @@ export class DungeonScene {
         cellMasks.set(cellKey(cell.x, cell.z), packed);
       }
       const tutorialSig =
-        (room.kind as string) === 'tutorial'
+        room.kind === 'tutorial'
           ? TUTORIAL_STATIONS.map(
               (id) => (contractOf(state).tutorial?.stations?.[id] ? '1' : '0'),
             ).join('')
@@ -1770,7 +1739,6 @@ export class DungeonScene {
         side: 'monster',
         faction: monster.faction,
         isFloorBoss: ext.isFloorBoss === true,
-        boss: monster.boss,
       });
       ensure(
         `m:${monster.id}`,
@@ -1928,7 +1896,7 @@ export class DungeonScene {
       const crack = voxelBox(
         this.resCrackMat,
         (0.5 + rng() * 1.3) * ROOM_SCALE, 0.04, 0.07,
-        (rng() - 0.5) * 4.8, WALL_HEIGHT * ROOM_SCALE - 0.09,
+        (rng() - 0.5) * 4.8, AUTHORED_WALL_HEIGHT * ROOM_SCALE - 0.09,
         (rng() - 0.5) * 4.8 + CORE_OFFSET.z,
         rng() * Math.PI,
       );
@@ -2324,7 +2292,7 @@ export class DungeonScene {
         for (let i = 0; i < 4; i++) {
           const along = -1.5 + i;
           const isDoorCell = door && (i === 1 || i === 2);
-          for (let level = 0; level < WALL_HEIGHT; level++) {
+          for (let level = 0; level < AUTHORED_WALL_HEIGHT; level++) {
             if (isDoorCell && (level < 2 || isArchSide)) continue;
             const mat = rng() < 0.14 ? mats.rockDark : wallMat;
             const x = ox + (side.dx !== 0 ? side.dx * 1.82 : along);
@@ -2361,7 +2329,7 @@ export class DungeonScene {
         const oz = (cell.z - room.z) * 4;
         for (const bx of [-1.2, 0, 1.2]) {
           ceiling.add(
-            voxelBox(mats.woodDark, 0.24, 0.24, 3.9, ox + bx, WALL_HEIGHT + 0.12, oz),
+            voxelBox(mats.woodDark, 0.24, 0.24, 3.9, ox + bx, AUTHORED_WALL_HEIGHT + 0.12, oz),
           );
         }
       }
@@ -2381,8 +2349,8 @@ export class DungeonScene {
         if (cell.x === room.x && cell.z === room.z) continue;
         const ox = (cell.x - room.x) * 4;
         const oz = (cell.z - room.z) * 4;
-        group.add(voxelBox(mats.rockDark, 0.4, WALL_HEIGHT, 0.4, ox - 1.5, WALL_HEIGHT / 2, oz - 1.5));
-        group.add(voxelBox(mats.rockDark, 0.4, WALL_HEIGHT, 0.4, ox + 1.5, WALL_HEIGHT / 2, oz + 1.5));
+        group.add(voxelBox(mats.rockDark, 0.4, AUTHORED_WALL_HEIGHT, 0.4, ox - 1.5, AUTHORED_WALL_HEIGHT / 2, oz - 1.5));
+        group.add(voxelBox(mats.rockDark, 0.4, AUTHORED_WALL_HEIGHT, 0.4, ox + 1.5, AUTHORED_WALL_HEIGHT / 2, oz + 1.5));
         for (let i = 0; i < 4; i++) {
           const size = 0.14 + rng() * 0.3;
           group.add(voxelBox(
@@ -2473,8 +2441,8 @@ export class DungeonScene {
       [b.minX + 0.45, b.maxZ - 0.45],
       [b.maxX - 0.45, b.maxZ - 0.45],
     ] as const) {
-      group.add(voxelBox(mats.rockDark, 0.5, WALL_HEIGHT, 0.5, x, WALL_HEIGHT / 2, z));
-      group.add(voxelBox(colorMaterial(theme, { basic: true }), 0.56, 0.22, 0.56, x, WALL_HEIGHT - 0.12, z));
+      group.add(voxelBox(mats.rockDark, 0.5, AUTHORED_WALL_HEIGHT, 0.5, x, AUTHORED_WALL_HEIGHT / 2, z));
+      group.add(voxelBox(colorMaterial(theme, { basic: true }), 0.56, 0.22, 0.56, x, AUTHORED_WALL_HEIGHT - 0.12, z));
     }
     const bannerCount = Math.max(2, Math.min(5, roomCells(room).length));
     for (let i = 0; i < bannerCount; i++) {
@@ -2560,7 +2528,7 @@ export class DungeonScene {
     group.add(
       voxelBox(
         colorMaterial('#7fe7ff', { basic: true, transparent: true, opacity: 0.35 }),
-        1.8, 0.06, 1.8, 0, WALL_HEIGHT - 0.05, -0.6, Math.PI / 4,
+        1.8, 0.06, 1.8, 0, AUTHORED_WALL_HEIGHT - 0.05, -0.6, Math.PI / 4,
       ),
     );
     const label = makeTextSprite('⬆ STAIRWELL', {
@@ -3287,12 +3255,12 @@ export class DungeonScene {
         [-1.45, 1.45],
         [1.45, 1.45],
       ] as const) {
-        group.add(voxelBox(mats[matKey], 0.42, WALL_HEIGHT, 0.42, x, WALL_HEIGHT / 2, z));
-        group.add(voxelBox(mats.rockDark, 0.56, 0.22, 0.56, x, WALL_HEIGHT - 0.1, z));
+        group.add(voxelBox(mats[matKey], 0.42, AUTHORED_WALL_HEIGHT, 0.42, x, AUTHORED_WALL_HEIGHT / 2, z));
+        group.add(voxelBox(mats.rockDark, 0.56, 0.22, 0.56, x, AUTHORED_WALL_HEIGHT - 0.1, z));
       }
     };
 
-    if ((room.kind as string) === 'tutorial') {
+    if (room.kind === 'tutorial') {
       this.addTutorialProps(room, group, torch, wantLight, () => lights++);
       return lights;
     }
@@ -3350,7 +3318,7 @@ export class DungeonScene {
               len,
               0.12,
               onNorth ? along : -1.58,
-              WALL_HEIGHT - len / 2,
+              AUTHORED_WALL_HEIGHT - len / 2,
               onNorth ? -1.58 : along,
             ),
           );
@@ -3743,7 +3711,7 @@ function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Materia
     case 'runic_chamber':
     case 'core_chamber':
       return mats.rockDark;
-    case 'tutorial' as RoomKind:
+    case 'tutorial':
       return mats.leaf;
     default:
       return mats.floor;
@@ -3765,7 +3733,7 @@ function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material
       return mats.rockDark;
     case 'runic_chamber':
       return mats.runes;
-    case 'tutorial' as RoomKind:
+    case 'tutorial':
       return mats.mossy;
     default:
       return mats.rock;

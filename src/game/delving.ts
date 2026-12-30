@@ -4,12 +4,12 @@
  * Every cell's discovery is a pure function of (seed, x, z, floor) — deterministic
  * and order-independent, so digging cells in any order (or previewing hints)
  * can never change what a cell contains. Deeper cells (further from the
- * core) hide richer and riskier things. Hints only ever reveal a category,
+ * origin cell) hide richer and riskier things. Hints only ever reveal a category,
  * never the exact discovery.
  */
 import type { DigHint, DigHintKind, DiscoveryKind } from './types';
 
-/** Depth of a cell: Manhattan distance from the Core Chamber at (0, 0). */
+/** Depth of a cell: Manhattan distance from the origin cell (0, 0). */
 export function cellDepth(x: number, z: number): number {
   return Math.abs(x) + Math.abs(z);
 }

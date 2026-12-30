@@ -58,7 +58,7 @@ export const EMISSION_CONFIG = {
     alchemy_lab: 4.5,
     runic_chamber: 6,
     stairwell: 2,
-  } as Record<RoomKind, number>,
+  } satisfies Record<RoomKind, number>,
   /** Extra emission for a ready room carrying a delving-discovery tag. */
   discoveryTagWeights: {
     mineral: 3,
@@ -126,15 +126,15 @@ function fungalResonanceValue(state: GameState): number {
   return Math.max(vectors.fungal_room?.value ?? 0, vectors.mushrooms?.value ?? 0);
 }
 
-/**
- * Mana regenerated per sim second. This is the single source of truth:
- * the engine's substep adds exactly this rate, and emission counts it.
- */
 /** Footprint area factor: single-cell rooms 1, each extra cell +0.25. */
 export function roomAreaFactor(room: GameState['rooms'][number]): number {
   return 0.75 + 0.25 * Math.max(1, room.cells?.length ?? 1);
 }
 
+/**
+ * Mana regenerated per sim second. This is the single source of truth:
+ * the engine's substep adds exactly this rate, and emission counts it.
+ */
 export function manaRegenRate(state: GameState): number {
   // The tutorial alcove is inert: it feeds no regen and emits nothing.
   // Bigger footprints feed proportionally more (roomAreaFactor).

@@ -536,7 +536,6 @@ export function buildMonsterMesh(
     const seal = voxelSphere(colorMaterial('#ffffff', { basic: true }), 0.13, 0, topY + 0.62, -0.45);
     g.add(seal);
     addAura(g, theme, 1.15);
-    g.userData.floorBoss = true;
   }
   g.userData.parts = parts;
   // Local (pre-boss-scale) height: the HP bar is a child of the scaled group.
@@ -778,8 +777,6 @@ export function buildIntruderMesh(
     }
     addAura(g, threat.accent, threat.aura);
     g.scale.multiplyScalar(threat.scale);
-    g.userData.threatBand = threat.band;
-    g.userData.threatLabel = threat.label;
   }
 
   if (opts.inspector) {
