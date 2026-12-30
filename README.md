@@ -43,7 +43,8 @@ runs continually — adventurers arrive on their own and walk in. Edit from
 inside: click rune-stones around the Core to pick a tool, click ghost cells
 to excavate where you choose, click rooms to trap/spawn/reshape/combine,
 click item props to absorb them. Keys: `1–9` tools, `Q`/`E` cycle selection,
-`F` fire/toggle, `Space` pause, `WASD`/arrows pan, wheel zoom. A minimal
+`F` fire/toggle, `Space` pause, `WASD`/arrows pan, wheel zoom, hold `C` to
+crouch, `V` to jump. A minimal
 bottom bar holds only Enter VR, a whisper text box, voice, mute, pause,
 AI mode, and reset.
 
@@ -111,6 +112,27 @@ npm run validate   # data counts/fields: 10 characters, 100 storylets
   path. Endings emerge from your affinities, threat, and memory tags —
   Dread Citadel, Fungal Hive-Mind, Puppet-Master Empire, Ascendant Anomaly,
   Infamous Trickster's Maze, or a Shattered Core if they break you.
+- **Resonate**: the dungeon is watching *you*. Attention is a progression
+  currency — where you linger (the entrance, the fungal room, a dark
+  corner), what your body does (staring at the ceiling, jumping, crouching
+  still, spinning), what you toy with (loose rocks, torch flames, gold,
+  bones), and how you treat intruders (interrupting them, standing too
+  close, sparing or slaughtering them) all quietly feed hidden resonance.
+  There are no bars to read; the world tells you instead — glowing cracks
+  overhead, spore motes, pebbles twitching toward the Core, runes kindling
+  at the entrance, a whispered *"The dungeon notices how you watch the
+  ceiling…"* Early on it only tilts probabilities: storylets, delving
+  finds, and loot lean toward your obsessions, and adventurers start
+  remarking on habits they shouldn't be able to see. Linger longer and
+  passives awaken (spores stop harming your monsters, traps hit harder
+  from above, mineral veins sing clearer). Deeper still, new rune-stones
+  surface around the Core — Mycelial Sight, Gatekeeper tolls and barred
+  thresholds, ceiling drops, kinetic shockwaves, a gravel golem scout —
+  and an obsession held to the end mutates the dungeon's rules and its
+  ending. Idle standing barely counts, and neglected obsessions cool
+  slowly, leaving permanent scars: you can change who you are mid-run,
+  but the dungeon remembers who you were. On desktop, your pan position,
+  mouse gaze, crouch (`C`), and jump (`V`) feed the same watching.
 
 ## Architecture: storylet skeleton, AI skin
 
@@ -162,13 +184,26 @@ The LLM never mutates game state directly.
   it frame deltas. Adventurer/monster positions are continuous; rooms lock
   on first adventurer entry; excavation reveals seeded delving discoveries
   (`src/game/delving.ts`).
+- **Behavioral resonance** (`src/game/resonance.ts`): 26 hidden vectors
+  across spatial, physical, object, and social families, fed by a pose
+  sampler in the controls layer (head/camera position, gaze, height,
+  movement, nearby things, dialogue state; desktop pan/mouse/keys map to
+  the same sample). Bands — Latent, Noticed, Attuned, Resonant, Obsessed —
+  bend storylet weights, delving and loot tables, passive mechanics,
+  unlockable Core-power verbs, and endings. Accrual has soft diminishing
+  returns and an AFK ceiling; decay cools toward a permanent scar floor.
+  Top habits enter the AI context packet as `player_habit` facts, so NPCs
+  react to them in-world. Feedback is diegetic only: motes, cracks,
+  pebbles, runes, whispers — never a spreadsheet.
 
 ## Honest limitations
 
-- Verified on desktop (typecheck, unit/simulation/real-time tests,
-  production build, preview server, scene-document validation). **Not yet
-  verified on physical Quest 2 hardware** — frame rate, controller feel,
-  rune-stone reach, and label readability need an on-headset pass.
+- Verified on desktop (typecheck, unit/simulation/real-time/resonance
+  tests, production build, preview server, scene-document validation).
+  **Not yet verified on physical Quest 2 hardware** — frame rate,
+  controller feel, rune-stone reach, label readability, and head-pose
+  resonance sampling (real crouch/jump/gaze) need an on-headset pass.
+  Desktop resonance gaze is a mouse-position proxy.
 - VR text entry is phrase orbs + voice (no full virtual keyboard); voice
   input depends on the browser's Web Speech API support. Freeform typing is
   the desktop whisper box.

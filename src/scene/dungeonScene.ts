@@ -21,6 +21,15 @@
  * MeshLambert/Basic only, no shadow maps, <= 6 point lights, and update()
  * performs zero allocations. Rooms/creatures/items are diffed by id on
  * engine.subscribe — nothing rebuilds per frame.
+ *
+ * Total Behavioral Resonance is shown diegetically, never numerically:
+ * motes orbit the Core in the colours of the strongest habits, ceiling
+ * cracks glow for a ceiling-watcher, spores drift for the fungal-minded,
+ * pebbles twitch toward the Core for rock kin, entrance runes brighten
+ * (with a toll bowl / barred arch for the gatekeeper), torch flames lean,
+ * dust falls after a shockwave, NPCs glance up at an obsessed ceiling,
+ * and mycelial sight leaves glowing footprints through walls. Band
+ * transitions arrive as whispered toasts + a soft hum (audio.ts).
  */
 import {
   AdditiveBlending,
@@ -86,6 +95,63 @@ const WALL_HEIGHT = 3;
 const MAX_POINT_LIGHTS = 6;
 const MAX_ITEM_PROPS = 8;
 const CORE_POS = new Vector3(0, 1.55, -1.4);
+
+/* Total Behavioral Resonance: structural mirror of the engine contract
+ * (src/game/resonance.ts) so the scene compiles in either landing order. */
+interface ResonanceVectorLike { value: number; band: string }
+interface ResonanceLike {
+  vectors: Record<string, ResonanceVectorLike>;
+  topIds: string[];
+  unlockedVerbs: string[];
+  gatekeeper: { mode: 'open' | 'tolled' | 'locked'; until: number };
+  mycelialSightUntil: number;
+}
+function resonanceLike(state: GameState): ResonanceLike | null {
+  const r = (state as GameState & { resonance?: ResonanceLike }).resonance;
+  return r && typeof r === 'object' && r.vectors ? r : null;
+}
+/** Band -> 0..1 diegetic intensity (latent 0 … obsessed 1). */
+function bandFactor(v: ResonanceVectorLike | undefined): number {
+  if (!v) return 0;
+  switch ((v.band ?? '').toLowerCase()) {
+    case 'obsessed': return 1;
+    case 'resonant': return 0.75;
+    case 'attuned': return 0.5;
+    case 'noticed': return 0.25;
+    case 'latent': return 0;
+    default: {
+      const n = v.value > 1 ? v.value / 100 : v.value;
+      return Math.min(1, Math.max(0, n));
+    }
+  }
+}
+function vectorFactor(r: ResonanceLike | null, aliases: string[]): number {
+  if (!r) return 0;
+  let best = 0;
+  for (const id of aliases) best = Math.max(best, bandFactor(r.vectors[id]));
+  if (best === 0) {
+    // Fallback: substring match so engine id wording can evolve.
+    for (const id of Object.keys(r.vectors)) {
+      if (aliases.some((a) => id.includes(a) || a.includes(id)))
+        best = Math.max(best, bandFactor(r.vectors[id]));
+    }
+  }
+  return best;
+}
+const VECTOR_COLORS: Array<[string, string]> = [
+  ['ceiling', '#7fe7ff'], ['fungal', '#59ffc0'], ['mushroom', '#59ffc0'],
+  ['spore', '#59ffc0'], ['rock', '#c9b896'], ['threshold', '#ffd94d'],
+  ['entrance', '#ffd94d'], ['jump', '#ff9a3d'], ['bounc', '#ff9a3d'],
+  ['kinetic', '#ff9a3d'], ['torch', '#ffb347'], ['flame', '#ffb347'],
+  ['crouch', '#9aa3b2'], ['linger', '#c44dff'], ['dialogue', '#ff7ad9'],
+  ['interrupt', '#ff5566'], ['spare', '#57d977'], ['slaughter', '#a63d40'],
+  ['gold', '#ffd94d'], ['book', '#4dd2ff'], ['bone', '#e8e0cc'],
+  ['water', '#2fd8c8'], ['core', '#7fe7ff'],
+];
+function vectorColor(id: string): string {
+  for (const [key, color] of VECTOR_COLORS) if (id.includes(key)) return color;
+  return '#c44dff';
+}
 
 interface RoomVisual {
   entity: Entity;
@@ -227,6 +293,34 @@ export class DungeonScene {
   /** Cursor into state.recentEvents for cues/toasts (object identity). */
   private lastEvent: GameState['recentEvents'][number] | null = null;
 
+  /* Resonance diegetic visuals (built once, driven by band factors). */
+  private resCeiling = 0;
+  private resFungal = 0;
+  private resRocks = 0;
+  private resThreshold = 0;
+  private resJumping = 0;
+  private resTorch = 0;
+  private resMotes: Points | null = null;
+  private resMotePos: Float32Array | null = null;
+  private resMoteCount = 0;
+  private resCrackMat: MeshBasicMaterial | null = null;
+  private resSpores: Points | null = null;
+  private resSporeMat: PointsMaterial | null = null;
+  private resSporeGroup: Group | null = null;
+  private resPebbles: Array<{ mesh: Mesh; angle: number; radius: number; phase: number }> = [];
+  private resRuneMat: MeshBasicMaterial | null = null;
+  private resTollBowl: Group | null = null;
+  private resBars: Group | null = null;
+  private resDust: Points | null = null;
+  private resDustPos: Float32Array | null = null;
+  private resDustMat: PointsMaterial | null = null;
+  private dustUntil = -1;
+  private corePulseUntil = -1;
+  private resPrints: Mesh[] = [];
+  private resPrintMat: MeshBasicMaterial | null = null;
+  private mycelialActive = false;
+  private readonly tmpColor = new Color();
+
   /**
    * @param audio Optional shared DungeonAudio (so the desktop mute toggle
    * and UI cues use the same context). If omitted, the scene creates its
@@ -251,6 +345,7 @@ export class DungeonScene {
     this.staticEntities.push(world.createTransformEntity(ambient));
 
     this.buildParticles();
+    this.buildResonanceVisuals();
     this.buildLabels();
     window.addEventListener('pointerdown', this.onFirstGesture);
 
@@ -316,11 +411,14 @@ export class DungeonScene {
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
 
-    // Core pulse.
+    // Core pulse (swells after a shockwave / jumping band transition).
     if (this.coreOrb && this.coreLight) {
-      const pulse = 1 + Math.sin(time * 2.4) * 0.09;
+      const boost = time < this.corePulseUntil
+        ? Math.sin(Math.min(1, (this.corePulseUntil - time) / 1.2) * Math.PI) * 0.35
+        : 0;
+      const pulse = 1 + Math.sin(time * 2.4) * (0.09 + this.resJumping * 0.05) + boost;
       this.coreOrb.scale.setScalar(this.coreOrbBaseScale * pulse);
-      this.coreLight.intensity = 14 + Math.sin(time * 2.4) * 3.5;
+      this.coreLight.intensity = 14 + Math.sin(time * 2.4) * 3.5 + boost * 22;
     }
     if (this.coreCrystal) {
       this.coreCrystal.rotation.y = time * 0.9;
@@ -332,10 +430,13 @@ export class DungeonScene {
       const flicker =
         0.82 +
         0.28 * Math.sin(time * 11 + flame.phase) * Math.sin(time * 5.3 + flame.phase * 2);
-      flame.mesh.scale.y = flame.baseScaleY * flicker;
+      const grow = 1 + this.resTorch * 0.45;
+      flame.mesh.scale.y = flame.baseScaleY * flicker * grow;
       flame.mesh.scale.x = flame.mesh.scale.z =
-        flame.baseScaleY * 0.62 * (2 - flicker) * 0.9;
-      if (flame.light) flame.light.intensity = flame.baseIntensity * flicker;
+        flame.baseScaleY * 0.62 * (2 - flicker) * 0.9 * grow;
+      // Flames lean toward the Core as torch resonance grows.
+      flame.mesh.rotation.z = this.resTorch * 0.38 * Math.sin(time * 1.7 + flame.phase);
+      if (flame.light) flame.light.intensity = flame.baseIntensity * flicker * grow;
     }
 
     for (const spinner of this.spinners) {
@@ -351,6 +452,7 @@ export class DungeonScene {
       this.particleGroup.rotation.y = time * 0.02;
       this.particleGroup.position.y = Math.sin(time * 0.35) * 0.12;
     }
+    this.updateResonance(dt, time);
 
     // Creatures: walk their continuous pos (lerped between state
     // notifies), face their heading, chunky bob / hop / wiggle on top.
@@ -392,7 +494,14 @@ export class DungeonScene {
       }
       if (c.parts.armL) c.parts.armL.rotation.x = Math.sin(t * 2.6) * 0.35;
       if (c.parts.armR) c.parts.armR.rotation.x = -Math.sin(t * 2.6) * 0.35;
-      if (c.parts.head) c.parts.head.rotation.y = Math.sin(t * 0.9) * 0.22;
+      if (c.parts.head) {
+        c.parts.head.rotation.y = Math.sin(t * 0.9) * 0.22;
+        // At ceiling-obsessed, the dungeon's creatures start glancing up too.
+        const glance = this.resCeiling >= 0.99
+          ? -0.55 * (0.6 + 0.4 * Math.sin(time * 0.7 + c.phase))
+          : this.resCeiling >= 0.74 ? -0.22 : 0;
+        c.parts.head.rotation.x += (glance - c.parts.head.rotation.x) * Math.min(1, dt * 2);
+      }
     }
 
     // Sealed / contested trim pulse.
@@ -535,6 +644,7 @@ export class DungeonScene {
     this.syncCreatures(state);
     this.syncItems(state);
     this.syncNarrativeLabel(state);
+    this.syncResonance(state);
     this.coreOrbBaseScale = 0.62 + Math.min(0.3, (state.coreLevel - 1) * 0.08);
     this.prevState = state;
   }
@@ -606,6 +716,7 @@ export class DungeonScene {
       start = idx >= 0 ? idx + 1 : events.length;
     }
     let cuesPlayed = 0;
+    let resonanceToasted = false;
     for (let i = start; i < events.length; i++) {
       const event = events[i];
       const room = event.roomId
@@ -628,6 +739,28 @@ export class DungeonScene {
         boss_promoted: 'combo',
       };
       let cue = cueForType[event.type];
+      // Resonance whispers: distinct soft cue + in-world toast, priority
+      // over the generic newest-event toast below.
+      if (event.type === 'resonance_band' || event.type === 'resonance_verb') {
+        const kind = `${event.type} ${event.message}`.toLowerCase();
+        const resCue = /shockwave|kinetic/.test(kind)
+          ? 'shockwave'
+          : /mycelial|spore|fungal/.test(kind)
+            ? 'spore'
+            : event.type === 'resonance_band'
+              ? 'resonance_band'
+              : 'resonance_verb';
+        this.audio.playCue(resCue, at ?? { x: CORE_POS.x, y: CORE_POS.y, z: CORE_POS.z });
+        if (/shockwave|kinetic|jump|bounc/.test(kind)) {
+          this.dustUntil = this.elapsed + 2.2;
+          this.corePulseUntil = this.elapsed + 1.2;
+        }
+        if (event.message) {
+          this.showToast(event.message);
+          resonanceToasted = true;
+        }
+        continue;
+      }
       if (!cue) {
         const kind = `${event.type} ${event.message}`.toLowerCase();
         if (/lock|seal/.test(kind)) cue = 'hit';
@@ -637,7 +770,7 @@ export class DungeonScene {
         this.audio.playCue(cue, at);
         cuesPlayed++;
       }
-      if (i === events.length - 1 && event.message) {
+      if (i === events.length - 1 && event.message && !resonanceToasted) {
         this.showToast(event.message);
       }
     }
@@ -893,6 +1026,253 @@ export class DungeonScene {
       if (material?.userData.owned) material.dispose();
     });
     entity.dispose({ disposeResources: false });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Resonance diegetic visuals                                        */
+  /* ---------------------------------------------------------------- */
+
+  private buildResonanceVisuals(): void {
+    const group = new Group();
+    const rng = mulberry32(4242);
+    const owned = <T extends Material>(m: T): T => { m.userData.owned = true; return m; };
+
+    // Motes orbiting the Core, coloured by the strongest habits.
+    const moteCount = 24;
+    this.resMotePos = new Float32Array(moteCount * 3);
+    const moteColors = new Float32Array(moteCount * 3);
+    const moteGeo = new BufferGeometry();
+    moteGeo.setAttribute('position', new BufferAttribute(this.resMotePos, 3));
+    moteGeo.setAttribute('color', new BufferAttribute(moteColors, 3));
+    moteGeo.setDrawRange(0, 0);
+    this.resMotes = new Points(moteGeo, owned(new PointsMaterial({
+      size: 0.085, vertexColors: true, transparent: true, opacity: 0.95,
+      depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true,
+    })));
+    this.resMotes.frustumCulled = false;
+    this.resMotes.position.copy(CORE_POS);
+    group.add(this.resMotes);
+
+    // Glowing ceiling cracks over the Core chamber + tunnel.
+    this.resCrackMat = owned(new MeshBasicMaterial({
+      color: '#7fe7ff', transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending,
+    }));
+    for (let i = 0; i < 16; i++) {
+      const crack = voxelBox(
+        this.resCrackMat,
+        0.5 + rng() * 1.3, 0.03, 0.05,
+        (rng() - 0.5) * 3.2, 2.94, (rng() - 0.5) * 3.2 - (i > 11 ? 4 : 1),
+        rng() * Math.PI,
+      );
+      crack.visible = true;
+      group.add(crack);
+    }
+
+    // Spore motes (anchored to a fungal room when one exists, else Core).
+    const sporeCount = 70;
+    const sporePos = new Float32Array(sporeCount * 3);
+    for (let i = 0; i < sporeCount; i++) {
+      sporePos[i * 3] = (rng() - 0.5) * 3.4;
+      sporePos[i * 3 + 1] = 0.25 + rng() * 2.2;
+      sporePos[i * 3 + 2] = (rng() - 0.5) * 3.4;
+    }
+    const sporeGeo = new BufferGeometry();
+    sporeGeo.setAttribute('position', new BufferAttribute(sporePos, 3));
+    this.resSporeMat = owned(new PointsMaterial({
+      color: '#59ffc0', size: 0.055, transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true,
+    }));
+    this.resSpores = new Points(sporeGeo, this.resSporeMat);
+    this.resSpores.frustumCulled = false;
+    this.resSporeGroup = new Group();
+    this.resSporeGroup.position.set(CORE_POS.x, 0, CORE_POS.z);
+    this.resSporeGroup.add(this.resSpores);
+    group.add(this.resSporeGroup);
+
+    // Pebbles around the pedestal that twitch/roll toward the Core.
+    const pebbleMat = colorMaterial('#8a7f6a');
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * Math.PI * 2 + rng() * 0.4;
+      const radius = 0.85 + rng() * 0.55;
+      const size = 0.09 + rng() * 0.08;
+      const mesh = voxelBox(pebbleMat, size, size * 0.8, size, 0, size * 0.4, 0, rng() * 3);
+      group.add(mesh);
+      this.resPebbles.push({ mesh, angle, radius, phase: rng() * 6.28 });
+    }
+
+    // Entrance runes + gatekeeper toll bowl / barred arch.
+    // Entrance centre world (0,-8); arch mouth at z ~ -9.9.
+    this.resRuneMat = owned(new MeshBasicMaterial({
+      color: '#ffd94d', transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending,
+    }));
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1.62 : 1.62;
+      group.add(voxelBox(this.resRuneMat, 0.16, 0.3, 0.06, side, 0.45 + Math.floor(i / 2) * 0.62, -9.55));
+    }
+    this.resTollBowl = new Group();
+    this.resTollBowl.position.set(1.15, 0, -8.7);
+    this.resTollBowl.add(voxelBox(colorMaterial('#5a4a3a'), 0.16, 0.55, 0.16, 0, 0.27, 0));
+    const bowl = voxelCone(colorMaterial('#8a6a2a'), 0.34, 0.24, 0, 0.66, 0);
+    bowl.rotation.x = Math.PI;
+    this.resTollBowl.add(bowl);
+    for (let i = 0; i < 5; i++)
+      this.resTollBowl.add(voxelSphere(
+        colorMaterial('#ffd94d', { basic: true }), 0.07,
+        (rng() - 0.5) * 0.3, 0.78, (rng() - 0.5) * 0.3,
+      ));
+    this.resTollBowl.visible = false;
+    group.add(this.resTollBowl);
+    this.resBars = new Group();
+    for (let i = 0; i < 5; i++)
+      this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 0.09, 2.7, 0.09, -1 + i * 0.5, 1.35, -9.7));
+    this.resBars.add(voxelBox(colorMaterial('#3d3a47'), 2.3, 0.12, 0.1, 0, 2.2, -9.7));
+    this.resBars.visible = false;
+    group.add(this.resBars);
+
+    // Falling dust (shockwave / jumping resonance).
+    const dustCount = 90;
+    this.resDustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      this.resDustPos[i * 3] = (rng() - 0.5) * 4.5;
+      this.resDustPos[i * 3 + 1] = rng() * 3;
+      this.resDustPos[i * 3 + 2] = -1.4 + (rng() - 0.5) * 5;
+    }
+    const dustGeo = new BufferGeometry();
+    dustGeo.setAttribute('position', new BufferAttribute(this.resDustPos, 3));
+    this.resDustMat = owned(new PointsMaterial({
+      color: '#c9b896', size: 0.045, transparent: true, opacity: 0,
+      depthWrite: false, sizeAttenuation: true,
+    }));
+    this.resDust = new Points(dustGeo, this.resDustMat);
+    this.resDust.frustumCulled = false;
+    group.add(this.resDust);
+
+    // Mycelial-sight footprints: subtle, through-wall (depthTest off).
+    this.resPrintMat = owned(new MeshBasicMaterial({
+      color: '#59ffc0', transparent: true, opacity: 0.55,
+      depthTest: false, depthWrite: false, blending: AdditiveBlending,
+    }));
+    for (let i = 0; i < 20; i++) {
+      const print = voxelBox(this.resPrintMat, 0.2, 0.03, 0.34, 0, 0.05, 0);
+      print.renderOrder = 999;
+      print.visible = false;
+      group.add(print);
+      this.resPrints.push(print);
+    }
+
+    this.staticEntities.push(this.world.createTransformEntity(group));
+  }
+
+  private syncResonance(state: GameState): void {
+    const r = resonanceLike(state);
+    this.resCeiling = vectorFactor(r, ['looking_up_ceiling', 'ceiling', 'look_up', 'gaze_up']);
+    this.resFungal = vectorFactor(r, ['fungal_room', 'fungal', 'mushrooms', 'spores']);
+    this.resRocks = vectorFactor(r, ['loose_rocks', 'rocks', 'pebbles']);
+    this.resThreshold = vectorFactor(r, ['threshold_entrance', 'threshold', 'entrance']);
+    this.resJumping = vectorFactor(r, ['jumping_repeatedly', 'jumping', 'jump', 'bouncing', 'kinetic']);
+    this.resTorch = vectorFactor(r, ['torch_flame', 'torch', 'flame']);
+    this.mycelialActive = !!r && r.mycelialSightUntil > state.time;
+    if (this.resTollBowl) this.resTollBowl.visible = r?.gatekeeper.mode === 'tolled';
+    if (this.resBars) this.resBars.visible = r?.gatekeeper.mode === 'locked';
+    // Spore anchor: first fungal room, else the Core.
+    if (this.resSporeGroup) {
+      const fungal = state.rooms.find((room) => room.kind === 'fungal_cavern');
+      if (fungal) this.resSporeGroup.position.set(fungal.x * CELL_SIZE, 0, fungal.z * CELL_SIZE);
+      else this.resSporeGroup.position.set(CORE_POS.x, 0, CORE_POS.z);
+    }
+    // Motes: count + colours from the top habits' bands.
+    if (this.resMotes && r) {
+      const top = r.topIds.length > 0 ? r.topIds : Object.keys(r.vectors);
+      let strength = 0;
+      for (const id of top.slice(0, 4)) strength += bandFactor(r.vectors[id]);
+      this.resMoteCount = strength <= 0 ? 0 : Math.min(24, 5 + Math.round(strength * 7));
+      const colorAttr = this.resMotes.geometry.getAttribute('color') as BufferAttribute;
+      for (let i = 0; i < 24; i++) {
+        const id = top.length > 0 ? top[i % top.length] : '';
+        this.tmpColor.set(vectorColor(id));
+        colorAttr.setXYZ(i, this.tmpColor.r, this.tmpColor.g, this.tmpColor.b);
+      }
+      colorAttr.needsUpdate = true;
+      this.resMotes.geometry.setDrawRange(0, this.resMoteCount);
+    } else {
+      this.resMoteCount = 0;
+      this.resMotes?.geometry.setDrawRange(0, 0);
+    }
+  }
+
+  private updateResonance(dt: number, time: number): void {
+    // Orbiting motes (positions rewritten in place; no allocation).
+    if (this.resMotes && this.resMotePos && this.resMoteCount > 0) {
+      for (let i = 0; i < this.resMoteCount; i++) {
+        const a = time * (0.55 + (i % 5) * 0.09) + i * 2.399;
+        const radius = 0.75 + (i % 4) * 0.16;
+        this.resMotePos[i * 3] = Math.cos(a) * radius;
+        this.resMotePos[i * 3 + 1] = Math.sin(time * 1.3 + i * 1.7) * 0.34;
+        this.resMotePos[i * 3 + 2] = Math.sin(a) * radius;
+      }
+      (this.resMotes.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
+    }
+    if (this.resCrackMat) {
+      this.resCrackMat.opacity = this.resCeiling >= 0.2
+        ? this.resCeiling * (0.4 + 0.25 * Math.sin(time * 2.1))
+        : 0;
+    }
+    if (this.resSporeMat && this.resSporeGroup) {
+      this.resSporeMat.opacity = this.resFungal * 0.85;
+      this.resSporeGroup.rotation.y = time * 0.07;
+      this.resSporeGroup.position.y = Math.sin(time * 0.5) * 0.08;
+    }
+    for (const pebble of this.resPebbles) {
+      const pull = this.resRocks * (0.16 + 0.14 * Math.sin(time * 3.1 + pebble.phase));
+      const radius = pebble.radius - Math.max(0, pull);
+      pebble.mesh.position.x = CORE_POS.x + Math.cos(pebble.angle) * radius;
+      pebble.mesh.position.z = CORE_POS.z + Math.sin(pebble.angle) * radius;
+      pebble.mesh.position.y = 0.06 + this.resRocks * Math.abs(Math.sin(time * 5 + pebble.phase)) * 0.05;
+      pebble.mesh.rotation.y += dt * this.resRocks * 1.6;
+    }
+    if (this.resRuneMat) {
+      const gateGlow = this.resBars?.visible || this.resTollBowl?.visible ? 0.45 : 0;
+      this.resRuneMat.opacity = Math.max(
+        this.resThreshold * (0.55 + 0.3 * Math.sin(time * 2.4)),
+        gateGlow,
+      );
+    }
+    if (this.resDust && this.resDustPos && this.resDustMat) {
+      const active = time < this.dustUntil || this.resJumping >= 0.74;
+      this.resDustMat.opacity += ((active ? 0.75 : 0) - this.resDustMat.opacity) * Math.min(1, dt * 3);
+      if (this.resDustMat.opacity > 0.02) {
+        for (let i = 0; i < this.resDustPos.length; i += 3) {
+          this.resDustPos[i + 1] -= dt * (0.35 + (i % 7) * 0.05);
+          if (this.resDustPos[i + 1] < 0.05) this.resDustPos[i + 1] = 2.9;
+        }
+        (this.resDust.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
+      }
+    }
+    // Mycelial footprints under living intruders, through walls.
+    const state = this.latestState;
+    let printIdx = 0;
+    if (this.mycelialActive && state && this.resPrintMat) {
+      this.resPrintMat.opacity = 0.4 + 0.25 * Math.sin(time * 3.4);
+      for (const intruder of state.intruders) {
+        if (!intruder.alive) continue;
+        for (let foot = 0; foot < 2 && printIdx < this.resPrints.length; foot++) {
+          const print = this.resPrints[printIdx++];
+          const side = foot === 0 ? -0.14 : 0.14;
+          print.visible = true;
+          print.position.set(
+            intruder.pos.x * CELL_SIZE + Math.cos(intruder.heading) * side,
+            0.06,
+            intruder.pos.z * CELL_SIZE - Math.sin(intruder.heading) * side +
+              (foot === 0 ? 0.12 : -0.12),
+          );
+          print.rotation.y = intruder.heading;
+        }
+      }
+    }
+    for (; printIdx < this.resPrints.length; printIdx++)
+      this.resPrints[printIdx].visible = false;
   }
 
   /* ---------------------------------------------------------------- */

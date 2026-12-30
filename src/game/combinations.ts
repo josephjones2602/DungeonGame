@@ -167,11 +167,21 @@ function hashString(s: string): number {
   return h >>> 0;
 }
 
+export interface CombinationResonanceBias {
+  /** Storylet/element tags of the player's top resonance vectors. */
+  tags?: string[];
+  /** Top resonance vector ids (for the loose_rocks cost discount). */
+  topIds?: string[];
+  /** Jumping+fungal+rocks resonance: spore+rock recipes go emergent. */
+  emergent?: boolean;
+}
+
 export function resolveCombination(
   elementIds: string[],
   // Accepted for API symmetry; resolution is deterministic without it.
   _rng?: () => number,
   elements: CombineElement[] = COMBINE_ELEMENTS,
+  resonance?: CombinationResonanceBias,
 ): CombinationResult {
   const validation = validateCombination(elementIds, elements);
   if (!validation.ok) {
@@ -183,8 +193,15 @@ export function resolveCombination(
   const tags = [...new Set(els.flatMap((e) => e.tags))];
   const special = SPECIAL_COMBOS[key];
 
-  const manaCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.manaCost, 0) * 0.9));
-  const dpCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.dpCost, 0) * 0.9));
+  // Resonance bias: elements matching your obsessions are cheaper and
+  // steadier; attuned rock-handling discounts rock-ish recipes further.
+  const resonanceTags = new Set(resonance?.tags ?? []);
+  const matchingTags = tags.filter((t) => resonanceTags.has(t)).length;
+  let costFactor = 0.9 * Math.max(0.7, 1 - matchingTags * 0.07);
+  const rockish = tags.some((t) => ['mineral', 'iron', 'structure'].includes(t));
+  if (rockish && resonance?.topIds?.includes('loose_rocks')) costFactor *= 0.8;
+  const manaCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.manaCost, 0) * costFactor));
+  const dpCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.dpCost, 0) * costFactor));
 
   let stability = 92 - 12 * (els.length - 1);
   for (const [a, b] of CLASHING_TAG_PAIRS) {
@@ -193,6 +210,7 @@ export function resolveCombination(
   if (tags.includes('volatile')) stability -= 8;
   if (tags.includes('chaos')) stability -= 10;
   if (special) stability += special.stabilityBonus;
+  stability += Math.min(12, matchingTags * 4);
   stability = Math.max(5, Math.min(95, stability));
 
   // Affinity: special-case wins; chaos elements drag everything toward
@@ -205,7 +223,18 @@ export function resolveCombination(
   let name: string;
   let description: string;
   let effect: string;
-  if (special) {
+  const emergentBoulders =
+    resonance?.emergent
+    && tags.includes('spore')
+    && tags.some((t) => ['mineral', 'iron', 'structure'].includes(t));
+  if (emergentBoulders) {
+    // Jumping + fungal + rocks resonance: the dungeon invents a recipe.
+    name = 'Bouncing Spore-Boulders';
+    description = 'Rocks wrapped in spore-flesh that bounce. And bounce. And then burst, bouncing.';
+    effect = 'Boulders ricochet through rooms, thumping intruders and puffing spores at every landing.';
+    affinity = 'Chaos_Synthesis';
+    stability = Math.max(stability, 70);
+  } else if (special) {
     ({ name, description, effect } = special);
   } else {
     const h = hashString(key);

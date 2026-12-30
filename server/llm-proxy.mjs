@@ -127,7 +127,9 @@ async function handleNarrative(req, res) {
     return;
   }
 
-  const userPrompt = [
+  const userPrompt = typeof packet.livePrompt === 'string' && packet.livePrompt
+    ? packet.livePrompt
+    : [
     `Scene goal: ${packet.storylet.scene_goal}`,
     `Allowed outcomes: ${(packet.storylet.allowed_outcomes ?? []).join(', ')}`,
     packet.character
@@ -137,6 +139,7 @@ async function handleNarrative(req, res) {
       ? `Intruder state: suspicion ${packet.intruder.suspicion}, trust ${packet.intruder.trust}, fear ${packet.intruder.fear}, greed ${packet.intruder.greed}, hp ${packet.intruder.hp}/${packet.intruder.maxHp}.`
       : 'Intruder state: none present.',
     `Facts: ${JSON.stringify(packet.facts ?? {})}`,
+    `Player habits the dungeon has noticed (react in-world, never meta): ${JSON.stringify(packet.playerHabits ?? [])}`,
     `Memory tags: ${JSON.stringify(packet.memoryTags ?? [])}`,
     `Recent feed: ${JSON.stringify((packet.recentFeed ?? []).slice(-3).map((e) => ({ title: e.title, matchedOutcome: e.matchedOutcome })))}`,
     `Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`,

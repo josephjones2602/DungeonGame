@@ -12,11 +12,25 @@
  *
  * Desktop keys: 1-9 select stones, Q/E cycle selection, F fires
  * combine/speak (or toggles the combine cursor element), Space pauses,
- * WASD/arrows pan the player rig, mouse wheel zooms (non-immersive only).
+ * WASD/arrows pan the player rig, mouse wheel zooms (non-immersive only),
+ * hold C to crouch, V to jump (a visual hop of the viewpoint).
+ *
+ * Total Behavioral Resonance (scene/controls half): this module also runs
+ * the behavior sampler — it reads the player pose every frame, aggregates
+ * it, and calls engine.observeBehavior() ~4x/sec (plus immediately for
+ * discrete actions), and it grows a second arc of resonant verb stones
+ * behind the tool stones as state.resonance.unlockedVerbs fills in. No
+ * numeric resonance readout anywhere: stones show ready/resting, the
+ * gatekeeper stone shows its mode, and the rest is diegetic (see
+ * dungeonScene.ts). The engine half lives in src/game/resonance.ts; the
+ * structural types below mirror that contract so this file compiles
+ * regardless of landing order.
  */
 import {
   Group,
   Hovered,
+  Quaternion,
+  Vector3,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -111,6 +125,96 @@ const AFFINITY_COLORS: Record<string, string> = {
   Dungeon_Ecology: '#57d977',
 };
 
+/* ------------------------------------------------------------------ */
+/* Total Behavioral Resonance contract (mirror of src/game/resonance.ts) */
+/* ------------------------------------------------------------------ */
+
+export interface BehaviorSample {
+  dt: number;
+  pos: { x: number; z: number };
+  height: number;
+  gazePitch: number;
+  gazeYaw: number;
+  yawRate: number;
+  speed: number;
+  roomKind?: string | null;
+  nearTags: string[];
+  nearestIntruderDist: number | null;
+  dialogueActive: boolean;
+  interactedTags: string[];
+  actionTags: string[];
+  events: string[];
+  engagement: number;
+  idle: boolean;
+}
+
+export interface ResonanceVectorState {
+  value: number;
+  peak: number;
+  scar: number;
+  band: string;
+  passiveEarned: number;
+}
+
+export interface ResonanceState {
+  vectors: Record<string, ResonanceVectorState>;
+  topIds: string[];
+  habits: string[];
+  unlockedVerbs: string[];
+  verbCooldownUntil: Record<string, number>;
+  gatekeeper: { mode: 'open' | 'tolled' | 'locked'; until: number };
+  suggestedCombo: string[] | null;
+  mycelialSightUntil: number;
+}
+
+type ResonanceEngine = GameEngine & {
+  observeBehavior?: (sample: BehaviorSample) => void;
+  useResonanceVerb?: (
+    verbId: string,
+    roomId?: string,
+  ) => { ok: boolean; message: string } | void;
+};
+
+export function resonanceOf(state: GameState): ResonanceState | null {
+  const r = (state as GameState & { resonance?: ResonanceState }).resonance;
+  return r && typeof r === 'object' ? r : null;
+}
+
+const VERB_DEFS: Array<{ id: string; name: string; color: string; hint: string }> = [
+  { id: 'mycelial_sight', name: 'MYCELIAL SIGHT', color: '#59ffc0', hint: 'See intruder footsteps through the walls.' },
+  { id: 'gatekeeper', name: 'GATEKEEPER', color: '#ffd94d', hint: 'Toll or bar the entrance threshold.' },
+  { id: 'vertical_awareness', name: 'VERTICAL AWARENESS', color: '#7fe7ff', hint: 'The ceiling remembers. (Targets the last room you touched.)' },
+  { id: 'kinetic_shockwave', name: 'KINETIC SHOCKWAVE', color: '#ff9a3d', hint: 'All that bouncing, released at once.' },
+  { id: 'rock_kinship', name: 'ROCK KINSHIP', color: '#c9b896', hint: 'The loose rocks answer their kin.' },
+];
+
+/** Room kind / discovery -> resonance nearTags sensed while lingering there. */
+const ROOM_NEAR_TAGS: Record<string, string[]> = {
+  fungal_cavern: ['mushrooms', 'fungal', 'spores'],
+  torchlit_hall: ['torch_flame', 'torch'],
+  library: ['books', 'library'],
+  prison: ['rusty_hinges', 'bones', 'prison'],
+  treasure_vault: ['gold_coins', 'treasure'],
+  entrance: ['threshold', 'entrance'],
+  core_chamber: ['core', 'crystal'],
+  starter_tunnel: ['tunnel'],
+  corridor: ['corridor'],
+  mossy_ruins: ['moss', 'ruins'],
+  trap_room: ['traps', 'mechanisms'],
+  spawner_den: ['monsters', 'den'],
+  locked_gate: ['gate', 'threshold', 'iron'],
+  alchemy_lab: ['alchemy', 'potions'],
+  runic_chamber: ['runes', 'arcane'],
+  minerals: ['loose_rocks', 'minerals', 'crystal'],
+  ancient_ruins: ['ruins', 'loose_rocks'],
+  rival_dungeon: ['rival', 'danger'],
+  fungal_grotto: ['mushrooms', 'fungal', 'spores'],
+  treasure_cache: ['gold_coins', 'treasure'],
+  hazard: ['dripping_water', 'hazard'],
+  buried_relic: ['relic', 'loose_rocks'],
+  empty: ['loose_rocks'],
+};
+
 const CORE_X = 0;
 const CORE_Z = -1.4;
 
@@ -121,6 +225,16 @@ interface Clickable {
   wasHovered: boolean;
   onClick: () => void;
   onHover?: (hovered: boolean) => void;
+}
+
+interface VerbStoneVisual {
+  verbId: string;
+  group: Group;
+  stone: Mesh;
+  material: MeshLambertMaterial;
+  label: TextSprite;
+  entity: Entity;
+  phase: number;
 }
 
 interface StoneVisual {
@@ -208,6 +322,51 @@ export class InWorldControls {
   private toastUntil = -1;
   private recognition: SpeechRecognitionLike | null = null;
   private readonly heldKeys = new Set<string>();
+  private readonly verbStones = new Map<string, VerbStoneVisual>();
+  private lastRoomId: string | null = null;
+  private latestState: GameState | null = null;
+  private lastSuggestedKey = '';
+
+  /* Behavior sampler state (aggregated per frame, sent ~4Hz). */
+  private sampleAccum = 0;
+  private pendingEvents: string[] = [];
+  private pendingActionTags: string[] = [];
+  private pendingInteractedTags: string[] = [];
+  private poseGridX = 0;
+  private poseGridZ = 0.9;
+  private poseHeight = 1.6;
+  private posePitch = 0;
+  private poseYaw = 0;
+  private poseSpeed = 0;
+  private poseYawRate = 0;
+  private prevGridX: number | null = null;
+  private prevGridZ: number | null = null;
+  private prevYaw: number | null = null;
+  private prevPitch: number | null = null;
+  private headMoveWindow = 0;
+  private interactionsWindow = 0;
+  private subSpotWindow = 0;
+  private lastSubSpot = '';
+  private stillTime = 0;
+  private prevIntruderDist: number | null = null;
+  private lastWalkAwayAt = -10;
+  private crouchHeld = false;
+  private hopT = -1;
+  private appliedPostureOffset = 0;
+  private mousePitch = 0;
+  private mouseYaw = 0;
+  private lastMouseAt = -10;
+  private prevStats: { absorbed: number; kills: number; spared: number } | null = null;
+  private readonly tmpPos = new Vector3();
+  private readonly tmpQuat = new Quaternion();
+  private readonly tmpFwd = new Vector3();
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+      this.mouseYaw = (event.clientX / window.innerWidth - 0.5) * 1.7;
+      this.mousePitch = (0.5 - event.clientY / window.innerHeight) * 1.5;
+      this.lastMouseAt = this.elapsed;
+    }
+  };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => this.handleKey(event, true);
   private readonly onKeyUp = (event: KeyboardEvent): void => this.handleKey(event, false);
@@ -219,19 +378,35 @@ export class InWorldControls {
     this.opts = opts;
 
     this.buildPalette();
+    this.buildVerbStones();
     this.buildElementOrbs();
     this.buildPhraseOrbs();
     this.buildHelpLabel();
     if (!opts.onToast) this.buildToastLabel();
 
     const state = engine.getState();
+    this.latestState = state;
     this.syncGhosts(state);
     this.syncPlates(state);
     this.refreshStones(state);
     this.refreshOrbVisibility();
 
+    this.prevStats = { ...state.stats };
     this.unsubscribe = engine.subscribe((next) => {
       if (this.disposed) return;
+      this.latestState = next;
+      // Discrete resonance events visible only as stat diffs. prevStats is
+      // advanced BEFORE noteAction: observeBehavior may notify reentrantly.
+      const prev = this.prevStats;
+      this.prevStats = { ...next.stats };
+      if (prev) {
+        if (next.stats.absorbed > prev.absorbed)
+          this.noteAction('absorb_item', ['absorb'], ['core']);
+        if (next.stats.kills > prev.kills)
+          this.noteAction('slaughter_intruder', ['slaughter', 'kill'], []);
+        if (next.stats.spared > prev.spared)
+          this.noteAction('spare_intruder', ['spare', 'mercy'], []);
+      }
       this.syncGhosts(next);
       this.syncPlates(next);
       this.refreshStones(next);
@@ -240,6 +415,7 @@ export class InWorldControls {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('wheel', this.onWheel, { passive: false });
+    window.addEventListener('pointermove', this.onPointerMove);
   }
 
   /* ---------------------------------------------------------------- */
@@ -321,6 +497,37 @@ export class InWorldControls {
       pos.z = Math.min(9, Math.max(-16, pos.z));
     }
 
+    // Resonant verb stones breathe when ready, sit dim while resting.
+    const resonance = this.latestState ? resonanceOf(this.latestState) : null;
+    if (resonance && this.latestState) {
+      const now = this.latestState.time;
+      for (const verb of this.verbStones.values()) {
+        if (!verb.group.visible) continue;
+        const resting = (resonance.verbCooldownUntil[verb.verbId] ?? 0) > now;
+        const s = resting ? 0.92 : 1.08 + Math.sin(time * 2.6 + verb.phase) * 0.06;
+        verb.stone.scale.set(s, s, s);
+        verb.stone.rotation.y = time * (resting ? 0.15 : 0.7) + verb.phase;
+      }
+    }
+
+    // Desktop posture: hold C crouch / V jump hop, applied as a rig offset
+    // (diff-applied so wheel zoom keeps working). VR posture is real head
+    // height and needs no offset.
+    if (this.world.visibilityState.peek() === VisibilityState.NonImmersive) {
+      let hop = 0;
+      if (this.hopT >= 0) {
+        this.hopT += dt;
+        const k = this.hopT / 0.45;
+        if (k >= 1) this.hopT = -1;
+        else hop = Math.sin(k * Math.PI) * 0.55;
+      }
+      const target = (this.crouchHeld ? -0.55 : 0) + hop;
+      this.world.player.position.y += target - this.appliedPostureOffset;
+      this.appliedPostureOffset = target;
+    }
+
+    this.sampleBehavior(dt, time);
+
     // Internal toast fade (only when no external onToast was wired).
     if (this.toastLabel && this.toastLabel.opacity > 0 && time > this.toastUntil) {
       this.toastLabel.setOpacity(Math.max(0, this.toastLabel.opacity - dt * 1.4));
@@ -334,6 +541,7 @@ export class InWorldControls {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('wheel', this.onWheel);
+    window.removeEventListener('pointermove', this.onPointerMove);
     this.recognition?.stop();
     for (const clickable of this.clickables) {
       this.destroyGroup(clickable.entity, clickable.group);
@@ -355,6 +563,7 @@ export class InWorldControls {
       entity.dispose({ disposeResources: false });
     }
     this.clickables.length = 0;
+    this.verbStones.clear();
     this.ghosts.clear();
     this.plates.clear();
     this.stones.clear();
@@ -435,6 +644,297 @@ export class InWorldControls {
         },
       );
     });
+  }
+
+  /**
+   * Second arc of resonant verb stones, behind/above the tool stones.
+   * Built once, hidden until the engine unlocks each verb; labels show
+   * ready/resting (and the gatekeeper's mode) — never numbers.
+   */
+  private buildVerbStones(): void {
+    const mats = getVoxelMaterials();
+    const radius = 2.72;
+    VERB_DEFS.forEach((def, i) => {
+      const angle = ((i / (VERB_DEFS.length - 1)) - 0.5) * (Math.PI * 0.95);
+      const group = new Group();
+      group.position.set(
+        CORE_X + Math.sin(angle) * radius,
+        0.55,
+        CORE_Z + Math.cos(angle) * radius,
+      );
+      group.add(voxelBox(mats.stoneDark, 0.13, 0.62, 0.13, 0, 0.31, 0));
+      const material = new MeshLambertMaterial({
+        color: '#2c2742',
+        emissive: def.color,
+        emissiveIntensity: 0.65,
+      });
+      material.userData.owned = true;
+      const stone = voxelBox(material, 0.34, 0.46, 0.2, 0, 0.88, 0, Math.PI / 4);
+      group.add(stone);
+      group.add(voxelCone(colorMaterial(def.color, { basic: true }), 0.1, 0.3, 0, 1.28, 0));
+      const label = makeTextSprite(def.name, {
+        lineHeight: 0.14,
+        maxWorldWidth: 1.25,
+        borderColor: def.color,
+      });
+      label.sprite.position.set(0, 1.66, 0);
+      group.add(label.sprite);
+      group.visible = false;
+      const entity = this.makeClickable(group, () => this.pressVerbStone(def.id));
+      entity.removeComponent(RayInteractable);
+      entity.removeComponent(PokeInteractable);
+      this.verbStones.set(def.id, {
+        verbId: def.id, group, stone, material, label, entity, phase: i * 1.37,
+      });
+    });
+  }
+
+  private pressVerbStone(verbId: string): void {
+    this.cue();
+    const state = this.engine.getState();
+    const resonance = resonanceOf(state);
+    if (resonance && (resonance.verbCooldownUntil[verbId] ?? 0) > state.time) {
+      this.toast('The stone is still dreaming. Let it rest.');
+      return;
+    }
+    const def = VERB_DEFS.find((d) => d.id === verbId);
+    const engine = this.engine as ResonanceEngine;
+    if (!engine.useResonanceVerb) {
+      this.toast(def ? `${def.name}: ${def.hint}` : 'The stone hums, unanswered.');
+      return;
+    }
+    const result = engine.useResonanceVerb(
+      verbId,
+      verbId === 'vertical_awareness' ? (this.lastRoomId ?? undefined) : undefined,
+    );
+    this.noteAction(`verb_${verbId}`, [verbId, 'resonance_verb'], []);
+    this.toast(result?.message ?? (def ? `${def.name} stirs the dungeon.` : 'It stirs.'));
+    this.refreshStones(this.engine.getState());
+  }
+
+  private refreshVerbStones(state: GameState): void {
+    const resonance = resonanceOf(state);
+    for (const verb of this.verbStones.values()) {
+      const unlocked = !!resonance && resonance.unlockedVerbs.includes(verb.verbId);
+      verb.group.visible = unlocked;
+      const has = verb.entity.hasComponent(RayInteractable);
+      if (unlocked && !has) {
+        verb.entity.addComponent(RayInteractable);
+        verb.entity.addComponent(PokeInteractable);
+      } else if (!unlocked && has) {
+        verb.entity.removeComponent(RayInteractable);
+        verb.entity.removeComponent(PokeInteractable);
+      }
+      if (!unlocked || !resonance) continue;
+      const def = VERB_DEFS.find((d) => d.id === verb.verbId);
+      const resting = (resonance.verbCooldownUntil[verb.verbId] ?? 0) > state.time;
+      let sub = resting ? '…resting' : '✦ ready';
+      if (verb.verbId === 'gatekeeper') {
+        sub = resonance.gatekeeper.mode === 'open'
+          ? '✦ threshold open'
+          : resonance.gatekeeper.mode === 'tolled'
+            ? '✦ toll demanded'
+            : '✦ threshold barred';
+        if (resting) sub += ' · resting';
+      }
+      verb.label.setText(`${def?.name ?? verb.verbId}\n${sub}`);
+      verb.material.emissiveIntensity = resting ? 0.18 : 0.75;
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Behavior sampler                                                  */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Record a discrete action and flush it to the engine immediately
+   * (with the pose aggregated so far). Public so the flat-page whisper
+   * box can report speech too. Events: dig/place_trap/spawn/reshape/
+   * combine/absorb_item/speak/interrupt_dialogue/spare_intruder/
+   * slaughter_intruder/walk_away_mid_sentence/jump/crouch/verb_*.
+   */
+  noteAction(event: string, actionTags: string[] = [], interactedTags: string[] = []): void {
+    this.pendingEvents.push(event);
+    for (const t of actionTags) if (!this.pendingActionTags.includes(t)) this.pendingActionTags.push(t);
+    for (const t of interactedTags) if (!this.pendingInteractedTags.includes(t)) this.pendingInteractedTags.push(t);
+    this.interactionsWindow++;
+    this.stillTime = 0;
+    this.flushSample();
+  }
+
+  private dialogueActive(state: GameState): boolean {
+    if (state.activeCharacterId) return true;
+    const last = state.narrativeFeed[state.narrativeFeed.length - 1];
+    return !!last && state.time - last.time < 12;
+  }
+
+  /**
+   * Per-frame pose read + aggregation; sends ~4Hz.
+   * VR: head world position/quaternion (player.head, else camera) mapped
+   * world->grid by CELL_SIZE (rooms are 4m cells, core chamber at 0,0);
+   * height is real head height, so crouch/jump come from the body.
+   * Desktop/IWER: pan target (player rig x/z) is the lingering position,
+   * gaze from camera quaternion with mouse-position pitch/yaw as the
+   * look proxy when the camera itself is still, wheel zoom lifts the
+   * sampled height a little, WASD pan is movement, C/V are crouch/jump.
+   */
+  private sampleBehavior(dt: number, time: number): void {
+    if (dt <= 0) return;
+    const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
+    const worldAny = this.world as unknown as {
+      player: { position: Vector3; head?: { getWorldPosition(v: Vector3): Vector3; getWorldQuaternion(q: Quaternion): Quaternion } };
+      camera?: { getWorldPosition(v: Vector3): Vector3; getWorldQuaternion(q: Quaternion): Quaternion };
+    };
+    const head = worldAny.player.head ?? worldAny.camera;
+    let worldX = this.world.player.position.x;
+    let worldZ = this.world.player.position.z;
+    let height = 1.6 + this.appliedPostureOffset +
+      Math.min(0.9, Math.max(0, (this.world.player.position.y - this.appliedPostureOffset) * 0.12));
+    let pitch = 0;
+    let yaw = 0;
+    if (head) {
+      head.getWorldPosition(this.tmpPos);
+      head.getWorldQuaternion(this.tmpQuat);
+      this.tmpFwd.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+      pitch = Math.asin(Math.min(1, Math.max(-1, this.tmpFwd.y)));
+      yaw = Math.atan2(-this.tmpFwd.x, -this.tmpFwd.z);
+      if (immersive) {
+        worldX = this.tmpPos.x;
+        worldZ = this.tmpPos.z;
+        height = Math.max(0.2, this.tmpPos.y);
+      }
+    }
+    if (!immersive && time - this.lastMouseAt < 3) {
+      if (Math.abs(pitch) < 0.05) pitch = this.mousePitch;
+      yaw += this.mouseYaw * 0.6;
+    }
+    const gridX = worldX / CELL_SIZE;
+    const gridZ = worldZ / CELL_SIZE;
+    if (this.prevGridX !== null && this.prevGridZ !== null) {
+      const dist = Math.hypot(gridX - this.prevGridX, gridZ - this.prevGridZ);
+      const instSpeed = dist / dt;
+      this.poseSpeed += (Math.min(instSpeed, 3) - this.poseSpeed) * Math.min(1, dt * 6);
+      const subSpot = `${Math.round(gridX * 4)},${Math.round(gridZ * 4)}`;
+      if (subSpot !== this.lastSubSpot) {
+        this.lastSubSpot = subSpot;
+        if (dist > 0.01) this.subSpotWindow++;
+      }
+    }
+    if (this.prevYaw !== null && this.prevPitch !== null) {
+      let dyaw = yaw - this.prevYaw;
+      if (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      const dpitch = pitch - this.prevPitch;
+      this.poseYawRate = dyaw / dt;
+      this.headMoveWindow += Math.abs(dyaw) + Math.abs(dpitch);
+      const active = this.poseSpeed > 0.03 || Math.abs(dyaw) / dt > 0.04 || Math.abs(dpitch) / dt > 0.04;
+      this.stillTime = active ? 0 : this.stillTime + dt;
+    }
+    this.prevGridX = gridX;
+    this.prevGridZ = gridZ;
+    this.prevYaw = yaw;
+    this.prevPitch = pitch;
+    this.poseGridX = gridX;
+    this.poseGridZ = gridZ;
+    this.poseHeight = height;
+    this.posePitch = pitch;
+    this.poseYaw = yaw;
+
+    this.sampleAccum += dt;
+    if (this.sampleAccum >= 0.25) this.flushSample();
+  }
+
+  private flushSample(): void {
+    const engine = this.engine as ResonanceEngine;
+    const dt = Math.max(0.001, this.sampleAccum);
+    this.sampleAccum = 0;
+    if (!engine.observeBehavior) {
+      this.pendingEvents = [];
+      this.pendingActionTags = [];
+      this.pendingInteractedTags = [];
+      this.headMoveWindow = 0;
+      this.interactionsWindow = 0;
+      this.subSpotWindow = 0;
+      return;
+    }
+    const state = this.engine.getState();
+    // Nearest room (kind if within 0.6 grid) + nearTags from nearby rooms.
+    let roomKind: string | null = null;
+    let bestRoomDist = Infinity;
+    const nearTags: string[] = [];
+    const addTag = (t: string): void => {
+      if (nearTags.length < 14 && !nearTags.includes(t)) nearTags.push(t);
+    };
+    for (const room of state.rooms) {
+      const d = Math.hypot(room.x - this.poseGridX, room.z - this.poseGridZ);
+      if (d < bestRoomDist) {
+        bestRoomDist = d;
+        roomKind = d <= 0.6 ? room.kind : null;
+      }
+      if (d <= 1.25) {
+        for (const t of ROOM_NEAR_TAGS[room.kind] ?? []) addTag(t);
+        if (room.status === 'excavating') { addTag('loose_rocks'); addTag('excavating'); }
+        if (room.discovery) for (const t of ROOM_NEAR_TAGS[room.discovery] ?? []) addTag(t);
+        if (room.traps > 0) addTag('traps');
+        for (const t of room.tags) addTag(t);
+      }
+    }
+    // Inventory hovers at the Core: lingering there means lingering near it.
+    if (Math.hypot(this.poseGridX, this.poseGridZ + 0.35) <= 1) {
+      for (const item of state.inventory.slice(0, 8)) {
+        addTag(item.id);
+        for (const t of item.tags) addTag(t);
+      }
+    }
+    let nearestIntruderDist: number | null = null;
+    for (const intruder of state.intruders) {
+      if (!intruder.alive) continue;
+      const d = Math.hypot(intruder.pos.x - this.poseGridX, intruder.pos.z - this.poseGridZ);
+      if (nearestIntruderDist === null || d < nearestIntruderDist) nearestIntruderDist = d;
+    }
+    const dialogue = this.dialogueActive(state);
+    const events = this.pendingEvents;
+    // Walking away mid-sentence: dialogue live, moving fast, distance growing.
+    if (
+      dialogue && this.poseSpeed > 0.35 && nearestIntruderDist !== null &&
+      this.prevIntruderDist !== null && nearestIntruderDist > this.prevIntruderDist + 0.04 &&
+      nearestIntruderDist < 3.5 && this.elapsed - this.lastWalkAwayAt > 5
+    ) {
+      events.push('walk_away_mid_sentence');
+      this.lastWalkAwayAt = this.elapsed;
+    }
+    this.prevIntruderDist = nearestIntruderDist;
+    const engagement = Math.min(1, Math.max(0,
+      0.12 +
+      Math.min(0.4, this.headMoveWindow * 0.55) +
+      Math.min(0.3, this.interactionsWindow * 0.16) +
+      Math.min(0.25, this.subSpotWindow * 0.07) +
+      Math.min(0.2, this.poseSpeed * 0.25),
+    ));
+    engine.observeBehavior({
+      dt,
+      pos: { x: this.poseGridX, z: this.poseGridZ },
+      height: this.poseHeight,
+      gazePitch: this.posePitch,
+      gazeYaw: this.poseYaw,
+      yawRate: this.poseYawRate,
+      speed: this.poseSpeed,
+      roomKind,
+      nearTags,
+      nearestIntruderDist,
+      dialogueActive: dialogue,
+      interactedTags: this.pendingInteractedTags,
+      actionTags: this.pendingActionTags,
+      events,
+      engagement: this.stillTime > 5 ? Math.min(engagement, 0.08) : engagement,
+      idle: this.stillTime > 5,
+    });
+    this.pendingEvents = [];
+    this.pendingActionTags = [];
+    this.pendingInteractedTags = [];
+    this.headMoveWindow = 0;
+    this.interactionsWindow = 0;
+    this.subSpotWindow = 0;
   }
 
   private buildElementOrbs(): void {
@@ -536,7 +1036,7 @@ export class InWorldControls {
 
   private buildHelpLabel(): void {
     const label = makeTextSprite(
-      'RUNE STONES edit the dungeon\nClick a stone: tool · click again: cycle / fire\nGhost cells: dig here · room floors: apply tool\nKeys 1–9 · Q/E cycle · F fire · Space pause\nWASD pan · wheel zoom',
+      'RUNE STONES edit the dungeon\nClick a stone: tool · click again: cycle / fire\nGhost cells: dig here · room floors: apply tool\nKeys 1–9 · Q/E cycle · F fire · Space pause\nWASD pan · wheel zoom · hold C crouch · V jump',
       {
         lineHeight: 0.125,
         maxWorldWidth: 2.3,
@@ -738,7 +1238,17 @@ export class InWorldControls {
       this.toast('Pick up to 3 element orbs first.');
       return;
     }
-    const result = this.engine.combine([...this.selectedElements], roomId);
+    const elements = [...this.selectedElements];
+    const result = this.engine.combine(elements, roomId);
+    if (result.ok) {
+      const tags: string[] = ['combine'];
+      for (const id of elements) {
+        const el = COMBINE_ELEMENTS.find((e) => e.id === id);
+        tags.push(id);
+        if (el) tags.push(...el.tags);
+      }
+      this.noteAction('combine', tags, elements);
+    }
     this.toast(
       result.ok && result.result
         ? `${result.result.name}! ${result.message}`
@@ -754,6 +1264,11 @@ export class InWorldControls {
   private speakPhrase(index: number): void {
     const phrase = PHRASES[index % PHRASES.length];
     const state = this.engine.getState();
+    this.noteAction(
+      this.dialogueActive(state) ? 'interrupt_dialogue' : 'speak',
+      ['speak', phrase.id],
+      ['intruder'],
+    );
     this.toast(`You whisper: “${phrase.text}”`);
     // Prefer the active storylet's matching outcome; else freeform speech.
     const storylet = STORYLETS.find((s) => s.storylet_id === state.activeStoryletId);
@@ -778,6 +1293,7 @@ export class InWorldControls {
     }
     const best = candidates[0];
     const result = this.engine.promoteBoss(best.id);
+    if (result.ok) this.noteAction('promote', ['promote', best.species], [best.species]);
     this.toast(result.message);
     this.refreshStones(this.engine.getState());
   }
@@ -806,6 +1322,11 @@ export class InWorldControls {
       const transcript = event.results[0]?.[0]?.transcript?.trim();
       if (transcript) {
         this.toast(`You whisper: “${transcript}”`);
+        this.noteAction(
+          this.dialogueActive(this.engine.getState()) ? 'interrupt_dialogue' : 'speak',
+          ['speak', 'voice'],
+          ['intruder'],
+        );
         void this.engine.submitPlayerInput(transcript).then((result) => {
           if (result.message) this.toast(result.message);
         });
@@ -871,6 +1392,7 @@ export class InWorldControls {
 
   private applyToolToRoom(room: Room): void {
     this.cue();
+    this.lastRoomId = room.id;
     if (room.status === 'excavating') {
       this.toast(
         `Still excavating ${room.name} — ${Math.ceil(room.buildRemaining)}s of digging left.`,
@@ -896,16 +1418,26 @@ export class InWorldControls {
           this.trapMode === 'add'
             ? this.engine.placeTrap(room.id)
             : this.engine.removeTrap(room.id);
+        if (result.ok)
+          this.noteAction(
+            this.trapMode === 'add' ? 'place_trap' : 'remove_trap',
+            ['trap', room.kind],
+            [room.kind],
+          );
         this.toast(result.message);
         break;
       }
       case 'spawn': {
         const result = this.engine.spawnMonster(this.selectedMonster.species, room.id);
+        if (result.ok)
+          this.noteAction('spawn', ['spawn', this.selectedMonster.species], [room.kind]);
         this.toast(result.message);
         break;
       }
       case 'reshape': {
         const result = this.engine.repurposeRoom(room.id, this.selectedBuild.id);
+        if (result.ok)
+          this.noteAction('reshape', ['reshape', this.selectedBuild.kind], [room.kind]);
         this.toast(result.message);
         break;
       }
@@ -1036,6 +1568,10 @@ export class InWorldControls {
   private digAt(x: number, z: number): void {
     this.cue();
     const result = this.engine.buildAt(this.selectedBuild.id, x, z);
+    if (result.ok) {
+      if (result.roomId) this.lastRoomId = result.roomId;
+      this.noteAction('dig', ['dig', this.selectedBuild.kind, 'loose_rocks'], ['loose_rocks']);
+    }
     const hintText = result.hint ? ` ${result.hint.label}.` : '';
     this.toast(`${result.message}${result.ok ? hintText : ''}`);
     if (result.ok && this.tool !== 'dig') this.setTool('dig');
@@ -1057,8 +1593,16 @@ export class InWorldControls {
         return `SPAWN\n${monster.name} · ${monster.manaCost}M ${monster.dpCost}DP`;
       case 'reshape':
         return `RESHAPE\n→ ${build.name} · ${build.manaCost}M ${build.dpCost}DP`;
-      case 'combine':
+      case 'combine': {
+        const suggested = resonanceOf(state)?.suggestedCombo;
+        if (suggested && suggested.length > 0 && this.selectedElements.length === 0) {
+          const names = suggested
+            .map((id) => COMBINE_ELEMENTS.find((e) => e.id === id || e.name === id)?.name ?? id)
+            .join(' + ');
+          return `COMBINE ✦\n${names}?`;
+        }
         return `COMBINE\n${this.selectedElements.length}/3 elements`;
+      }
       case 'speak':
         return `SPEAK\n${PHRASES[this.phraseIndex].label}`;
       case 'voice':
@@ -1077,6 +1621,28 @@ export class InWorldControls {
   }
 
   private refreshStones(state: GameState): void {
+    this.refreshVerbStones(state);
+    // Suggested combo: preselect its elements once, when it first appears
+    // (only into an empty selection — never override the player's picks).
+    const suggested = resonanceOf(state)?.suggestedCombo ?? null;
+    const suggestedKey = suggested ? suggested.join(',') : '';
+    if (suggestedKey !== this.lastSuggestedKey) {
+      this.lastSuggestedKey = suggestedKey;
+      if (suggested && suggested.length > 0 && this.selectedElements.length === 0) {
+        const ids = suggested
+          .map((id) => COMBINE_ELEMENTS.find((e) => e.id === id || e.name === id)?.id)
+          .filter((id): id is string => !!id)
+          .slice(0, 3);
+        if (ids.length > 0) {
+          this.selectedElements = ids;
+          this.refreshOrbVisibility();
+          const names = ids
+            .map((id) => COMBINE_ELEMENTS.find((e) => e.id === id)?.name ?? id)
+            .join(' + ');
+          this.toast(`The dungeon dreams of ${names}… COMBINE, if you agree.`);
+        }
+      }
+    }
     for (const stone of this.stones.values()) {
       stone.label.setText(this.stoneLabel(stone.tool, state));
       const selected = stone.tool === this.tool;
@@ -1134,6 +1700,18 @@ export class InWorldControls {
         target.tagName === 'TEXTAREA' ||
         target.isContentEditable)
     ) {
+      return;
+    }
+    if (event.code === 'KeyC') {
+      this.crouchHeld = down;
+      if (down && !event.repeat) this.noteAction('crouch', ['crouch'], []);
+      return;
+    }
+    if (event.code === 'KeyV') {
+      if (down && !event.repeat && this.hopT < 0) {
+        this.hopT = 0;
+        this.noteAction('jump', ['jump'], []);
+      }
       return;
     }
     const panKeys = [

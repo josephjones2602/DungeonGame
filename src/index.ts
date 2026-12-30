@@ -12,6 +12,13 @@
  * delta into engine.tick(), which fixed-steps the world (adventurers walk
  * in through the entrance, fight, flee; excavation and arrivals run on
  * timers). The engine owns all game state; scene and controls are views.
+ *
+ * Total Behavioral Resonance: the behavior sampler lives in
+ * InWorldControls (it owns the keys, tool actions, and player rig) and
+ * runs inside controls.update() each frame, calling
+ * engine.observeBehavior() ~4Hz plus immediately on discrete actions.
+ * Diegetic feedback lives in DungeonScene; resonant verb stones grow in
+ * a second arc in InWorldControls. No numeric resonance UI anywhere.
  */
 import { createSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
@@ -84,6 +91,8 @@ World.create(
   if (hudRoot) {
     mountMinimalOverlay(hudRoot, engine, {
       onEnterXR: enterXR,
+      onSpeak: () =>
+        controls.noteAction('speak', ['speak', 'whisper_box'], ['intruder']),
       onCue: (cue) => {
         audio.resume();
         if (cue === 'mute') audio.setMuted(true);

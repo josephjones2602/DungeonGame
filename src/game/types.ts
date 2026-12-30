@@ -252,6 +252,74 @@ export interface GameEvent {
   roomId?: string;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Total Behavioral Resonance (src/game/resonance.ts)                  */
+/* ------------------------------------------------------------------ */
+
+export type ResonanceBand = 'latent' | 'noticed' | 'attuned' | 'resonant' | 'obsessed';
+
+/**
+ * One observation of player behavior, sent by the scene (VR head pose or
+ * desktop camera — same fields either way) to engine.observeBehavior.
+ */
+export interface BehaviorSample {
+  /** Seconds this sample covers. */
+  dt: number;
+  /** Grid coords; room centers are integers. */
+  pos: { x: number; z: number };
+  /** Meters above the floor (~1.6 standing). */
+  height: number;
+  /** Gaze pitch in radians; + = looking up. */
+  gazePitch: number;
+  gazeYaw: number;
+  /** Yaw turn rate, rad/s. */
+  yawRate: number;
+  /** Movement speed, grid units/s. */
+  speed: number;
+  roomKind?: string | null;
+  /** Object/material tags nearby: 'loose_rocks', 'torch_flame', ... */
+  nearTags: string[];
+  /** Grid units to nearest intruder, or null if none. */
+  nearestIntruderDist: number | null;
+  dialogueActive: boolean;
+  interactedTags: string[];
+  actionTags: string[];
+  /** Discrete events: 'interrupt_dialogue', 'jump', 'spare_intruder', ... */
+  events: string[];
+  /** 0..1 active vs passive engagement. */
+  engagement: number;
+  idle: boolean;
+}
+
+export interface ResonanceVectorState {
+  value: number;
+  peak: number;
+  /** Decay floor: fraction of peak, never decays below this. */
+  scar: number;
+  band: ResonanceBand;
+  /** Total gained passively (AFK/idle); capped, cannot pass Noticed alone. */
+  passiveEarned: number;
+}
+
+export interface ResonanceState {
+  vectors: Record<string, ResonanceVectorState>;
+  /** Top 3 vector ids by value, only those at Noticed or above. */
+  topIds: string[];
+  /** Top 2 habit fact strings, e.g. 'constantly_staring_at_ceiling'. */
+  habits: string[];
+  /** Resonance verbs unlocked at Resonant (permanent once earned). */
+  unlockedVerbs: string[];
+  verbCooldownUntil: Record<string, number>;
+  gatekeeper: { mode: 'open' | 'tolled' | 'locked'; until: number };
+  /** Emergent recipe element ids when jumping+fungal+rocks resonate. */
+  suggestedCombo: string[] | null;
+  /** Sim time until which mycelial sight footstep markers should render. */
+  mycelialSightUntil: number;
+  /** Vector ids that reached Obsessed (permanent mutations). */
+  mutations: string[];
+}
+
 export interface GameState {
   mana: number;
   dp: number;
@@ -289,6 +357,7 @@ export interface GameState {
   ending: string | null;
   gameOver: boolean;
   aiMode: 'mock' | 'live';
+  resonance: ResonanceState;
 }
 
 /* ------------------------------------------------------------------ */
@@ -423,6 +492,8 @@ export interface ContextPacket {
   memoryTags: string[];
   recentFeed: NarrativeEntry[];
   playerInput: string;
+  /** Top player habit facts from resonance, e.g. ['constantly_staring_at_ceiling']. */
+  playerHabits: string[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -502,6 +573,14 @@ export interface GameEngine {
   ): ActionResult & { result?: CombinationResult };
   promoteBoss(monsterId: string): ActionResult;
   setAiMode(mode: 'mock' | 'live'): void;
+  /** Feed one behavior observation into Total Behavioral Resonance. */
+  observeBehavior(sample: BehaviorSample): void;
+  /**
+   * Use a resonance verb ('mycelial_sight' | 'gatekeeper' |
+   * 'vertical_awareness' | 'kinetic_shockwave' | 'rock_kinship').
+   * Core powers: allowed in sealed rooms; gatekeeper affects the entrance.
+   */
+  useResonanceVerb(verbId: string, roomId?: string): ActionResult;
   setPaused(paused: boolean): void;
   /** Advance the continual simulation by dt sim seconds (clamped to 5). */
   tick(dtSeconds: number): void;

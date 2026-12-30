@@ -48,9 +48,30 @@ function discoveryWeights(depth: number): Array<[DiscoveryKind, number]> {
   ];
 }
 
-/** The discovery waiting in a cell. Pure: same seed + cell, same answer. */
-export function discoveryForCell(seed: number, x: number, z: number): DiscoveryKind {
-  const weights = discoveryWeights(cellDepth(x, z));
+/**
+ * Optional resonance bias: per-discovery weight multipliers plus a hint
+ * strength bonus. Bias is a pure function of the player's current top
+ * resonance vectors (see resonance.delvingBiasFor), so discovery stays
+ * deterministic for a given (seed, cell, bias). Changing your obsessions
+ * can change what undug cells hold — the dungeon warps the rock around
+ * your habits; that is intended. The engine passes the SAME bias to hint
+ * and discovery, so hints stay consistent with what digging reveals now.
+ */
+export interface DelvingBias {
+  weights?: Partial<Record<DiscoveryKind, number>>;
+  strengthBonus?: number;
+}
+
+/** The discovery waiting in a cell. Pure: same seed + cell (+ bias), same answer. */
+export function discoveryForCell(
+  seed: number,
+  x: number,
+  z: number,
+  bias?: DelvingBias,
+): DiscoveryKind {
+  const weights = discoveryWeights(cellDepth(x, z)).map(
+    ([kind, w]) => [kind, w * (bias?.weights?.[kind] ?? 1)] as [DiscoveryKind, number],
+  );
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
   let roll = cellHash(seed, x, z) * total;
   for (const [kind, weight] of weights) {
@@ -83,10 +104,10 @@ const HINT_WORD: Record<DigHintKind, string> = {
  * The category hint sensed through the rock at a cell. Strength (and the
  * label's intensity) grows with depth: deep cells announce themselves.
  */
-export function hintForCell(seed: number, x: number, z: number): DigHint {
+export function hintForCell(seed: number, x: number, z: number, bias?: DelvingBias): DigHint {
   const depth = cellDepth(x, z);
-  const kind = HINT_FOR_DISCOVERY[discoveryForCell(seed, x, z)];
-  const strength = Math.min(1, 0.25 + depth * 0.07);
+  const kind = HINT_FOR_DISCOVERY[discoveryForCell(seed, x, z, bias)];
+  const strength = Math.min(1, 0.25 + depth * 0.07 + (bias?.strengthBonus ?? 0));
   const intensity = strength < 0.45 ? 'faint' : strength < 0.75 ? 'clear' : 'strong';
   const label = kind === 'quiet' ? HINT_WORD.quiet : `${intensity} ${HINT_WORD[kind]}`;
   return { x, z, kind, strength, label };

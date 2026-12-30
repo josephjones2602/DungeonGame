@@ -2,6 +2,7 @@
  * Storylet selection + character weighting + ContextPacket construction.
  * Pure functions over GameState; the engine owns mutation.
  */
+import { storyletResonanceMultiplier } from './resonance';
 import { AFFINITIES } from './types';
 import type {
   CharacterDef,
@@ -68,7 +69,10 @@ export function pickStorylet(
 ): Storylet | null {
   const eligible = eligibleStorylets(storylets, state, firedAt);
   if (eligible.length === 0) return null;
-  const weights = eligible.map((s) => Math.max(1, s.priority));
+  // Resonance: storylets matching the player's top habits weigh more.
+  const weights = eligible.map(
+    (s) => Math.max(1, s.priority) * storyletResonanceMultiplier(s, state.resonance),
+  );
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
   for (let i = 0; i < eligible.length; i++) {
@@ -177,6 +181,9 @@ function factValue(
     case 'combos': case 'combinations': return state.combinations.length;
     case 'dominant_affinity': return dominantAffinity(state);
     case 'unlocked_verbs': return state.unlockedVerbs.join(', ') || 'none';
+    case 'player_habit_1': return state.resonance?.habits[0] ?? 'none';
+    case 'player_habit_2': return state.resonance?.habits[1] ?? 'none';
+    case 'player_habits': return state.resonance?.habits.join(', ') || 'none';
     case 'locked_paths': return state.lockedPaths.join(', ') || 'none';
     case 'blueprints': return state.blueprints.join(', ') || 'none';
     case 'memory_tags': return state.memoryTags.join(', ') || 'none';
@@ -213,6 +220,11 @@ export function buildContextPacket(
   for (const key of storylet.relevant_facts_keys ?? []) {
     facts[key] = factValue(key, state, character, intruder);
   }
+  // Grounded-AI habit facts are always present so NPCs can callback the
+  // player's behavior even when the storylet didn't ask for them.
+  const playerHabits = [...(state.resonance?.habits ?? [])].slice(0, 2);
+  if (playerHabits[0]) facts.player_habit_1 = playerHabits[0];
+  if (playerHabits[1]) facts.player_habit_2 = playerHabits[1];
   return {
     storylet,
     character,
@@ -221,5 +233,6 @@ export function buildContextPacket(
     memoryTags: [...state.memoryTags],
     recentFeed: state.narrativeFeed.slice(-5),
     playerInput,
+    playerHabits,
   };
 }

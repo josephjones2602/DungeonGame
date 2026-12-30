@@ -17,6 +17,8 @@ export interface MinimalOverlayOptions {
   onEnterXR: () => void;
   /** Same contract as the old desktop UI: emits only 'ui' | 'mute' | 'unmute'. */
   onCue?: (cue: 'ui' | 'mute' | 'unmute') => void;
+  /** Behavior-sampler hook: the player spoke (whisper box / voice). */
+  onSpeak?: () => void;
 }
 
 interface SpeechRecognitionLike {
@@ -92,6 +94,7 @@ export function mountMinimalOverlay(
     if (!text) return;
     input.value = '';
     options.onCue?.('ui');
+    options.onSpeak?.();
     void engine.submitPlayerInput(text);
   };
   say.addEventListener('click', speak);
@@ -169,7 +172,7 @@ export function mountMinimalOverlay(
   const keys = document.createElement('div');
   keys.className = 'dc-min-keys';
   keys.textContent =
-    'In-world rune stones do the editing · keys 1–9 stones · Q/E cycle · F fire · Space pause · WASD pan · wheel zoom';
+    'In-world rune stones do the editing · keys 1–9 stones · Q/E cycle · F fire · Space pause · WASD pan · wheel zoom · hold C crouch · V jump';
 
   bar.append(enterVr, input, say, voice, mute, pause, ai, reset, keys);
   root.appendChild(bar);

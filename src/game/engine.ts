@@ -32,6 +32,20 @@ import {
   hintForCell,
 } from './delving';
 import {
+  RESONANCE_BY_ID,
+  RESONANCE_CONFIG,
+  RESONANCE_VERBS,
+  applyResonanceGain,
+  decayResonance,
+  delvingBiasFor,
+  detectBehaviors,
+  emergentComboActive,
+  initialResonanceState,
+  lootBiasItems,
+  refreshResonanceDerived,
+  resonanceValue,
+} from './resonance';
+import {
   buildContextPacket,
   dominantAffinity,
   pickCharacter,
@@ -48,6 +62,7 @@ import {
 } from './types';
 import type {
   ActionResult,
+  BehaviorSample,
   AffinityKey,
   BuildOption,
   CharacterDef,
@@ -65,6 +80,15 @@ import type {
 
 export { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from './types';
 export { discoveryForCell, hintForCell } from './delving';
+export {
+  RESONANCE_CONFIG,
+  RESONANCE_VECTORS,
+  RESONANCE_VERBS,
+  bandForValue,
+  detectBehaviors,
+  topResonance,
+} from './resonance';
+export type { BehaviorSample, ResonanceBand, ResonanceState } from './types';
 export type {
   DigHint,
   DigHintKind,
@@ -266,6 +290,7 @@ export function initialState(seed = 1337): GameState {
     ending: null,
     gameOver: false,
     aiMode: 'mock',
+    resonance: initialResonanceState(),
   };
 }
 
@@ -377,9 +402,20 @@ export function checkEndings(state: GameState): boolean {
       dominant === 'Psychological_Deception' && state.stats.liesTold > state.stats.kills
         ? "Infamous Trickster's Maze"
         : AFFINITY_ENDINGS[dominant];
+    // Obsessed resonance is a permanent mutation: it can force an ending
+    // on its own (turn >= 30) and always renames the ending it touches.
+    const obsessed = Object.entries(state.resonance?.vectors ?? {})
+      .filter(([, v]) => v.value >= 90)
+      .sort((a, b) => b[1].value - a[1].value)[0];
     if (state.threat >= 100) ending = dominanceEnding;
     else if (state.turn >= 60) ending = dominanceEnding;
     else if (dominantValue >= 90 && state.turn >= 30) ending = dominanceEnding;
+    else if (obsessed && state.turn >= 30) ending = dominanceEnding;
+    if (ending && obsessed) {
+      const mutation = RESONANCE_BY_ID[obsessed[0]]?.mutationTitle;
+      if (mutation && !ending.includes(mutation)) ending = `${ending} — ${mutation}`;
+      addMemoryTag(state, `resonance_mutation_${obsessed[0]}`);
+    }
   }
   if (ending) {
     state.ending = ending;
@@ -437,6 +473,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   let lastStoryletCheckAt = 0;
   let lastAmbientAt = -Infinity;
   let activeStoryletExpiresAt: number | null = null;
+  // Resonance bookkeeping (not authoritative state): previous behavior
+  // sample for edge detectors, and per-vector continuous-streak seconds.
+  let prevBehaviorSample: BehaviorSample | null = null;
+  const resonanceStreaks = new Map<string, number>();
   const listeners = new Set<(state: GameState) => void>();
 
   const nextId = (prefix: string) => `${prefix}_${++idCounter}`;
@@ -452,6 +492,76 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (state.recentEvents.length > 50) {
       state.recentEvents.splice(0, state.recentEvents.length - 50);
     }
+  }
+
+
+  /* ------------------- behavioral resonance ------------------- */
+
+  const resValue = (vectorId: string) => resonanceValue(state.resonance, vectorId);
+  const resAtLeast = (vectorId: string, min: number) => resValue(vectorId) >= min;
+  const fungalResonance = () => Math.max(resValue('fungal_room'), resValue('mushrooms'));
+  /** Current delving bias; same object feeds hints and discoveries. */
+  const currentDelvingBias = () => delvingBiasFor(state.resonance);
+
+  /**
+   * Accrue resonance points to one vector; handles band-up whispers,
+   * memory tags, affinity trickle, verb unlocks and combo surfacing.
+   * Returns true when something toast-worthy happened.
+   */
+  function accrueResonance(
+    vectorId: string,
+    rawPoints: number,
+    opts: { passive: boolean; engagement: number },
+  ): boolean {
+    const defn = RESONANCE_BY_ID[vectorId];
+    if (!defn || rawPoints <= 0) return false;
+    const verbsBefore = new Set(state.resonance.unlockedVerbs);
+    const comboBefore = state.resonance.suggestedCombo;
+    const result = applyResonanceGain(state.resonance, vectorId, rawPoints, {
+      passive: opts.passive,
+      engagement: opts.engagement,
+      streakSeconds: resonanceStreaks.get(vectorId) ?? 0,
+    });
+    if (result.gained <= 0) return false;
+    let notable = false;
+    if (result.bandUp) {
+      notable = true;
+      addMemoryTag(state, `resonance_${vectorId}_${result.newBand}`);
+      if (result.newBand === 'obsessed') {
+        addMemoryTag(state, `resonance_mutation_${vectorId}`);
+      }
+      const whisper = defn.whispers[result.newBand]
+        ?? `The dungeon notices: ${defn.label.toLowerCase()}…`;
+      pushEvent('resonance_band', whisper);
+      log(state, whisper, 'system');
+      const trickle = RESONANCE_CONFIG.affinityTrickle[result.newBand] ?? 0;
+      if (defn.affinities[0]) gainAffinity(state, defn.affinities[0], trickle);
+      if (defn.affinities[1]) gainAffinity(state, defn.affinities[1], 1);
+    }
+    refreshResonanceDerived(state.resonance);
+    for (const verbId of state.resonance.unlockedVerbs) {
+      if (!verbsBefore.has(verbId)) {
+        notable = true;
+        if (!state.unlockedVerbs.includes(verbId)) state.unlockedVerbs.push(verbId);
+        const label = RESONANCE_VERBS[verbId]?.label ?? verbId;
+        const message = `Resonance verb unlocked: ${label}. ${RESONANCE_VERBS[verbId]?.description ?? ''}`;
+        pushEvent('resonance_verb', message);
+        log(state, message, 'system');
+        addMemoryTag(state, `resonance_verb_${verbId}`);
+      }
+    }
+    if (!comboBefore && state.resonance.suggestedCombo) {
+      notable = true;
+      const message = 'The dungeon dreams of Bouncing Spore-Boulders: try combining an explosive spore, iron, and a slime core.';
+      pushEvent('resonance_combo', message);
+      log(state, message, 'system');
+    }
+    return notable;
+  }
+
+  /** Engine-internal accrual (dialogue outcomes, absorbing, digging...). */
+  function accrueResonanceAction(vectorId: string, points: number): void {
+    accrueResonance(vectorId, points, { passive: false, engagement: 1 });
   }
 
   function addToInventory(itemId: string, count = 1): void {
@@ -563,7 +673,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.infamy += 4;
     state.threat = clamp(state.threat + 3, 0, 100);
     addToInventory('corpse');
-    const lootPool = ['gold_coins', 'loot_sack', 'scrap_iron', 'bone', 'torch', 'potion_vial'];
+    // Noticed resonance biases what the dead drop toward your obsessions.
+    const lootPool = [
+      'gold_coins', 'loot_sack', 'scrap_iron', 'bone', 'torch', 'potion_vial',
+      ...lootBiasItems(state.resonance),
+    ];
     addToInventory(lootPool[Math.floor(rng() * lootPool.length)]);
     gainAffinity(state, 'Blood_Slaughter', 4);
     addMemoryTag(state, 'blood_in_the_halls');
@@ -749,7 +863,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     x: number,
     z: number,
   ): { option?: BuildOption; error?: string; hint: DigHint } {
-    const hint = hintForCell(state.seed, x, z);
+    const hint = hintForCell(state.seed, x, z, currentDelvingBias());
     if (state.gameOver) return { error: 'The game is over.', hint };
     const option = BUILD_OPTIONS.find((o) => o.id === optionId);
     if (!option) return { error: `Unknown build option: ${optionId}.`, hint };
@@ -840,15 +954,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   /** Apply a completed excavation's discovery; returns a summary line. */
   function applyDiscovery(room: Room): string {
-    const discovery = discoveryForCell(state.seed, room.x, room.z);
+    const discovery = discoveryForCell(state.seed, room.x, room.z, currentDelvingBias());
     room.discovery = discovery;
     const depth = cellDepth(room.x, room.z);
     state.stats.discoveries += 1;
     let summary = '';
     switch (discovery) {
       case 'minerals': {
-        const mana = 12 + depth * 3;
-        const dp = 4 + depth;
+        // Attuned rock-handling finds richer veins; obsessed, richer still.
+        const yieldMult = resAtLeast('loose_rocks', 90) ? 2 : resAtLeast('loose_rocks', 30) ? 1.5 : 1;
+        const mana = Math.round((12 + depth * 3) * yieldMult);
+        const dp = Math.round((4 + depth) * yieldMult);
         state.mana += mana;
         state.dp += dp;
         addToInventory(depth >= 6 ? 'gem' : 'mana_crystal');
@@ -884,6 +1000,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       case 'fungal_grotto': {
         addToInventory('spore_cluster');
+        if (fungalResonance() >= 30) {
+          // Attuned fungal resonance: the grotto fruits generously.
+          addToInventory('mushrooms', 2);
+          state.mana += 8;
+        }
         gainAffinity(state, 'Alchemy_Spores', 5);
         addMemoryTag(state, 'fungal_grotto_found');
         if (!room.tags.includes('fungal')) room.tags.push('fungal');
@@ -977,6 +1098,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   }
 
   function spawnParty(): void {
+    // Gatekeeper (locked): nobody arrives until the gate reopens.
+    const gate = state.resonance.gatekeeper;
+    if (gate.mode === 'locked' && state.time < gate.until) {
+      state.nextArrivalIn = Math.max(1, gate.until - state.time);
+      return;
+    }
     const cap = 2 + Math.floor(state.threat / 30);
     const alive = aliveIntruders().length;
     if (alive >= cap || characters.length === 0) {
@@ -1019,6 +1146,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         attackCooldown: 0,
         path: [],
       };
+      if (resAtLeast('threshold_entrance', 30)) intruder.fear = clamp(intruder.fear + 5, 0, 100);
+      if (resAtLeast('jumping_repeatedly', 90)) intruder.fear = clamp(intruder.fear + 8, 0, 100);
       intruder.goal = intruderGoal(intruder);
       intruder.path = bfsPath(ENTRANCE_ROOM_ID, goalRoomId(intruder));
       state.intruders.push(intruder);
@@ -1029,13 +1158,28 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.nextArrivalIn = 5;
       return;
     }
+    // Gatekeeper tolls and entrance-obsession income; attuned entrance
+    // sometimes shakes arrivals down on its own.
+    let tollDp = 0;
+    if (gate.mode === 'tolled' && state.time < gate.until) tollDp += 6 * spawned;
+    if (resAtLeast('threshold_entrance', 90)) tollDp += 8;
+    if (resAtLeast('threshold_entrance', 30) && rng() < 0.5) tollDp += 5;
+    if (tollDp > 0) {
+      state.dp += tollDp;
+      log(state, `The threshold collects its due: +${tollDp} DP in tolls.`, 'event');
+      pushEvent('resonance_verb', `The gatekeeper collects +${tollDp} DP in tolls.`, ENTRANCE_ROOM_ID);
+    }
     pushEvent(
       'arrival',
       spawned === 1 ? 'An intruder arrives at the entrance.' : `A party of ${spawned} arrives at the entrance.`,
       ENTRANCE_ROOM_ID,
     );
     storyletDue = true;
-    const interval = clamp(42 - state.threat * 0.25, 16, 42);
+    let interval = clamp(42 - state.threat * 0.25, 16, 42);
+    // Attuned entrance: early warning delays the next party a little.
+    if (resAtLeast('threshold_entrance', 30)) interval *= 1.15;
+    // Obsessed jumping: the thumping draws the curious sooner.
+    if (resAtLeast('jumping_repeatedly', 90)) interval *= 0.85;
     state.nextArrivalIn = interval * (0.8 + rng() * 0.4);
   }
 
@@ -1051,8 +1195,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       (room.traps > 0 || room.kind === 'trap_room')
       && state.time >= room.trapCooldownUntil
     ) {
-      room.trapCooldownUntil = state.time + 8;
-      const dmg = 6 + 3 * room.traps + Math.floor(rng() * 5);
+      // Attuned ceiling/jumping: falling rocks and thump-timed traps.
+      room.trapCooldownUntil = state.time + (resAtLeast('jumping_repeatedly', 30) ? 6 : 8);
+      const resonanceTrapBonus =
+        (resAtLeast('looking_up_ceiling', 30) ? 4 : 0)
+        + (resAtLeast('looking_up_ceiling', 90) ? 4 : 0)
+        + (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+      const dmg = 6 + 3 * room.traps + resonanceTrapBonus + Math.floor(rng() * 5);
       intruder.fear = clamp(intruder.fear + 12, 0, 100);
       gainAffinity(state, 'Trap_Architecture', 1);
       log(state, `Traps in ${room.name} bite ${intruder.name} for ${dmg}.`, 'combat');
@@ -1101,6 +1250,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       && intruder.roomId === ENTRANCE_ROOM_ID
       && Math.hypot(intruder.pos.x - entrance.x, intruder.pos.z - entrance.z) < 0.15
     ) {
+      const gate = state.resonance.gatekeeper;
+      if (gate.mode === 'locked' && state.time < gate.until) {
+        // The gatekeeper holds: they claw at a gate that will not open.
+        intruder.emotionalState = 'terrified';
+        return;
+      }
+      if (gate.mode === 'tolled' && state.time < gate.until) {
+        state.dp += 4;
+        log(state, `${intruder.name} pays the gatekeeper's toll to leave: +4 DP.`, 'event');
+      }
       repelIntruder(intruder, 'flees screaming into the daylight', false);
       return;
     }
@@ -1304,6 +1463,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.time = stepCount / 10;
     state.turn = Math.floor(state.time / 20) + 1;
 
+    // Resonance decay toward scar floors; gatekeeper expiry; obsessed
+    // fungal resonance keeps mycelial sight permanently lit.
+    decayResonance(state.resonance, dt);
+    refreshResonanceDerived(state.resonance);
+    const gate = state.resonance.gatekeeper;
+    if (gate.mode !== 'open' && state.time >= gate.until) {
+      gate.mode = 'open';
+      gate.until = 0;
+      pushEvent('resonance_verb', 'The gatekeeper relents; the entrance stands open again.', ENTRANCE_ROOM_ID);
+      log(state, 'The gatekeeper relents; the entrance stands open again.', 'system');
+    }
+    if (fungalResonance() >= 90) {
+      state.resonance.mycelialSightUntil = Math.max(state.resonance.mycelialSightUntil, state.time + 5);
+    }
+
     // Regeneration (old per-turn rates spread over 20s).
     const ready = readyRooms();
     const ecoRooms = ready.filter(
@@ -1311,10 +1485,42 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ['fungal_cavern', 'alchemy_lab', 'mossy_ruins', 'spawner_den'].includes(r.kind)
         || r.tags.includes('fungal'),
     ).length;
-    state.mana += ((4 + ready.length + ecoRooms * 2) / 20) * dt;
+    // Attuned fungal resonance: eco rooms fruit harder.
+    const fungalBonus = fungalResonance() >= 30 ? ecoRooms : 0;
+    state.mana += ((4 + ready.length + ecoRooms * 2 + fungalBonus) / 20) * dt;
     state.dp += ((2 + Math.floor(ready.length / 3)) / 20) * dt;
+    // Obsessed rocks: the walls sweat mineral income.
+    if (resAtLeast('loose_rocks', 90)) {
+      state.mana += 0.05 * dt;
+      state.dp += 0.03 * dt;
+    }
     for (const monster of aliveMonsters()) {
-      monster.hp = Math.min(monster.maxHp, monster.hp + 0.1 * dt);
+      // Obsessed fungal: spore-trail regen aura in fungal rooms.
+      const room = roomById(monster.roomId);
+      const inFungal = room && (room.kind === 'fungal_cavern' || room.tags.includes('fungal'));
+      const regen = inFungal && fungalResonance() >= 90 && monster.faction === 'dungeon' ? 1.2 : 0.1;
+      monster.hp = Math.min(monster.maxHp, monster.hp + regen * dt);
+    }
+    // Obsessed fungal: spore trails sting intruders in fungal rooms.
+    if (fungalResonance() >= 90) {
+      for (const intruder of [...aliveIntruders()]) {
+        const room = roomById(intruder.roomId);
+        if (room && (room.kind === 'fungal_cavern' || room.tags.includes('fungal'))) {
+          intruder.hp -= 0.4 * dt;
+          intruder.suspicion = clamp(intruder.suspicion + 0.3 * dt, 0, 100);
+          if (intruder.hp <= 0) killIntruder(intruder, 'the spore trails');
+        }
+      }
+    }
+    // Obsessed ceiling: intruders keep looking up, suspicion creeping.
+    if (resAtLeast('looking_up_ceiling', 90)) {
+      for (const intruder of aliveIntruders()) {
+        intruder.suspicion = clamp(intruder.suspicion + 0.15 * dt, 0, 100);
+        intruder.fear = clamp(intruder.fear + 0.1 * dt, 0, 100);
+      }
+      if (stepCount % 100 === 0 && aliveIntruders().length > 0) {
+        log(state, 'Somewhere, an intruder looks up at the ceiling. They all do, now.', 'event');
+      }
     }
     if (!aliveIntruders().some((i) => i.roomId === CORE_ROOM_ID)) {
       state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 0.05 * dt);
@@ -1355,6 +1561,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if ('characterId' in victim) {
           victim.fear = clamp(victim.fear + 10, 0, 100);
           damageIntruder(victim, dmg, 'a hazard vent');
+        } else if (fungalResonance() >= 30 && victim.faction === 'dungeon') {
+          // Attuned fungal resonance: spore/hazard damage spares your own.
+          log(state, `The vent's scald washes over ${victim.name} harmlessly; the spores protect their own.`, 'combat');
         } else {
           damageMonster(victim, dmg, 'a hazard vent');
         }
@@ -1400,6 +1609,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         }
       }
       if (rng() < 0.3) addMemoryTag(state, `absorbed_${item.id}`);
+      // Handling things feeds object resonance (desktop-friendly accrual).
+      const absorbVector =
+        item.tags.some((t) => ['mushroom', 'spore', 'fungus'].includes(t)) ? 'mushrooms'
+        : item.tags.includes('gold') ? 'gold_coins'
+        : item.tags.includes('bone') ? 'bones'
+        : item.tags.includes('book') ? 'books'
+        : item.tags.includes('flame') ? 'torch_flame'
+        : null;
+      if (absorbVector) accrueResonanceAction(absorbVector, 1.2);
       log(state, `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`, 'event');
       notify();
       return ok(`Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}`);
@@ -1440,12 +1658,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const message = `Excavation begun: ${room.name} at (${x}, ${z}) — you sense ${hint.label} in the rock.`;
       log(state, message, 'build');
       pushEvent('excavation_started', message, room.id);
+      accrueResonanceAction('loose_rocks', 0.7);
       notify();
       return { ok: true, message, roomId: room.id, hint };
     },
 
     digHint(x, z) {
-      return hintForCell(state.seed, x, z);
+      return hintForCell(state.seed, x, z, currentDelvingBias());
     },
 
     candidateCells() {
@@ -1460,7 +1679,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           seen.add(key);
           if (Math.abs(x) > BUILD_BOUNDS || Math.abs(z) > BUILD_BOUNDS) continue;
           if (state.rooms.some((r) => r.x === x && r.z === z)) continue;
-          cells.push({ x, z, hint: hintForCell(state.seed, x, z) });
+          cells.push({ x, z, hint: hintForCell(state.seed, x, z, currentDelvingBias()) });
         }
       }
       cells.sort((a, b) => cellDepth(a.x, a.z) - cellDepth(b.x, b.z) || a.z - b.z || a.x - b.x);
@@ -1485,6 +1704,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const message = `Trap set in ${room.name} (${room.traps}/${MAX_TRAPS_PER_ROOM}).`;
       log(state, message, 'build');
       pushEvent('trap_placed', message, room.id);
+      accrueResonanceAction('rusty_hinges', 0.7);
       notify();
       return ok(message);
     },
@@ -1678,10 +1898,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         }
         if (!target?.alive) return;
         if (upper.includes('KILL') || upper.includes('SLAY')) {
+          accrueResonanceAction('slaughtering_intruders', 4);
           target.hp -= 12;
           target.emotionalState = 'terrified';
           if (target.hp <= 0) killIntruder(target, "the core's will");
         } else if (upper.includes('SPARE') || upper.includes('RELEASE')) {
+          accrueResonanceAction('sparing_intruders', 4);
           repelIntruder(target, 'is spared and stumbles out, bewildered', true);
           gainAffinity(state, 'Dungeon_Ecology', 2);
         } else if (upper.includes('THREATEN') || upper.includes('INTIMIDATE')) {
@@ -1715,7 +1937,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (error || !room) return fail(error ?? 'No such room.');
       const validation = validateCombination(elementIds);
       if (!validation.ok) return fail(validation.reason ?? 'Invalid combination.');
-      const result: CombinationResult = { ...resolveCombination(elementIds, rng), roomId: room.id };
+      const comboTagAliases: Record<string, string[]> = {
+        mushrooms: ['spore', 'organic'], fungal_room: ['spore', 'organic', 'moss'],
+        loose_rocks: ['mineral', 'iron', 'structure', 'stone'],
+        gold_coins: ['gold', 'greed'], bones: ['bone', 'death', 'organic'],
+        torch_flame: ['flame', 'light'], books: ['book', 'memory', 'mind'],
+        jumping_repeatedly: ['gravity', 'volatile'],
+      };
+      const result: CombinationResult = {
+        ...resolveCombination(elementIds, rng, undefined, {
+          tags: state.resonance.topIds.flatMap((id) => [
+            ...(RESONANCE_BY_ID[id]?.storyletTags ?? []),
+            ...(comboTagAliases[id] ?? []),
+          ]),
+          topIds: state.resonance.topIds,
+          emergent: emergentComboActive(state.resonance),
+        }),
+        roomId: room.id,
+      };
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
         return fail(`Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`);
       }
@@ -1765,6 +2004,166 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return ok(`${monster.name} is now a boss.`);
     },
 
+
+    observeBehavior(sample) {
+      if (state.paused || state.gameOver || !sample) return;
+      const dt = Math.max(0, Math.min(1, Number.isFinite(sample.dt) ? sample.dt : 0));
+      const engagement = Math.max(0, Math.min(1, sample.engagement ?? 0));
+      const passive = sample.idle || engagement < RESONANCE_CONFIG.passiveEngagementThreshold;
+      const detections = detectBehaviors(prevBehaviorSample, sample);
+      let notable = false;
+      const detectedIds = new Set<string>();
+      for (const detection of detections) {
+        detectedIds.add(detection.vectorId);
+        const raw = detection.kind === 'linger'
+          ? RESONANCE_CONFIG.lingerRatePerSec * detection.strength * dt
+          : detection.points;
+        if (accrueResonance(detection.vectorId, raw, { passive, engagement })) notable = true;
+        // Streak fatigue: linger builds by time, repeated actions by count.
+        const streak = resonanceStreaks.get(detection.vectorId) ?? 0;
+        resonanceStreaks.set(
+          detection.vectorId,
+          streak + (detection.kind === 'linger' ? dt : 1),
+        );
+      }
+      // Undetected vectors cool down at twice real time.
+      for (const [id, streak] of resonanceStreaks) {
+        if (!detectedIds.has(id)) {
+          resonanceStreaks.set(id, Math.max(0, streak - dt * 2));
+        }
+      }
+      prevBehaviorSample = {
+        ...sample,
+        pos: { ...sample.pos },
+        nearTags: [...(sample.nearTags ?? [])],
+        interactedTags: [...(sample.interactedTags ?? [])],
+        actionTags: [...(sample.actionTags ?? [])],
+        events: [...(sample.events ?? [])],
+      };
+      // Samples arrive per-frame; only notify on band-ups/unlocks so
+      // subscribers are not flooded with clones. Tick notifies at 10Hz.
+      if (notable) notify();
+    },
+
+    useResonanceVerb(verbId, roomId) {
+      if (state.gameOver) return fail('The game is over.');
+      const verb = RESONANCE_VERBS[verbId];
+      const tuning = RESONANCE_CONFIG.verbs[verbId];
+      if (!verb || !tuning) return fail(`Unknown resonance verb: ${verbId}.`);
+      if (!state.resonance.unlockedVerbs.includes(verbId)) {
+        const sources = verb.vectorIds
+          .map((id) => RESONANCE_BY_ID[id]?.label ?? id)
+          .join(' or ');
+        return fail(`${verb.label} is locked: reach Resonant (60) in ${sources} first.`);
+      }
+      const cooldownUntil = state.resonance.verbCooldownUntil[verbId] ?? 0;
+      if (state.time < cooldownUntil) {
+        return fail(`${verb.label} is still resonating (${Math.ceil(cooldownUntil - state.time)}s left).`);
+      }
+      if (state.mana < tuning.manaCost) {
+        return fail(`Not enough mana: ${verb.label} costs ${tuning.manaCost} mana.`);
+      }
+
+      // Resolve effects first; only charge mana/cooldown on success.
+      // Resonance verbs are Core powers: sealed rooms do not block them
+      // (the gatekeeper instead acts on the entrance itself).
+      let message = '';
+      let eventRoomId: string | undefined;
+      if (verbId === 'mycelial_sight') {
+        state.resonance.mycelialSightUntil = state.time + tuning.duration;
+        message = `Mycelial sight blooms: every footstep in the dungeon glows for ${tuning.duration}s.`;
+      } else if (verbId === 'gatekeeper') {
+        const gate = state.resonance.gatekeeper;
+        gate.mode = gate.mode === 'open' ? 'tolled' : gate.mode === 'tolled' ? 'locked' : 'open';
+        gate.until = gate.mode === 'open' ? 0 : state.time + tuning.duration;
+        eventRoomId = ENTRANCE_ROOM_ID;
+        message = gate.mode === 'tolled'
+          ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in DP.`
+          : gate.mode === 'locked'
+            ? `The gatekeeper locks the entrance for ${tuning.duration}s: nobody arrives, nobody leaves.`
+            : 'The gatekeeper stands aside; the entrance is open.';
+      } else if (verbId === 'vertical_awareness') {
+        let room = roomId ? roomById(roomId) : undefined;
+        if (roomId && !room) return fail('No such room to drop the ceiling on.');
+        if (!room) {
+          const counts = new Map<string, number>();
+          for (const intruder of aliveIntruders()) {
+            counts.set(intruder.roomId, (counts.get(intruder.roomId) ?? 0) + 1);
+          }
+          const bestId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+          room = (bestId ? roomById(bestId) : undefined) ?? roomById(CORE_ROOM_ID)!;
+        }
+        const dmg = Math.round(12 + resValue('looking_up_ceiling') / 8);
+        const victims = aliveIntruders().filter((i) => i.roomId === room!.id);
+        for (const victim of [...victims]) {
+          victim.fear = clamp(victim.fear + 20, 0, 100);
+          damageIntruder(victim, dmg, 'the falling ceiling');
+        }
+        eventRoomId = room.id;
+        message = victims.length > 0
+          ? `The ceiling of ${room.name} lets go: ${dmg} damage to ${victims.length} intruder(s) who finally look up.`
+          : `A slab crashes down in ${room.name}. Nobody was under it. The ceiling is patient.`;
+      } else if (verbId === 'kinetic_shockwave') {
+        const dmg = Math.round(8 + resValue('jumping_repeatedly') / 8);
+        const core = roomById(CORE_ROOM_ID)!;
+        const entrance = roomById(ENTRANCE_ROOM_ID)!;
+        const near = (i: Intruder) =>
+          Math.hypot(i.pos.x - core.x, i.pos.z - core.z) <= 1.75
+          || Math.hypot(i.pos.x - entrance.x, i.pos.z - entrance.z) <= 1.75;
+        let hit = 0;
+        for (const victim of [...aliveIntruders()]) {
+          if (!victim.alive || !near(victim)) continue;
+          hit += 1;
+          victim.attackCooldown += 3;
+          victim.fear = clamp(victim.fear + 15, 0, 100);
+          damageIntruder(victim, dmg, 'the kinetic shockwave');
+        }
+        // Floor traps under intruders trigger from the thump.
+        let trapsSprung = 0;
+        for (const room of readyRooms()) {
+          if (room.traps <= 0 || state.time < room.trapCooldownUntil) continue;
+          const victims = aliveIntruders().filter((i) => i.roomId === room.id);
+          if (victims.length === 0) continue;
+          room.trapCooldownUntil = state.time + 8;
+          trapsSprung += 1;
+          const trapDmg = 5 + 2 * room.traps
+            + (resAtLeast('looking_up_ceiling', 30) ? 4 : 0)
+            + (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+          for (const victim of [...victims]) {
+            if (victim.alive) damageIntruder(victim, trapDmg, 'shockwave-sprung traps');
+          }
+        }
+        message = `THUMP. The shockwave staggers ${hit} intruder(s) near the core/entrance for ${dmg}`
+          + (trapsSprung > 0 ? ` and springs traps in ${trapsSprung} room(s).` : '.');
+      } else if (verbId === 'rock_kinship') {
+        if (state.monsters.some((m) => m.alive && m.faction === 'dungeon' && m.name === 'Gravel Golem')) {
+          return fail('Your Gravel Golem still stands; the rocks will not assemble a second.');
+        }
+        const room = roomId ? roomById(roomId) : roomById(ENTRANCE_ROOM_ID);
+        if (!room) return fail('No such room for the Gravel Golem.');
+        const id = nextId('monster');
+        const offset = offsetFor(id);
+        state.monsters.push({
+          id, species: 'gargoyle', name: 'Gravel Golem', stage: 1, boss: false,
+          hp: 34, maxHp: 34, loyalty: 90, fear: 0,
+          quirk: 'is made of every rock you ever picked up',
+          deeds: 0, roomId: room.id, alive: true, faction: 'dungeon',
+          homeRoomId: room.id,
+          pos: { x: room.x + offset.x, z: room.z + offset.z },
+          heading: 0, attackCooldown: 0,
+        });
+        eventRoomId = room.id;
+        message = `The loose rocks assemble in ${room.name}: your Gravel Golem scout stands up, pebble by pebble.`;
+      }
+
+      state.mana -= tuning.manaCost;
+      state.resonance.verbCooldownUntil[verbId] = state.time + tuning.cooldown;
+      pushEvent('resonance_verb', message, eventRoomId);
+      log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
     setAiMode(mode) {
       state.aiMode = mode;
       notify();
@@ -1811,6 +2210,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       lastStoryletCheckAt = 0;
       lastAmbientAt = -Infinity;
       activeStoryletExpiresAt = null;
+      prevBehaviorSample = null;
+      resonanceStreaks.clear();
       notify();
     },
   };

@@ -20,7 +20,11 @@ export type AudioCue =
   | 'turn'
   | 'combo'
   | 'ending'
-  | 'ui';
+  | 'ui'
+  | 'resonance_band'
+  | 'resonance_verb'
+  | 'shockwave'
+  | 'spore';
 
 interface ToneSpec {
   type: OscillatorType;
@@ -106,6 +110,43 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
   ui: {
     tones: [{ type: 'triangle', from: 880, to: 1175, start: 0, dur: 0.07, gain: 0.07 }],
     noise: [],
+  },
+  // Total Behavioral Resonance: soft hum/pulse when a habit crosses a band —
+  // felt more than heard, no fanfare (the dungeon is noticing, not scoring).
+  resonance_band: {
+    tones: [
+      { type: 'sine', from: 98, to: 147, start: 0, dur: 1.1, gain: 0.16 },
+      { type: 'sine', from: 294, start: 0.18, dur: 0.9, gain: 0.07 },
+      { type: 'triangle', from: 588, to: 587, start: 0.42, dur: 0.7, gain: 0.045 },
+    ],
+    noise: [{ start: 0, dur: 0.9, gain: 0.02, filterFreq: 420, filterType: 'bandpass', sweepTo: 900 }],
+  },
+  resonance_verb: {
+    tones: [
+      { type: 'triangle', from: 392, to: 784, start: 0, dur: 0.55, gain: 0.11 },
+      { type: 'sine', from: 1175, start: 0.22, dur: 0.6, gain: 0.06 },
+    ],
+    noise: [{ start: 0.05, dur: 0.5, gain: 0.03, filterFreq: 1800, filterType: 'bandpass', sweepTo: 3400 }],
+  },
+  // Kinetic shockwave: dust thump — sub sine drop + gritty low noise.
+  shockwave: {
+    tones: [
+      { type: 'sine', from: 88, to: 36, start: 0, dur: 0.8, gain: 0.55 },
+      { type: 'triangle', from: 176, to: 64, start: 0.02, dur: 0.5, gain: 0.16 },
+    ],
+    noise: [
+      { start: 0, dur: 0.65, gain: 0.22, filterFreq: 320, filterType: 'lowpass', sweepTo: 70 },
+      { start: 0.12, dur: 0.7, gain: 0.05, filterFreq: 2600, filterType: 'highpass' },
+    ],
+  },
+  // Spore shimmer: high, airy, slightly detuned partials.
+  spore: {
+    tones: [
+      { type: 'sine', from: 1568, to: 2093, start: 0, dur: 0.8, gain: 0.05 },
+      { type: 'sine', from: 2349, to: 2637, start: 0.16, dur: 0.7, gain: 0.035 },
+      { type: 'triangle', from: 1047, start: 0.05, dur: 0.9, gain: 0.04 },
+    ],
+    noise: [{ start: 0, dur: 0.85, gain: 0.025, filterFreq: 4200, filterType: 'bandpass', sweepTo: 6800 }],
   },
 };
 

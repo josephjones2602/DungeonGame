@@ -7,6 +7,7 @@
  * No API key ever lives in client code — live mode talks to a same-origin
  * proxy (server/llm-proxy.mjs) that holds the key server-side.
  */
+import { habitCallbackLine } from './resonance';
 import { AFFINITIES } from './types';
 import type {
   ContextPacket,
@@ -266,6 +267,12 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
   } else {
     narration = `${opener} ${capitalize(sceneGoal)}${memoryTag ? `, and the stones remember ${memoryTag.replace(/_/g, ' ')}` : ''}. The dungeon commits: ${humanizeOutcome(outcome)}.`;
     dialogueText = adaptFewShotLine(packet, seed, kind);
+    // Resonance callback: NPCs notice the core's habits (deterministically,
+    // about two beats in three when habits are known).
+    const habits = packet.playerHabits ?? [];
+    if (habits.length > 0 && seed % 3 !== 0) {
+      dialogueText = `${dialogueText} ${habitCallbackLine(habits[seed % habits.length], seed >> 5)}`;
+    }
     emotionalState =
       kind === 'hostile' ? (suspicion >= 60 ? 'hostile' : 'terrified')
       : kind === 'peaceful' ? 'intrigued'
@@ -482,6 +489,30 @@ export function validateNarrativeTurn(raw: unknown, storylet: Storylet): Narrati
 /* Live mode (via same-origin proxy; falls back to mock)               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The live-mode prompt fragment describing the player's habits. Sent with
+ * the packet (the proxy also sees habits via packet.facts player_habit_1/2);
+ * NPCs must react to habits in-world, never as game mechanics.
+ */
+export function buildLivePrompt(packet: ContextPacket): string {
+  const habits = packet.playerHabits ?? [];
+  const lines = [
+    `Scene goal: ${packet.storylet.scene_goal}`,
+    `Allowed outcomes: ${(packet.storylet.allowed_outcomes ?? []).join(', ')}`,
+    `Facts: ${JSON.stringify(packet.facts ?? {})}`,
+  ];
+  if (habits.length > 0) {
+    lines.push(
+      `The dungeon core has observable habits the intruders have noticed: ${habits.join(', ')}. `
+      + 'React to these habits in-world and in character (unease, mockery, superstition, '
+      + 'adaptation) when it fits the scene. Never describe them as game mechanics, stats, '
+      + 'or a player; to the NPC this is simply how the dungeon behaves.',
+    );
+  }
+  lines.push(`Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`);
+  return lines.join('\n');
+}
+
 export async function liveNarrativeTurn(packet: ContextPacket): Promise<NarrativeTurn> {
   const url =
     (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LLM_PROXY_URL) ||
@@ -492,7 +523,7 @@ export async function liveNarrativeTurn(packet: ContextPacket): Promise<Narrativ
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(packet),
+      body: JSON.stringify({ ...packet, livePrompt: buildLivePrompt(packet) }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`LLM proxy responded ${response.status}`);
