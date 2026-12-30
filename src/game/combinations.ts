@@ -34,7 +34,10 @@ const CLASHING_TAG_PAIRS: [string, string][] = [
   ['shadow', 'light'],
 ];
 
-function hasTagPair(elements: CombineElement[], pairs: [string, string][]): [string, string] | null {
+function hasTagPair(
+  elements: CombineElement[],
+  pairs: [string, string][],
+): [string, string] | null {
   const tags = new Set(elements.flatMap((e) => e.tags));
   for (const [a, b] of pairs) {
     if (tags.has(a) && tags.has(b)) return [a, b];
@@ -57,7 +60,11 @@ export function validateCombination(
     return { ok: false, reason: 'A combination needs 2 or 3 elements.', elements: [] };
   }
   if (new Set(elementIds).size !== elementIds.length) {
-    return { ok: false, reason: 'Duplicate elements just make a bigger pile, not a combination.', elements: [] };
+    return {
+      ok: false,
+      reason: 'Duplicate elements just make a bigger pile, not a combination.',
+      elements: [],
+    };
   }
   const byId = new Map(elements.map((e) => [e.id, e]));
   const resolved: CombineElement[] = [];
@@ -78,12 +85,20 @@ export function validateCombination(
   }
   for (const [a, b] of FORBIDDEN_ID_PAIRS) {
     if (elementIds.includes(a) && elementIds.includes(b)) {
-      return { ok: false, reason: `${byId.get(a)?.name} and ${byId.get(b)?.name} refuse to coexist.`, elements: resolved };
+      return {
+        ok: false,
+        reason: `${byId.get(a)?.name} and ${byId.get(b)?.name} refuse to coexist.`,
+        elements: resolved,
+      };
     }
   }
   const forbidden = hasTagPair(resolved, FORBIDDEN_TAG_PAIRS);
   if (forbidden) {
-    return { ok: false, reason: `${forbidden[0]} and ${forbidden[1]} energies annihilate each other.`, elements: resolved };
+    return {
+      ok: false,
+      reason: `${forbidden[0]} and ${forbidden[1]} energies annihilate each other.`,
+      elements: resolved,
+    };
   }
   // Compatibility: elements must share a tag, or one must bridge the gap
   // (a catalyst / chaos element glues anything to anything, at a price).
@@ -94,7 +109,8 @@ export function validateCombination(
   if (!shared && !bridged) {
     return {
       ok: false,
-      reason: 'These elements share no affinity and nothing bridges them. Add a catalyst or a chaos element.',
+      reason:
+        'These elements share no affinity and nothing bridges them. Add a catalyst or a chaos element.',
       elements: resolved,
     };
   }
@@ -115,65 +131,98 @@ const SPECIAL_COMBOS: Record<string, SpecialCombo> = {
     name: "Fool's Gold Spore-Mimic",
     description: 'A glittering coin pile that sneezes explosively at the greedy.',
     effect: 'Greedy intruders who grab the pile take spore damage and drop their loot.',
-    affinity: 'Chaos_Synthesis', stabilityBonus: 5,
+    affinity: 'Chaos_Synthesis',
+    stabilityBonus: 5,
   },
   'explosive_spore+gold_coin_pile': {
     name: "Fool's Gold Spore-Mimic",
     description: 'A glittering coin pile that sneezes explosively at the greedy.',
     effect: 'Greedy intruders who grab the pile take spore damage and drop their loot.',
-    affinity: 'Chaos_Synthesis', stabilityBonus: 5,
+    affinity: 'Chaos_Synthesis',
+    stabilityBonus: 5,
   },
   'gravity_rune+mirror': {
     name: 'Funhouse Gravity Mirror',
     description: 'Reflections fall up. Intruders, eventually, fall down.',
     effect: 'Intruders in mirrored rooms move unpredictably and grow suspicious of floors.',
-    affinity: 'Arcane_Engineering', stabilityBonus: 0,
+    affinity: 'Arcane_Engineering',
+    stabilityBonus: 0,
   },
   'bone+undead_ichor': {
     name: 'Self-Assembling Skeleton',
     description: 'It builds itself, then asks where the intruders are.',
     effect: 'Periodically raises a temporary skeleton defender.',
-    affinity: 'Blood_Slaughter', stabilityBonus: 10,
+    affinity: 'Blood_Slaughter',
+    stabilityBonus: 10,
   },
   'memory_moss+mirror': {
     name: 'Mirror of Borrowed Memories',
     description: 'Shows intruders a childhood they never had, in your dungeon.',
     effect: 'Intruders gain false memories; trust rises, suspicion warps.',
-    affinity: 'Psychological_Deception', stabilityBonus: 5,
+    affinity: 'Psychological_Deception',
+    stabilityBonus: 5,
   },
   'portal_shard+pun_essence': {
     name: 'Pun Portal',
     description: 'Step through and arrive at the punchline. It hurts.',
     effect: 'Teleports intruders to a random room with a groan.',
-    affinity: 'Chaos_Synthesis', stabilityBonus: -10,
+    affinity: 'Chaos_Synthesis',
+    stabilityBonus: -10,
   },
   'slime_core+torch_flame': {
     name: 'Living Lantern Slime',
     description: 'A warm, glowing slime that follows intruders helpfully. Too helpfully.',
     effect: 'Lights dark rooms and melts lockpicks left unattended.',
-    affinity: 'Dungeon_Ecology', stabilityBonus: 10,
+    affinity: 'Dungeon_Ecology',
+    stabilityBonus: 10,
   },
   'iron+shadow_silk': {
     name: 'Whisperwire Snare',
     description: 'Near-invisible iron thread that hums before it tightens.',
     effect: 'Trap rooms gain a snare that delays and frightens intruders.',
-    affinity: 'Trap_Architecture', stabilityBonus: 10,
+    affinity: 'Trap_Architecture',
+    stabilityBonus: 10,
   },
   'greed_trigger+mirror+pun_essence': {
     name: 'Mirror, Mirror, On The Wall (Terms Apply)',
     description: 'It tells intruders they are the fairest, for a modest fee.',
     effect: 'Greedy intruders pay gold for compliments and leave poorer.',
-    affinity: 'Chaos_Synthesis', stabilityBonus: 0,
+    affinity: 'Chaos_Synthesis',
+    stabilityBonus: 0,
   },
 };
 
-const ADJECTIVES = ['Wobbling', 'Whispering', 'Gilded', 'Suspicious', 'Breathing', 'Reverse', 'Polite', 'Feral'];
+const ADJECTIVES = [
+  'Wobbling',
+  'Whispering',
+  'Gilded',
+  'Suspicious',
+  'Breathing',
+  'Reverse',
+  'Polite',
+  'Feral',
+];
 const NOUNS: Record<string, string> = {
-  spore: 'Sporebloom', gold: 'Coinbeast', greed: 'Greedling', iron: 'Ironmaw',
-  bone: 'Boneling', mirror: 'Mirrorling', gravity: 'Graviton', slime: 'Slimeheart',
-  flame: 'Emberkin', moss: 'Mossmother', portal: 'Doorling', pun: 'Punling',
-  holy: 'Halo', undead: 'Gravekin', water: 'Puddle', shadow: 'Shadowling',
-  memory: 'Rememberer', trick: 'Trickster', magic: 'Hexling', organic: 'Bloom',
+  spore: 'Sporebloom',
+  gold: 'Coinbeast',
+  greed: 'Greedling',
+  iron: 'Ironmaw',
+  bone: 'Boneling',
+  mirror: 'Mirrorling',
+  gravity: 'Graviton',
+  slime: 'Slimeheart',
+  flame: 'Emberkin',
+  moss: 'Mossmother',
+  portal: 'Doorling',
+  pun: 'Punling',
+  holy: 'Halo',
+  undead: 'Gravekin',
+  water: 'Puddle',
+  shadow: 'Shadowling',
+  memory: 'Rememberer',
+  trick: 'Trickster',
+  magic: 'Hexling',
+  organic: 'Bloom',
 };
 
 export interface CombinationResonanceBias {
@@ -234,14 +283,15 @@ export function resolveCombination(
   let description: string;
   let effect: string;
   const emergentBoulders =
-    resonance?.emergent
-    && tags.includes('spore')
-    && tags.some((t) => ['mineral', 'iron', 'structure'].includes(t));
+    resonance?.emergent &&
+    tags.includes('spore') &&
+    tags.some((t) => ['mineral', 'iron', 'structure'].includes(t));
   if (emergentBoulders) {
     // Jumping + fungal + rocks resonance: the dungeon invents a recipe.
     name = 'Bouncing Spore-Boulders';
     description = 'Rocks wrapped in spore-flesh that bounce. And bounce. And then burst, bouncing.';
-    effect = 'Boulders ricochet through rooms, thumping intruders and puffing spores at every landing.';
+    effect =
+      'Boulders ricochet through rooms, thumping intruders and puffing spores at every landing.';
     affinity = 'Chaos_Synthesis';
     stability = Math.max(stability, 70);
   } else if (special) {

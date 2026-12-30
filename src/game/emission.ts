@@ -118,7 +118,10 @@ export const EMISSION_CONFIG = {
 
 /** Room kinds (or fungal-tagged rooms) that feed the eco regen bonus. */
 const ECO_ROOM_KINDS: readonly RoomKind[] = [
-  'fungal_cavern', 'alchemy_lab', 'mossy_ruins', 'spawner_den',
+  'fungal_cavern',
+  'alchemy_lab',
+  'mossy_ruins',
+  'spawner_den',
 ];
 
 function fungalResonanceValue(state: GameState): number {
@@ -177,9 +180,9 @@ export function computeManaEmission(state: GameState): number {
   for (const monster of state.monsters) {
     if (!monster.alive) continue;
     const power =
-      cfg.monsterBaseWeight
-      + monster.maxHp * cfg.monsterPowerWeight
-      + (monster.stage >= 2 ? cfg.monsterBossWeight : 0);
+      cfg.monsterBaseWeight +
+      monster.maxHp * cfg.monsterPowerWeight +
+      (monster.stage >= 2 ? cfg.monsterBossWeight : 0);
     emission += power * (monster.faction === 'rival' ? cfg.rivalMonsterFactor : 1);
   }
   for (const item of state.inventory) {
@@ -209,14 +212,14 @@ export function arrivalLambda(state: GameState): number {
 
   const emission = computeManaEmission(state);
   const saturating =
-    cfg.lambdaMaxPerSecond
-    * (emission * emission)
-    / (emission * emission + cfg.lambdaHalfEmission * cfg.lambdaHalfEmission);
+    (cfg.lambdaMaxPerSecond * (emission * emission)) /
+    (emission * emission + cfg.lambdaHalfEmission * cfg.lambdaHalfEmission);
   let lambda = cfg.lambdaFloorPerSecond + saturating;
 
-  lambda *= 1
-    + Math.max(0, state.threat) * cfg.threatLambdaPerPoint
-    + Math.max(0, state.infamy) * cfg.infamyLambdaPerPoint;
+  lambda *=
+    1 +
+    Math.max(0, state.threat) * cfg.threatLambdaPerPoint +
+    Math.max(0, state.infamy) * cfg.infamyLambdaPerPoint;
 
   if (gate && gate.mode === 'tolled' && state.time < gate.until) {
     lambda *= cfg.tolledLambdaFactor;

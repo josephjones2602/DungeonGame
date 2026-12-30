@@ -103,7 +103,19 @@ npm run preview    # serve the production build locally
 npm run typecheck  # tsc --noEmit
 npm test           # vitest suite in tests/ (201 tests, 10 files)
 npm run validate   # data counts/fields: 10 characters, 100 storylets
+npm run lint       # Biome lint (no writes)
+npm run format     # Biome format, writes in place
+npm run check      # Biome lint + format check + import organization
 ```
+
+Lint/format is [Biome](https://biomejs.dev) (`biome.jsonc`), configured to
+the codebase's existing style (2-space indent, single quotes, semicolons,
+trailing commas, 100 columns) and scoped to code only — data JSON under
+`src/data/` and scene JSON under `public/` are never reformatted. It is a
+dev tool only; the build and GitHub Pages deploy do not run it. One rule is
+tuned off with justification in the config: `noNonNullAssertion`, since the
+engine/scene assert on internally guaranteed lookups that strict `tsc`
+already covers elsewhere.
 
 ## Controls (keyboard-first)
 

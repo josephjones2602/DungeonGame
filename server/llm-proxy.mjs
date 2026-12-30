@@ -111,7 +111,8 @@ function parseJsonLoose(text) {
 async function handleNarrative(req, res) {
   if (!API_KEY) {
     sendJson(res, 503, {
-      error: 'LLM_API_KEY is not set on the proxy. Start it with LLM_API_KEY=... node server/llm-proxy.mjs, or play in mock mode.',
+      error:
+        'LLM_API_KEY is not set on the proxy. Start it with LLM_API_KEY=... node server/llm-proxy.mjs, or play in mock mode.',
     });
     return;
   }
@@ -127,23 +128,24 @@ async function handleNarrative(req, res) {
     return;
   }
 
-  const userPrompt = typeof packet.livePrompt === 'string' && packet.livePrompt
-    ? packet.livePrompt
-    : [
-    `Scene goal: ${packet.storylet.scene_goal}`,
-    `Allowed outcomes: ${(packet.storylet.allowed_outcomes ?? []).join(', ')}`,
-    packet.character
-      ? `Character: ${packet.character.name}, ${packet.character.role}. Persona: ${packet.character.persona} Speech style: ${packet.character.speech_style} Few-shot lines: ${JSON.stringify(packet.character.few_shot_lines ?? [])}`
-      : 'Character: none present.',
-    packet.intruder
-      ? `Intruder state: suspicion ${packet.intruder.suspicion}, trust ${packet.intruder.trust}, fear ${packet.intruder.fear}, greed ${packet.intruder.greed}, hp ${packet.intruder.hp}/${packet.intruder.maxHp}.`
-      : 'Intruder state: none present.',
-    `Facts: ${JSON.stringify(packet.facts ?? {})}`,
-    `Player habits the dungeon has noticed (react in-world, never meta): ${JSON.stringify(packet.playerHabits ?? [])}`,
-    `Memory tags: ${JSON.stringify(packet.memoryTags ?? [])}`,
-    `Recent feed: ${JSON.stringify((packet.recentFeed ?? []).slice(-3).map((e) => ({ title: e.title, matchedOutcome: e.matchedOutcome })))}`,
-    `Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`,
-  ].join('\n');
+  const userPrompt =
+    typeof packet.livePrompt === 'string' && packet.livePrompt
+      ? packet.livePrompt
+      : [
+          `Scene goal: ${packet.storylet.scene_goal}`,
+          `Allowed outcomes: ${(packet.storylet.allowed_outcomes ?? []).join(', ')}`,
+          packet.character
+            ? `Character: ${packet.character.name}, ${packet.character.role}. Persona: ${packet.character.persona} Speech style: ${packet.character.speech_style} Few-shot lines: ${JSON.stringify(packet.character.few_shot_lines ?? [])}`
+            : 'Character: none present.',
+          packet.intruder
+            ? `Intruder state: suspicion ${packet.intruder.suspicion}, trust ${packet.intruder.trust}, fear ${packet.intruder.fear}, greed ${packet.intruder.greed}, hp ${packet.intruder.hp}/${packet.intruder.maxHp}.`
+            : 'Intruder state: none present.',
+          `Facts: ${JSON.stringify(packet.facts ?? {})}`,
+          `Player habits the dungeon has noticed (react in-world, never meta): ${JSON.stringify(packet.playerHabits ?? [])}`,
+          `Memory tags: ${JSON.stringify(packet.memoryTags ?? [])}`,
+          `Recent feed: ${JSON.stringify((packet.recentFeed ?? []).slice(-3).map((e) => ({ title: e.title, matchedOutcome: e.matchedOutcome })))}`,
+          `Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`,
+        ].join('\n');
 
   let upstream;
   try {
@@ -212,5 +214,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Dungeon Core LLM proxy listening on http://localhost:${PORT} (model ${MODEL}, key ${API_KEY ? 'configured' : 'MISSING — /api/narrative will 503'})`);
+  console.log(
+    `Dungeon Core LLM proxy listening on http://localhost:${PORT} (model ${MODEL}, key ${API_KEY ? 'configured' : 'MISSING — /api/narrative will 503'})`,
+  );
 });

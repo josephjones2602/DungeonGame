@@ -1,22 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalLambda, computeManaEmission } from '../src/game/emission';
-import {
-  GUILD_RULES,
-  createGameEngine,
-  initialState,
-} from '../src/game/engine';
+import { createGameEngine, GUILD_RULES, initialState } from '../src/game/engine';
 import { buildStatScreen } from '../src/game/statScreen';
+import type { CharacterDef, GameEngine, GameState, Storylet } from '../src/game/types';
 import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
   TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
-} from '../src/game/types';
-import type {
-  CharacterDef,
-  GameEngine,
-  GameState,
-  Storylet,
 } from '../src/game/types';
 
 /* ------------------------------------------------------------------ */
@@ -36,7 +27,11 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
     few_shot_lines: ['Dungeon. New. Unregistered.'],
     base_weight: 10,
     appearance_modifiers: [],
-    fear: 10, greed: 20, suspicion: 30, trust: 40, loyalty: 10,
+    fear: 10,
+    greed: 20,
+    suspicion: 30,
+    trust: 40,
+    loyalty: 10,
     alive: true,
     ...overrides,
   };
@@ -55,9 +50,15 @@ function fixtureStorylet(): Storylet {
     relevant_facts_keys: ['turn', 'threat'],
     allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
     default_effects: {
-      mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-      world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-      items_absorbed: [], events_summary_line: '',
+      mana_change: 0,
+      dp_change: 0,
+      npc_suspicion_delta: 0,
+      npc_trust_delta: 0,
+      world_threat_delta: 0,
+      affinity_deltas: {},
+      new_memory_tags: [],
+      items_absorbed: [],
+      events_summary_line: '',
     },
   };
 }
@@ -111,11 +112,17 @@ function pathExists(state: GameState, toId: string): boolean {
     if (!current) continue;
     for (const next of state.rooms) {
       if (next.status !== 'ready' || next.kind === 'tutorial' || seen.has(next.id)) continue;
-      const stair = current.floor !== next.floor
-        && current.stairToFloor === next.floor && next.stairToFloor === current.floor
-        && current.x === next.x && current.z === next.z;
-      const touching = current.floor === next.floor && current.cells.some((a) =>
-        next.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1));
+      const stair =
+        current.floor !== next.floor &&
+        current.stairToFloor === next.floor &&
+        next.stairToFloor === current.floor &&
+        current.x === next.x &&
+        current.z === next.z;
+      const touching =
+        current.floor === next.floor &&
+        current.cells.some((a) =>
+          next.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1),
+        );
       if (!stair && !touching) continue;
       if (next.id === toId) return true;
       seen.add(next.id);
@@ -172,10 +179,16 @@ describe('core relocation', () => {
       for (const cell of engine.candidateCells()) {
         for (let reroll = 0; reroll < 30; reroll++) {
           const preview = engine.footprintFor('build_corridor', cell.x, cell.z, { reroll });
-          const adjacentDepths = engine.getState().rooms
-            .filter((r) => r.status === 'ready' && r.kind !== 'tutorial' && r.floor === cell.floor)
-            .filter((r) => r.cells.some((a) =>
-              preview.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1)))
+          const adjacentDepths = engine
+            .getState()
+            .rooms.filter(
+              (r) => r.status === 'ready' && r.kind !== 'tutorial' && r.floor === cell.floor,
+            )
+            .filter((r) =>
+              r.cells.some((a) =>
+                preview.cells.some((b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === 1),
+              ),
+            )
             .map((r) => engine.roomEditable(r.id).depth);
           if (adjacentDepths.length === 0) continue;
           const resultingDepth = Math.min(...adjacentDepths) + 1;
@@ -237,11 +250,14 @@ describe('67-mana discovery gate', () => {
     };
     const firstDig = engine.buildAt('build_corridor', 1, 0);
     expect(firstDig.ok).toBe(true);
-    spent += firstDig.manaCost!; expectSpent();
+    spent += firstDig.manaCost!;
+    expectSpent();
     expect(engine.spawnMonster('slime').ok).toBe(true);
-    spent += 10; expectSpent();
+    spent += 10;
+    expectSpent();
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
-    spent += 8; expectSpent();
+    spent += 8;
+    expectSpent();
     const combo = engine.combine(['iron', 'gravity_rune']);
     expect(combo.ok).toBe(true);
     // Combination cost counts; a backfire's vented mana counts too.
@@ -264,18 +280,25 @@ describe('67-mana discovery gate', () => {
     }
     const state = engine.getState();
     expect(state.dungeonDiscovered).toBe(true);
-    expect(state.story.beatsFired).toEqual(expect.arrayContaining([
-      'mana_hint_40', 'mana_hint_55', 'mana_hint_62', 'dungeon_discovered',
-    ]));
+    expect(state.story.beatsFired).toEqual(
+      expect.arrayContaining([
+        'mana_hint_40',
+        'mana_hint_55',
+        'mana_hint_62',
+        'dungeon_discovered',
+      ]),
+    );
     expect(state.story.chapter).toMatch(/Chapter II/);
     expect(state.recentEvents.filter((e) => e.type === 'dungeon_discovered')).toHaveLength(1);
 
     // Spending more does not re-fire discovery.
     expect(engine.spawnMonster('spider').ok).toBe(true);
-    expect(engine.getState().recentEvents.filter((e) => e.type === 'dungeon_discovered'))
-      .toHaveLength(1);
-    expect(engine.getState().story.beatsFired.filter((b) => b === 'dungeon_discovered'))
-      .toHaveLength(1);
+    expect(
+      engine.getState().recentEvents.filter((e) => e.type === 'dungeon_discovered'),
+    ).toHaveLength(1);
+    expect(
+      engine.getState().story.beatsFired.filter((b) => b === 'dungeon_discovered'),
+    ).toHaveLength(1);
 
     // Now emission arrivals (parties) begin.
     expect(arrivalLambda(engine.getState())).toBeGreaterThan(0);
@@ -315,11 +338,9 @@ describe('parties of 3-5', () => {
 
     // Adventurers at/above the tunnel's depth lock it; the tutorial
     // is permanently locked and never entered.
-    expect(tickUntil(
-      engine,
-      (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked,
-      120,
-    )).toBe(true);
+    expect(
+      tickUntil(engine, (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked, 120),
+    ).toBe(true);
     state = engine.getState();
     expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(true);
 
@@ -358,7 +379,11 @@ describe('guild inspector', () => {
 
     // Before the rules are laid out, harm attempts are simply immune.
     const hpBefore = inspector.hp;
-    const frighten = engine.manipulate({ kind: 'adventurer', id: inspector.id, action: 'frighten' });
+    const frighten = engine.manipulate({
+      kind: 'adventurer',
+      id: inspector.id,
+      action: 'frighten',
+    });
     expect(frighten.ok).toBe(false);
     state = engine.getState();
     expect(state.intruders.find((i) => i.isInspector)!.hp).toBe(hpBefore);
@@ -403,7 +428,14 @@ describe('guild rule enforcement', () => {
     return glowingEngine(11, {
       guild: { inspectorVisited: true, rulesKnown: true },
       inventory: [
-        { id: 'corpse', name: 'Intruder Corpse', tags: ['corpse', 'blood'], manaValue: 16, dpValue: 8, count: 3 },
+        {
+          id: 'corpse',
+          name: 'Intruder Corpse',
+          tags: ['corpse', 'blood'],
+          manaValue: 16,
+          dpValue: 8,
+          count: 3,
+        },
       ],
       ...extra,
     });
@@ -412,7 +444,14 @@ describe('guild rule enforcement', () => {
   it('no enforcement before the inspector visit', () => {
     const engine = glowingEngine(11, {
       inventory: [
-        { id: 'corpse', name: 'Intruder Corpse', tags: ['corpse', 'blood'], manaValue: 16, dpValue: 8, count: 1 },
+        {
+          id: 'corpse',
+          name: 'Intruder Corpse',
+          tags: ['corpse', 'blood'],
+          manaValue: 16,
+          dpValue: 8,
+          count: 1,
+        },
       ],
     });
     expect(engine.absorbItem('corpse').ok).toBe(true);
@@ -429,7 +468,8 @@ describe('guild rule enforcement', () => {
     // Defenders ready before the Concord comes: skeletons in the tunnel
     // and core, traps in the tunnel. The gate is locked so no random
     // party joins the fight (enforcement carries brass keys).
-    for (let i = 0; i < 8; i++) expect(engine.spawnMonster('skeleton', TUNNEL_ROOM_ID).ok).toBe(true);
+    for (let i = 0; i < 8; i++)
+      expect(engine.spawnMonster('skeleton', TUNNEL_ROOM_ID).ok).toBe(true);
     for (let i = 0; i < 6; i++) expect(engine.spawnMonster('skeleton', CORE_ROOM_ID).ok).toBe(true);
     for (let i = 0; i < 3; i++) expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
     expect(engine.manipulate({ kind: 'gate', action: 'locked' }).ok).toBe(true);
@@ -455,8 +495,9 @@ describe('guild rule enforcement', () => {
     // sends the rest fleeing, and the team is repelled.
     expect(tickUntil(engine, (s) => !s.guild.enforcementActive, 300)).toBe(true);
     state = engine.getState();
-    expect(state.intruders.filter((i) => i.isEnforcement && !i.alive && i.hp <= 0).length)
-      .toBeGreaterThanOrEqual(2);
+    expect(
+      state.intruders.filter((i) => i.isEnforcement && !i.alive && i.hp <= 0).length,
+    ).toBeGreaterThanOrEqual(2);
     state = engine.getState();
     expect(state.guild.enforcementRepelled).toBe(1);
     expect(state.guild.standing).toBeLessThan(standingBefore);
@@ -486,7 +527,9 @@ describe('guild rule enforcement', () => {
 
   it('locking the gate over 90s continuous breaches way_open', () => {
     const engine = fixtureEngine(3, {
-      mana: 200, dp: 50, dungeonDiscovered: true,
+      mana: 200,
+      dp: 50,
+      dungeonDiscovered: true,
       guild: { inspectorVisited: true, rulesKnown: true },
     });
     expect(engine.manipulate({ kind: 'gate', action: 'locked' }).ok).toBe(true);
@@ -503,7 +546,9 @@ describe('guild rule enforcement', () => {
 
   it('tolling over 180s continuous breaches toll_limit', () => {
     const engine = fixtureEngine(3, {
-      mana: 200, dp: 50, dungeonDiscovered: true,
+      mana: 200,
+      dp: 50,
+      dungeonDiscovered: true,
       guild: { inspectorVisited: true, rulesKnown: true },
     });
     expect(engine.manipulate({ kind: 'entrance', action: 'tolled' }).ok).toBe(true);
@@ -530,7 +575,14 @@ describe('manipulate matrix', () => {
       dungeonDiscovered: true,
       discoveredElements: ['iron', 'gravity_rune'],
       inventory: [
-        { id: 'sticks', name: 'Bundle of Sticks', tags: ['wood'], manaValue: 4, dpValue: 1, count: 1 },
+        {
+          id: 'sticks',
+          name: 'Bundle of Sticks',
+          tags: ['wood'],
+          manaValue: 4,
+          dpValue: 1,
+          count: 1,
+        },
       ],
     });
 
@@ -555,10 +607,16 @@ describe('manipulate matrix', () => {
 
     // Trap arm/disarm/trigger.
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
-    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'disarm' }).ok).toBe(true);
-    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'trigger' }).ok).toBe(false);
+    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'disarm' }).ok).toBe(
+      true,
+    );
+    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'trigger' }).ok).toBe(
+      false,
+    );
     expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID }).message).toMatch(/armed/);
-    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'trigger' }).ok).toBe(true);
+    expect(engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'trigger' }).ok).toBe(
+      true,
+    );
 
     // Gate + entrance cycle.
     expect(engine.manipulate({ kind: 'gate' }).message).toMatch(/tolls/);
@@ -573,7 +631,11 @@ describe('manipulate matrix', () => {
     // Item absorb + decoration touch.
     expect(engine.manipulate({ kind: 'item', id: 'sticks' }).ok).toBe(true);
     expect(engine.manipulate({ kind: 'item', id: 'sticks' }).ok).toBe(false);
-    const decor = engine.manipulate({ kind: 'decoration', id: 'torch_flame', roomId: TUNNEL_ROOM_ID });
+    const decor = engine.manipulate({
+      kind: 'decoration',
+      id: 'torch_flame',
+      roomId: TUNNEL_ROOM_ID,
+    });
     expect(decor.ok).toBe(true);
     expect(engine.getState().resonance.vectors.torch_flame.value).toBeGreaterThan(0);
 
@@ -583,32 +645,44 @@ describe('manipulate matrix', () => {
     expect(engine.manipulate({ kind: 'adventurer', id: leader.id }).message).toMatch(/whisper/);
     expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'mark' }).ok).toBe(true);
     expect(engine.getState().intruders.find((i) => i.id === leader.id)!.marked).toBe(true);
-    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'frighten' }).ok).toBe(true);
-    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'bargain' }).ok).toBe(true);
-    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'tickle' }).ok).toBe(false);
+    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'frighten' }).ok).toBe(
+      true,
+    );
+    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'bargain' }).ok).toBe(
+      true,
+    );
+    expect(engine.manipulate({ kind: 'adventurer', id: leader.id, action: 'tickle' }).ok).toBe(
+      false,
+    );
     expect(engine.manipulate({ kind: 'adventurer', id: 'nope' }).ok).toBe(false);
 
     // Depth-locked room: edits rejected, inspection allowed.
-    expect(tickUntil(
-      engine,
-      (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked,
-      120,
-    )).toBe(true);
+    expect(
+      tickUntil(engine, (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked, 120),
+    ).toBe(true);
     const sealedTrap = engine.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'arm' });
     expect(sealedTrap.ok).toBe(false);
     expect(sealedTrap.message).toMatch(/locked|occupied|between you/i);
-    const sealedHarvest = engine.manipulate({ kind: 'room', roomId: TUNNEL_ROOM_ID, action: 'harvest' });
+    const sealedHarvest = engine.manipulate({
+      kind: 'room',
+      roomId: TUNNEL_ROOM_ID,
+      action: 'harvest',
+    });
     expect(sealedHarvest.ok).toBe(false);
     expect(engine.manipulate({ kind: 'room', roomId: TUNNEL_ROOM_ID }).ok).toBe(true);
 
     // Scene click-action aliases are accepted verbatim.
     const alias = fixtureEngine(42, { mana: 100, dp: 50 });
     expect(alias.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
-    expect(alias.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'toggle-trap' }).ok).toBe(true);
+    expect(
+      alias.manipulate({ kind: 'trap', roomId: TUNNEL_ROOM_ID, action: 'toggle-trap' }).ok,
+    ).toBe(true);
     expect(alias.manipulate({ kind: 'gate', action: 'gate-cycle' }).ok).toBe(true);
     expect(alias.manipulate({ kind: 'entrance', action: 'gatekeeper-cycle' }).ok).toBe(true);
     expect(alias.manipulate({ kind: 'core', action: 'pulse' }).ok).toBe(true);
-    expect(alias.manipulate({ kind: 'decoration', action: 'touch', roomId: TUNNEL_ROOM_ID }).ok).toBe(true);
+    expect(
+      alias.manipulate({ kind: 'decoration', action: 'touch', roomId: TUNNEL_ROOM_ID }).ok,
+    ).toBe(true);
   });
 });
 
@@ -625,7 +699,12 @@ describe('stat screen model', () => {
     const screen = buildStatScreen(engine.getState());
     expect(screen.title.length).toBeGreaterThan(0);
     expect(screen.sections.map((s) => s.heading)).toEqual([
-      'Combinations', 'Names', 'Abilities', 'Discovered', 'Lore', 'Story & Guild Rules',
+      'Combinations',
+      'Names',
+      'Abilities',
+      'Discovered',
+      'Lore',
+      'Story & Guild Rules',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.
@@ -657,7 +736,8 @@ describe('stat screen model', () => {
       guild: { inspectorVisited: true, rulesKnown: true, warnings: ['way_open'] },
     });
     const ruledAll = buildStatScreen(ruled.getState())
-      .sections.flatMap((s) => s.lines).join('\n');
+      .sections.flatMap((s) => s.lines)
+      .join('\n');
     expect(ruledAll).toMatch(/The Way Stays Open/);
     expect(ruledAll).toMatch(/Mercy for the Fleeing/);
     expect(ruledAll).toMatch(/WARNED/);
@@ -710,11 +790,9 @@ describe('tutorial alcove', () => {
     expect(engine.buildAt('build_corridor', -2, -1).ok).toBe(false);
     expect(engine.placeTrap(TUTORIAL_ROOM_ID).ok).toBe(false);
     expect(engine.spawnMonster('slime', TUTORIAL_ROOM_ID).ok).toBe(false);
-    expect(tickUntil(
-      engine,
-      (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked,
-      300,
-    )).toBe(true);
+    expect(
+      tickUntil(engine, (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked, 300),
+    ).toBe(true);
     const state = engine.getState();
     expect(state.rooms.find((r) => r.id === TUTORIAL_ROOM_ID)!.locked).toBe(true);
     expect(state.intruders.every((i) => i.roomId !== TUTORIAL_ROOM_ID)).toBe(true);
@@ -769,8 +847,11 @@ describe('story beats', () => {
     expect(state.loreCollection).toEqual([]);
     expect(state.floorsUnlocked).toBe(0);
     expect(state.bossGate).toEqual({
-      nextFloor: 1, required: false,
-      bossRoomId: null, bossName: null, bossTheme: null,
+      nextFloor: 1,
+      required: false,
+      bossRoomId: null,
+      bossName: null,
+      bossTheme: null,
     });
     expect(state.rooms.every((r) => r.floor === 0 && r.cells.length === 1)).toBe(true);
     expect(state.guild).toEqual({
@@ -786,11 +867,19 @@ describe('story beats', () => {
     expect(state.story.chapter).toMatch(/Chapter I/);
     expect(state.story.beatsFired).toEqual([]);
     expect(state.tutorial.stations).toEqual({
-      dig: false, absorb: false, trap: false,
-      speak: false, stat_screen: false, manipulate: false,
+      dig: false,
+      absorb: false,
+      trap: false,
+      speak: false,
+      stat_screen: false,
+      manipulate: false,
     });
     expect(GUILD_RULES.map((r) => r.id)).toEqual([
-      'way_open', 'fleeing_mercy', 'envoy_sanctity', 'toll_limit', 'no_desecration',
+      'way_open',
+      'fleeing_mercy',
+      'envoy_sanctity',
+      'toll_limit',
+      'no_desecration',
     ]);
   });
 });

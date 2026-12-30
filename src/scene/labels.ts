@@ -9,13 +9,7 @@
  *
  * Import Three.js ONLY from '@iwsdk/core' (it re-exports Three).
  */
-import {
-  CanvasTexture,
-  LinearFilter,
-  SRGBColorSpace,
-  Sprite,
-  SpriteMaterial,
-} from '@iwsdk/core';
+import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, SRGBColorSpace } from '@iwsdk/core';
 
 export interface TextSpriteOptions {
   /** World height of one text line, in metres. Default 0.22. */
@@ -48,11 +42,7 @@ function fontString(bold: boolean): string {
 }
 
 /** Greedy word wrap; hard-breaks words longer than the wrap width. */
-function wrapLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidthPx: number,
-): string[] {
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidthPx: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
     if (paragraph.length === 0) {

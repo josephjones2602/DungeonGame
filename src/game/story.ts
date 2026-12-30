@@ -47,7 +47,7 @@ export const GUILD_RULES: GuildRule[] = [
   {
     id: 'fleeing_mercy',
     title: 'Mercy for the Fleeing',
-    text: 'Adventurers who break and flee must be allowed to leave. Killing a fleeing intruder — by trap, monster, or the core\'s own will — is murder under Concord law, not defense.',
+    text: "Adventurers who break and flee must be allowed to leave. Killing a fleeing intruder — by trap, monster, or the core's own will — is murder under Concord law, not defense.",
   },
   {
     id: 'envoy_sanctity',
@@ -117,7 +117,7 @@ export const STORY_BEATS: Record<string, StoryBeat> = {
   mana_hint_55: {
     id: 'mana_hint_55',
     chapter: CHAPTERS[0],
-    text: 'Wren Halloway\'s compass needle has started pointing at your hill. She is telling people. Surveyors always tell people.',
+    text: "Wren Halloway's compass needle has started pointing at your hill. She is telling people. Surveyors always tell people.",
     memoryTag: 'surveyor_suspicious',
   },
   mana_hint_62: {
@@ -201,7 +201,7 @@ export const STORY_BEATS: Record<string, StoryBeat> = {
   boss_designated: {
     id: 'boss_designated',
     chapter: CHAPTERS[2],
-    text: 'The boss room takes its theme from everything the dungeon has done: its affinities, its keeper\'s habits, its kills, its combinations. The guardian stands in the dressing like a thesis statement.',
+    text: "The boss room takes its theme from everything the dungeon has done: its affinities, its keeper's habits, its kills, its combinations. The guardian stands in the dressing like a thesis statement.",
     memoryTag: 'boss_designated',
   },
   stair_down: {

@@ -7,28 +7,16 @@ import {
 } from '../src/game/catalog';
 import { validateCombination } from '../src/game/combinations';
 import { DISCOVERY_LABELS, discoveryForCell } from '../src/game/delving';
+import { DELVING_DISCOVERIES, ELEMENT_DISCOVERY_SOURCES } from '../src/game/discovery';
+import { arrivalLambda, computeManaEmission, EMISSION_CONFIG } from '../src/game/emission';
 import {
-  DELVING_DISCOVERIES,
-  ELEMENT_DISCOVERY_SOURCES,
-} from '../src/game/discovery';
-import {
-  EMISSION_CONFIG,
-  arrivalLambda,
-  computeManaEmission,
-} from '../src/game/emission';
-import {
-  OPENING_MESSAGE,
-  STARTING_MANA,
   createGameEngine,
   createRng,
   initialState,
+  OPENING_MESSAGE,
+  STARTING_MANA,
 } from '../src/game/engine';
 import { RESONANCE_VECTORS } from '../src/game/resonance';
-import {
-  CORE_ROOM_ID,
-  ENTRANCE_ROOM_ID,
-  TUNNEL_ROOM_ID,
-} from '../src/game/types';
 import type {
   BehaviorSample,
   CharacterDef,
@@ -39,6 +27,7 @@ import type {
   Room,
   Storylet,
 } from '../src/game/types';
+import { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from '../src/game/types';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
@@ -57,7 +46,11 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
     few_shot_lines: ['I have come for the treasure.'],
     base_weight: 10,
     appearance_modifiers: [],
-    fear: 10, greed: 20, suspicion: 30, trust: 40, loyalty: 10,
+    fear: 10,
+    greed: 20,
+    suspicion: 30,
+    trust: 40,
+    loyalty: 10,
     alive: true,
     ...overrides,
   };
@@ -76,9 +69,15 @@ function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
     relevant_facts_keys: ['turn', 'threat'],
     allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
     default_effects: {
-      mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-      world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-      items_absorbed: [], events_summary_line: '',
+      mana_change: 0,
+      dp_change: 0,
+      npc_suspicion_delta: 0,
+      npc_trust_delta: 0,
+      world_threat_delta: 0,
+      affinity_deltas: {},
+      new_memory_tags: [],
+      items_absorbed: [],
+      events_summary_line: '',
     },
     ...overrides,
   };
@@ -222,12 +221,28 @@ function midState(): GameState {
   );
   state.combinations.push(
     {
-      id: 'combo_a', name: 'A', description: '', elementIds: [], tags: [],
-      manaCost: 1, dpCost: 1, stability: 50, effect: '', affinity: 'Chaos_Synthesis',
+      id: 'combo_a',
+      name: 'A',
+      description: '',
+      elementIds: [],
+      tags: [],
+      manaCost: 1,
+      dpCost: 1,
+      stability: 50,
+      effect: '',
+      affinity: 'Chaos_Synthesis',
     },
     {
-      id: 'combo_b', name: 'B', description: '', elementIds: [], tags: [],
-      manaCost: 1, dpCost: 1, stability: 50, effect: '', affinity: 'Chaos_Synthesis',
+      id: 'combo_b',
+      name: 'B',
+      description: '',
+      elementIds: [],
+      tags: [],
+      manaCost: 1,
+      dpCost: 1,
+      stability: 50,
+      effect: '',
+      affinity: 'Chaos_Synthesis',
     },
   );
   state.manaEmission = computeManaEmission(state);
@@ -275,12 +290,27 @@ function glowingState(): GameState {
     { id: 'loot_sack', name: 'Loot Sack', tags: ['loot'], manaValue: 10, dpValue: 5, count: 3 },
     { id: 'gem', name: 'Cut Gem', tags: ['gem'], manaValue: 14, dpValue: 7, count: 2 },
     { id: 'relic', name: 'Holy Relic', tags: ['relic'], manaValue: 18, dpValue: 9, count: 1 },
-    { id: 'mana_crystal', name: 'Mana Crystal', tags: ['crystal'], manaValue: 20, dpValue: 6, count: 2 },
+    {
+      id: 'mana_crystal',
+      name: 'Mana Crystal',
+      tags: ['crystal'],
+      manaValue: 20,
+      dpValue: 6,
+      count: 2,
+    },
   );
   for (let i = 0; i < 6; i++) {
     state.combinations.push({
-      id: `combo_${i}`, name: `C${i}`, description: '', elementIds: [], tags: [],
-      manaCost: 1, dpCost: 1, stability: 50, effect: '', affinity: 'Chaos_Synthesis',
+      id: `combo_${i}`,
+      name: `C${i}`,
+      description: '',
+      elementIds: [],
+      tags: [],
+      manaCost: 1,
+      dpCost: 1,
+      stability: 50,
+      effect: '',
+      affinity: 'Chaos_Synthesis',
     });
   }
   state.resonance.mutations.push('loose_rocks', 'fungal_room');
@@ -357,10 +387,14 @@ describe('empty start', () => {
     // ...but ambient regen (0.35 mana/s, 0.15 DP/s bare, growing with
     // rooms) makes some mossy-ruins footprint affordable inside a minute.
     tickSeconds(fresh, 40);
-    const mossyAffordable = fresh.candidateCells().some((cell) =>
-      Array.from({ length: 20 }, (_, reroll) =>
-        fresh.canBuildAt('build_mossy_ruins', cell.x, cell.z, { reroll }).ok,
-      ).some(Boolean));
+    const mossyAffordable = fresh
+      .candidateCells()
+      .some((cell) =>
+        Array.from(
+          { length: 20 },
+          (_, reroll) => fresh.canBuildAt('build_mossy_ruins', cell.x, cell.z, { reroll }).ok,
+        ).some(Boolean),
+      );
     expect(mossyAffordable).toBe(true);
 
     const slimeEngine = fixtureEngine(42);
@@ -399,7 +433,12 @@ describe('mana emission', () => {
 
     const rich = initialState(1);
     rich.inventory.push({
-      id: 'gem', name: 'Cut Gem', tags: ['gem'], manaValue: 14, dpValue: 7, count: 3,
+      id: 'gem',
+      name: 'Cut Gem',
+      tags: ['gem'],
+      manaValue: 14,
+      dpValue: 7,
+      count: 3,
     });
     expect(computeManaEmission(rich)).toBeGreaterThan(baseEmission);
 
@@ -412,8 +451,16 @@ describe('mana emission', () => {
 
     const combined = initialState(1);
     combined.combinations.push({
-      id: 'c', name: 'C', description: '', elementIds: [], tags: [],
-      manaCost: 1, dpCost: 1, stability: 50, effect: '', affinity: 'Chaos_Synthesis',
+      id: 'c',
+      name: 'C',
+      description: '',
+      elementIds: [],
+      tags: [],
+      manaCost: 1,
+      dpCost: 1,
+      stability: 50,
+      effect: '',
+      affinity: 'Chaos_Synthesis',
     });
     expect(computeManaEmission(combined)).toBeGreaterThan(baseEmission);
 
@@ -493,8 +540,7 @@ describe('mana emission', () => {
     const emissionBefore = engine.getState().manaEmission;
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
     expect(engine.getState().manaEmission).toBeLessThan(emissionBefore);
-    expect(engine.getState().manaEmission)
-      .toBeCloseTo(computeManaEmission(engine.getState()), 10);
+    expect(engine.getState().manaEmission).toBeCloseTo(computeManaEmission(engine.getState()), 10);
   });
 
   it('manaEmission is recomputed every tick and band crossings whisper once', () => {
@@ -509,7 +555,9 @@ describe('mana emission', () => {
     const whispers = engine.getState().recentEvents.filter((e) => e.type === 'emission');
     expect(whispers.length).toBeGreaterThanOrEqual(1);
     expect(whispers.length).toBeLessThanOrEqual(2);
-    expect(engine.getState().eventLog.some((e) => /mana-glow|glimmer|glow/.test(e.text))).toBe(true);
+    expect(engine.getState().eventLog.some((e) => /mana-glow|glimmer|glow/.test(e.text))).toBe(
+      true,
+    );
   });
 
   it('locked gate: no arrivals in the engine while locked', () => {
@@ -532,8 +580,9 @@ describe('mana emission', () => {
   it('seeded determinism: same seed + actions => same arrival times', () => {
     const arrivalTimes = (engine: GameEngine, seconds: number) => {
       tickSeconds(engine, seconds);
-      return engine.getState().eventLog
-        .filter((e) => /appears at the dungeon entrance/.test(e.text))
+      return engine
+        .getState()
+        .eventLog.filter((e) => /appears at the dungeon entrance/.test(e.text))
         .map((e) => e.time);
     };
     const a = fixtureEngine(123, { mana: 600, dp: 100, threat: 40, dungeonDiscovered: true });
@@ -589,15 +638,19 @@ describe('mana emission', () => {
     // refractory period.
     const engine = fixtureEngine(123, { mana: 900, dp: 200, threat: 40, dungeonDiscovered: true });
     tickSeconds(engine, 600);
-    const partyTimes = [...new Set(
-      engine.getState().eventLog
-        .filter((e) => /appears at the dungeon entrance/.test(e.text))
-        .map((e) => e.time),
-    )].sort((x, y) => x - y);
+    const partyTimes = [
+      ...new Set(
+        engine
+          .getState()
+          .eventLog.filter((e) => /appears at the dungeon entrance/.test(e.text))
+          .map((e) => e.time),
+      ),
+    ].sort((x, y) => x - y);
     expect(partyTimes.length).toBeGreaterThanOrEqual(1);
     for (let i = 1; i < partyTimes.length; i++) {
-      expect(partyTimes[i] - partyTimes[i - 1])
-        .toBeGreaterThanOrEqual(EMISSION_CONFIG.refractorySeconds - 1e-9);
+      expect(partyTimes[i] - partyTimes[i - 1]).toBeGreaterThanOrEqual(
+        EMISSION_CONFIG.refractorySeconds - 1e-9,
+      );
     }
   });
 });
@@ -608,8 +661,9 @@ describe('mana emission', () => {
 
 describe('element discovery', () => {
   it('every element has at least one concrete, wired source', () => {
-    expect(Object.keys(ELEMENT_DISCOVERY_SOURCES).sort())
-      .toEqual(COMBINE_ELEMENTS.map((e) => e.id).sort());
+    expect(Object.keys(ELEMENT_DISCOVERY_SOURCES).sort()).toEqual(
+      COMBINE_ELEMENTS.map((e) => e.id).sort(),
+    );
     const itemIds = new Set(ITEM_CATALOG.map((i) => i.id));
     const delvingKinds = new Set(Object.keys(DISCOVERY_LABELS));
     const roomKinds = new Set(BUILD_OPTIONS.map((o) => o.kind));
@@ -622,8 +676,10 @@ describe('element discovery', () => {
         expect(source.label.length).toBeGreaterThan(0);
         if (source.kind === 'absorb') expect(itemIds.has(source.id), source.id).toBe(true);
         if (source.kind === 'delving') expect(delvingKinds.has(source.id), source.id).toBe(true);
-        if (source.kind === 'room') expect(roomKinds.has(source.id as Room['kind']), source.id).toBe(true);
-        if (source.kind === 'monster') expect(species.has(source.id as Monster['species']), source.id).toBe(true);
+        if (source.kind === 'room')
+          expect(roomKinds.has(source.id as Room['kind']), source.id).toBe(true);
+        if (source.kind === 'monster')
+          expect(species.has(source.id as Monster['species']), source.id).toBe(true);
         if (source.kind === 'resonance') expect(vectorIds.has(source.id), source.id).toBe(true);
       }
     }
@@ -632,7 +688,14 @@ describe('element discovery', () => {
   it('discovery via absorbing an item', () => {
     const engine = fixtureEngine(42, {
       inventory: [
-        { id: 'scrap_iron', name: 'Scrap Iron', tags: ['iron', 'metal'], manaValue: 6, dpValue: 3, count: 1 },
+        {
+          id: 'scrap_iron',
+          name: 'Scrap Iron',
+          tags: ['iron', 'metal'],
+          manaValue: 6,
+          dpValue: 3,
+          count: 1,
+        },
       ],
     });
     expect(engine.getState().discoveredElements).toEqual([]);
@@ -643,9 +706,12 @@ describe('element discovery', () => {
     expect(state.discoveredElements).toEqual(['iron']);
     expect(state.memoryTags).toContain('discovered_iron');
     expect(state.stats.elementsDiscovered).toBe(1);
-    expect(state.recentEvents.some(
-      (e) => e.type === 'element_discovered' && /Discovered: Iron — now combinable/.test(e.message),
-    )).toBe(true);
+    expect(
+      state.recentEvents.some(
+        (e) =>
+          e.type === 'element_discovered' && /Discovered: Iron — now combinable/.test(e.message),
+      ),
+    ).toBe(true);
     expect(state.eventLog.some((e) => /Discovered: Iron — now combinable/.test(e.text))).toBe(true);
   });
 
@@ -680,15 +746,25 @@ describe('element discovery', () => {
 
   it('discovery via meeting an intruder, a storylet tag, and resonance', async () => {
     const paladin = fixtureCharacter({ id: 'pal', name: 'Pal', role: 'Paladin Inquisitor' });
-    const engine = fixtureEngine(42, { mana: 900, dp: 100, threat: 40, dungeonDiscovered: true }, paladin);
+    const engine = fixtureEngine(
+      42,
+      { mana: 900, dp: 100, threat: 40, dungeonDiscovered: true },
+      paladin,
+    );
     expect(tickUntil(engine, (s) => s.intruders.some((i) => i.alive))).toBe(true);
     expect(engine.getState().discoveredElements).toContain('holy_water');
 
     const bardStorylet = fixtureStorylet({
       default_effects: {
-        mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-        world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: ['bard_song'],
-        items_absorbed: [], events_summary_line: '',
+        mana_change: 0,
+        dp_change: 0,
+        npc_suspicion_delta: 0,
+        npc_trust_delta: 0,
+        world_threat_delta: 0,
+        affinity_deltas: {},
+        new_memory_tags: ['bard_song'],
+        items_absorbed: [],
+        events_summary_line: '',
       },
     });
     const storyEngine = fixtureEngine(42, undefined, fixtureCharacter(), bardStorylet);
@@ -712,10 +788,12 @@ describe('element discovery', () => {
     // The validation path itself gates when discoveries are provided,
     // and stays a pure recipe check when they are not.
     expect(validateCombination(['iron', 'gravity_rune'], undefined, []).ok).toBe(false);
-    expect(validateCombination(['iron', 'gravity_rune'], undefined, ['iron']).reason)
-      .toMatch(/Gravity Rune is undiscovered/);
-    expect(validateCombination(['iron', 'gravity_rune'], undefined, ['iron', 'gravity_rune']).ok)
-      .toBe(true);
+    expect(validateCombination(['iron', 'gravity_rune'], undefined, ['iron']).reason).toMatch(
+      /Gravity Rune is undiscovered/,
+    );
+    expect(
+      validateCombination(['iron', 'gravity_rune'], undefined, ['iron', 'gravity_rune']).ok,
+    ).toBe(true);
     expect(validateCombination(['iron', 'gravity_rune']).ok).toBe(true);
 
     // Discover both in play (corridor -> iron, ancient ruins -> gravity
@@ -740,9 +818,10 @@ describe('element discovery', () => {
     for (const outcome of outcomes) {
       let seed = 1;
       while (
-        discoveryForCell(seed, 1, 0) !== outcome
-        || !fixtureEngine(seed, { mana: 200, dp: 100 }).canBuildAt('build_corridor', 1, 0).ok
-      ) seed += 1;
+        discoveryForCell(seed, 1, 0) !== outcome ||
+        !fixtureEngine(seed, { mana: 200, dp: 100 }).canBuildAt('build_corridor', 1, 0).ok
+      )
+        seed += 1;
       const engine = fixtureEngine(seed, { mana: 200, dp: 100 });
       expect(engine.buildAt('build_corridor', 1, 0).ok, outcome).toBe(true);
       tickSeconds(engine, 15);
@@ -764,8 +843,13 @@ describe('element discovery', () => {
       dp: 100,
       inventory: [
         {
-          id: 'spore_cluster', name: 'Spore Cluster', tags: ['spore', 'fungus'],
-          manaValue: 10, dpValue: 4, blueprint: 'fungal_cavern', count: 1,
+          id: 'spore_cluster',
+          name: 'Spore Cluster',
+          tags: ['spore', 'fungus'],
+          manaValue: 10,
+          dpValue: 4,
+          blueprint: 'fungal_cavern',
+          count: 1,
         },
       ],
     });

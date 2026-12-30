@@ -52,7 +52,9 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'triangle', from: 1280, to: 1960, start: 0.12, dur: 0.28, gain: 0.1 },
       { type: 'sine', from: 1568, start: 0.3, dur: 0.4, gain: 0.08 },
     ],
-    noise: [{ start: 0, dur: 0.3, gain: 0.05, filterFreq: 900, filterType: 'bandpass', sweepTo: 3200 }],
+    noise: [
+      { start: 0, dur: 0.3, gain: 0.05, filterFreq: 900, filterType: 'bandpass', sweepTo: 3200 },
+    ],
   },
   build: {
     tones: [
@@ -60,7 +62,9 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'square', from: 196, start: 0.18, dur: 0.12, gain: 0.07 },
       { type: 'square', from: 262, start: 0.32, dur: 0.16, gain: 0.07 },
     ],
-    noise: [{ start: 0, dur: 0.5, gain: 0.16, filterFreq: 240, filterType: 'lowpass', sweepTo: 90 }],
+    noise: [
+      { start: 0, dur: 0.5, gain: 0.16, filterFreq: 240, filterType: 'lowpass', sweepTo: 90 },
+    ],
   },
   spawn: {
     tones: [
@@ -68,18 +72,24 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'square', from: 780, to: 1040, start: 0.1, dur: 0.1, gain: 0.08 },
       { type: 'triangle', from: 1560, start: 0.2, dur: 0.22, gain: 0.1 },
     ],
-    noise: [{ start: 0, dur: 0.18, gain: 0.04, filterFreq: 1400, filterType: 'bandpass', sweepTo: 2400 }],
+    noise: [
+      { start: 0, dur: 0.18, gain: 0.04, filterFreq: 1400, filterType: 'bandpass', sweepTo: 2400 },
+    ],
   },
   hit: {
     tones: [{ type: 'square', from: 160, to: 70, start: 0, dur: 0.16, gain: 0.2 }],
-    noise: [{ start: 0, dur: 0.14, gain: 0.22, filterFreq: 1800, filterType: 'lowpass', sweepTo: 300 }],
+    noise: [
+      { start: 0, dur: 0.14, gain: 0.22, filterFreq: 1800, filterType: 'lowpass', sweepTo: 300 },
+    ],
   },
   death: {
     tones: [
       { type: 'sawtooth', from: 392, to: 98, start: 0, dur: 0.7, gain: 0.12 },
       { type: 'triangle', from: 196, to: 65, start: 0.05, dur: 0.75, gain: 0.14 },
     ],
-    noise: [{ start: 0.1, dur: 0.5, gain: 0.05, filterFreq: 600, filterType: 'lowpass', sweepTo: 140 }],
+    noise: [
+      { start: 0.1, dur: 0.5, gain: 0.05, filterFreq: 600, filterType: 'lowpass', sweepTo: 140 },
+    ],
   },
   combo: {
     tones: [
@@ -113,14 +123,25 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'sine', from: 294, start: 0.18, dur: 0.9, gain: 0.07 },
       { type: 'triangle', from: 588, to: 587, start: 0.42, dur: 0.7, gain: 0.045 },
     ],
-    noise: [{ start: 0, dur: 0.9, gain: 0.02, filterFreq: 420, filterType: 'bandpass', sweepTo: 900 }],
+    noise: [
+      { start: 0, dur: 0.9, gain: 0.02, filterFreq: 420, filterType: 'bandpass', sweepTo: 900 },
+    ],
   },
   resonance_verb: {
     tones: [
       { type: 'triangle', from: 392, to: 784, start: 0, dur: 0.55, gain: 0.11 },
       { type: 'sine', from: 1175, start: 0.22, dur: 0.6, gain: 0.06 },
     ],
-    noise: [{ start: 0.05, dur: 0.5, gain: 0.03, filterFreq: 1800, filterType: 'bandpass', sweepTo: 3400 }],
+    noise: [
+      {
+        start: 0.05,
+        dur: 0.5,
+        gain: 0.03,
+        filterFreq: 1800,
+        filterType: 'bandpass',
+        sweepTo: 3400,
+      },
+    ],
   },
   // Kinetic shockwave: dust thump — sub sine drop + gritty low noise.
   shockwave: {
@@ -141,7 +162,9 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'sawtooth', from: 147, to: 147, start: 0.08, dur: 1.5, gain: 0.07 },
       { type: 'triangle', from: 196, to: 196, start: 0.16, dur: 1.3, gain: 0.06 },
     ],
-    noise: [{ start: 0, dur: 1.4, gain: 0.03, filterFreq: 700, filterType: 'bandpass', sweepTo: 420 }],
+    noise: [
+      { start: 0, dur: 1.4, gain: 0.03, filterFreq: 700, filterType: 'bandpass', sweepTo: 420 },
+    ],
   },
   // Core migration rumble: the dungeon rearranging its heart.
   rumble: {
@@ -158,7 +181,9 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
       { type: 'sine', from: 2349, to: 2637, start: 0.16, dur: 0.7, gain: 0.035 },
       { type: 'triangle', from: 1047, start: 0.05, dur: 0.9, gain: 0.04 },
     ],
-    noise: [{ start: 0, dur: 0.85, gain: 0.025, filterFreq: 4200, filterType: 'bandpass', sweepTo: 6800 }],
+    noise: [
+      { start: 0, dur: 0.85, gain: 0.025, filterFreq: 4200, filterType: 'bandpass', sweepTo: 6800 },
+    ],
   },
 };
 
@@ -169,10 +194,8 @@ export class DungeonAudio {
   private muted = false;
   private unavailable = false;
 
-  constructor() {
-    // Intentionally lazy: creating an AudioContext before a user gesture
-    // leaves it suspended and logs warnings. resume() does the real init.
-  }
+  // Intentionally lazy: creating an AudioContext before a user gesture
+  // leaves it suspended and logs warnings. resume() does the real init.
 
   /** Create/resume the context. Call from a user-gesture handler. */
   resume(): void {
@@ -243,10 +266,7 @@ export class DungeonAudio {
       const t0 = now + noise.start;
       filter.frequency.setValueAtTime(noise.filterFreq, t0);
       if (noise.sweepTo !== undefined) {
-        filter.frequency.exponentialRampToValueAtTime(
-          Math.max(30, noise.sweepTo),
-          t0 + noise.dur,
-        );
+        filter.frequency.exponentialRampToValueAtTime(Math.max(30, noise.sweepTo), t0 + noise.dur);
       }
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, t0);
@@ -263,9 +283,8 @@ export class DungeonAudio {
     if (this.unavailable) return null;
     const Ctor =
       typeof window !== 'undefined'
-        ? window.AudioContext ??
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext
+        ? (window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
         : undefined;
     if (!Ctor) {
       this.unavailable = true;

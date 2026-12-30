@@ -31,13 +31,14 @@
  * Diegetic feedback lives in DungeonScene; resonant verbs are keyboard
  * Shift+1..5 in InWorldControls. No numeric resonance UI anywhere.
  */
-import { createSystem, World } from '@iwsdk/core';
+
 import projectOptions from 'virtual:iwsdk-project';
+import { createSystem, World } from '@iwsdk/core';
 import { createGameEngine } from './game/engine.js';
 import { DungeonCoreState } from './game-state-component.js';
+import { DungeonAudio } from './scene/audio.js';
 import { DungeonScene } from './scene/dungeonScene.js';
 import { InWorldControls } from './scene/inWorldControls.js';
-import { DungeonAudio } from './scene/audio.js';
 import { mountMinimalOverlay } from './ui/minimalOverlay.js';
 
 const engine = createGameEngine({ seed: Date.now() & 0xffff });
@@ -69,11 +70,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
     stateEntity.setValue(DungeonCoreState, 'paused', s.paused);
     stateEntity.setValue(DungeonCoreState, 'infamy', s.infamy);
     stateEntity.setValue(DungeonCoreState, 'rooms', s.rooms.length);
-    stateEntity.setValue(
-      DungeonCoreState,
-      'lockedRooms',
-      s.rooms.filter((r) => r.locked).length,
-    );
+    stateEntity.setValue(DungeonCoreState, 'lockedRooms', s.rooms.filter((r) => r.locked).length);
   };
   syncState();
   engine.subscribe(syncState);
@@ -103,8 +100,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
   if (hudRoot) {
     mountMinimalOverlay(hudRoot, engine, {
       onEnterXR: enterXR,
-      onSpeak: () =>
-        controls.noteAction('speak', ['speak', 'whisper_box'], ['intruder']),
+      onSpeak: () => controls.noteAction('speak', ['speak', 'whisper_box'], ['intruder']),
       onCue: (cue) => {
         audio.resume();
         if (cue === 'mute') audio.setMuted(true);

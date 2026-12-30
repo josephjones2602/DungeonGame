@@ -5,7 +5,9 @@ import { resolveCombination, validateCombination } from '../src/game/combination
 describe('validateCombination', () => {
   it('accepts a compatible pair and triple', () => {
     expect(validateCombination(['explosive_spore', 'gold_coin_pile']).ok).toBe(true);
-    expect(validateCombination(['explosive_spore', 'gold_coin_pile', 'greed_trigger']).ok).toBe(true);
+    expect(validateCombination(['explosive_spore', 'gold_coin_pile', 'greed_trigger']).ok).toBe(
+      true,
+    );
     expect(validateCombination(['iron', 'gravity_rune']).ok).toBe(true); // shared: structure
   });
 

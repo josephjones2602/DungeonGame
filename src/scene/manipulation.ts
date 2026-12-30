@@ -47,12 +47,7 @@ export type ManipulateKind =
   | 'decoration'
   | 'drop';
 
-export type ClickKind =
-  | ManipulateKind
-  | 'ghost'
-  | 'tablet'
-  | 'station'
-  | 'statPanel';
+export type ClickKind = ManipulateKind | 'ghost' | 'tablet' | 'station' | 'statPanel';
 
 export type ClickAction =
   | 'command'
@@ -94,9 +89,7 @@ export function clickActionFor(kind: ClickKind, tool: ToolId): ClickAction {
     case 'gate':
       return tool === 'trap' ? 'place-trap' : 'gate-cycle';
     case 'room':
-      return tool === 'speak' || tool === 'voice' || tool === 'pause'
-        ? 'harvest'
-        : 'apply-tool';
+      return tool === 'speak' || tool === 'voice' || tool === 'pause' ? 'harvest' : 'apply-tool';
     case 'discovery':
       return tool === 'combine' ? 'fire-combine' : 'harvest';
     case 'core':
@@ -122,14 +115,31 @@ export function clickActionFor(kind: ClickKind, tool: ToolId): ClickAction {
 
 /** Every click kind the scene/controls must wire (audit list). */
 export const CLICK_KINDS: readonly ClickKind[] = [
-  'monster', 'adventurer', 'trap', 'gate', 'room', 'discovery', 'core',
-  'entrance', 'item', 'decoration', 'ghost', 'tablet', 'station', 'drop',
+  'monster',
+  'adventurer',
+  'trap',
+  'gate',
+  'room',
+  'discovery',
+  'core',
+  'entrance',
+  'item',
+  'decoration',
+  'ghost',
+  'tablet',
+  'station',
+  'drop',
   'statPanel',
 ];
 
 /** Tutorial station ids (engine contract). */
 export const TUTORIAL_STATIONS = [
-  'dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate',
+  'dig',
+  'absorb',
+  'trap',
+  'speak',
+  'stat_screen',
+  'manipulate',
 ] as const;
 export type TutorialStationId = (typeof TUTORIAL_STATIONS)[number];
 

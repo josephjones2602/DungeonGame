@@ -1,0 +1,64 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "files": {
+    "includes": [
+      "src/**",
+      "tests/**",
+      "scripts/**",
+      "server/**",
+      "vite.config.ts",
+      "biome.jsonc",
+      "package.json",
+      "tsconfig.json",
+      "iwsdk.config.json",
+      // Data/scene JSON is authored content, not code; never reformat it.
+      "!!src/data",
+      "!!public",
+      "!!dist",
+      "!!node_modules",
+      "!!package-lock.json",
+      // Markdown (incl. generated IWSDK guidance) is prose, not code.
+      "!!**/*.md"
+    ]
+  },
+  // Formatter settings match the codebase's prevailing style as measured
+  // before adoption: 2-space indent, single quotes, semicolons, trailing
+  // commas, always-parenthesized arrow params, ~100-column lines.
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "arrowParentheses": "always",
+      "bracketSpacing": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // The engine/scene use non-null assertions on internally
+        // guaranteed lookups (room/entity/catalog ids the deterministic
+        // state machine itself created). tsc strict mode already guards
+        // the genuinely nullable paths; rewriting ~90 assertions into
+        // runtime checks would add dead branches, not safety.
+        "noNonNullAssertion": "off"
+      }
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}

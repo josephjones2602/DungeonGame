@@ -3,14 +3,8 @@
  * Pure functions over GameState; the engine owns mutation.
  */
 import { storyletResonanceMultiplier } from './resonance';
+import type { CharacterDef, ContextPacket, GameState, Intruder, Storylet } from './types';
 import { AFFINITIES } from './types';
-import type {
-  CharacterDef,
-  ContextPacket,
-  GameState,
-  Intruder,
-  Storylet,
-} from './types';
 
 export function isStoryletEligible(
   storylet: Storylet,
@@ -37,16 +31,15 @@ export function isStoryletEligible(
   if (c.requiredTags?.some((t) => !state.memoryTags.includes(t))) return false;
   if (c.forbiddenTags?.some((t) => state.memoryTags.includes(t))) return false;
   if (c.characterIds && c.characterIds.length > 0) {
-    const present = new Set(
-      state.intruders.filter((i) => i.alive).map((i) => i.characterId),
-    );
+    const present = new Set(state.intruders.filter((i) => i.alive).map((i) => i.characterId));
     if (state.activeCharacterId) present.add(state.activeCharacterId);
     if (!c.characterIds.some((id) => present.has(id))) return false;
   }
   if (c.roomKinds && c.roomKinds.length > 0) {
     if (!c.roomKinds.some((kind) => state.rooms.some((r) => r.kind === kind))) return false;
   }
-  if (c.minMonsters !== undefined && state.monsters.filter((m) => m.alive).length < c.minMonsters) return false;
+  if (c.minMonsters !== undefined && state.monsters.filter((m) => m.alive).length < c.minMonsters)
+    return false;
   if (c.minRooms !== undefined && state.rooms.length < c.minRooms) return false;
   if (c.minKills !== undefined && state.stats.kills < c.minKills) return false;
   return true;
@@ -162,51 +155,97 @@ function factValue(
   const aliveMonsters = state.monsters.filter((m) => m.alive);
   const aliveIntruders = state.intruders.filter((i) => i.alive);
   switch (key) {
-    case 'turn': return state.turn;
-    case 'mana': return state.mana;
-    case 'mana_emission': return Math.round((state.manaEmission ?? 0) * 10) / 10;
-    case 'discovered_elements': return state.discoveredElements?.join(', ') || 'none';
-    case 'dp': case 'dungeon_points': return state.dp;
-    case 'threat': return state.threat;
-    case 'infamy': return state.infamy;
-    case 'core_hp': return state.coreHp;
-    case 'core_level': return state.coreLevel;
-    case 'rooms': case 'room_count': return state.rooms.length;
-    case 'room_kinds': return [...new Set(state.rooms.map((r) => r.kind))].join(', ');
-    case 'monsters': case 'monster_count': return aliveMonsters.length;
-    case 'monster_species': return [...new Set(aliveMonsters.map((m) => m.species))].join(', ') || 'none';
-    case 'boss_count': return aliveMonsters.filter((m) => m.boss).length;
-    case 'intruders': case 'intruder_count': return aliveIntruders.length;
-    case 'kills': return state.stats.kills;
-    case 'kill_count': return state.killCount ?? state.stats.kills;
-    case 'mana_spent': return Math.floor(state.manaSpentTotal ?? 0);
-    case 'dungeon_discovered': return state.dungeonDiscovered ?? false;
-    case 'guild_standing': return state.guild?.standing ?? 0;
-    case 'guild_rules_known': return state.guild?.rulesKnown ?? false;
-    case 'story_chapter': return state.story?.chapter ?? 'Chapter I — Bare Stone';
+    case 'turn':
+      return state.turn;
+    case 'mana':
+      return state.mana;
+    case 'mana_emission':
+      return Math.round((state.manaEmission ?? 0) * 10) / 10;
+    case 'discovered_elements':
+      return state.discoveredElements?.join(', ') || 'none';
+    case 'dp':
+    case 'dungeon_points':
+      return state.dp;
+    case 'threat':
+      return state.threat;
+    case 'infamy':
+      return state.infamy;
+    case 'core_hp':
+      return state.coreHp;
+    case 'core_level':
+      return state.coreLevel;
+    case 'rooms':
+    case 'room_count':
+      return state.rooms.length;
+    case 'room_kinds':
+      return [...new Set(state.rooms.map((r) => r.kind))].join(', ');
+    case 'monsters':
+    case 'monster_count':
+      return aliveMonsters.length;
+    case 'monster_species':
+      return [...new Set(aliveMonsters.map((m) => m.species))].join(', ') || 'none';
+    case 'boss_count':
+      return aliveMonsters.filter((m) => m.boss).length;
+    case 'intruders':
+    case 'intruder_count':
+      return aliveIntruders.length;
+    case 'kills':
+      return state.stats.kills;
+    case 'kill_count':
+      return state.killCount ?? state.stats.kills;
+    case 'mana_spent':
+      return Math.floor(state.manaSpentTotal ?? 0);
+    case 'dungeon_discovered':
+      return state.dungeonDiscovered ?? false;
+    case 'guild_standing':
+      return state.guild?.standing ?? 0;
+    case 'guild_rules_known':
+      return state.guild?.rulesKnown ?? false;
+    case 'story_chapter':
+      return state.story?.chapter ?? 'Chapter I — Bare Stone';
     case 'core_room': {
       const room = state.rooms.find((r) => r.id === state.coreRoomId);
       return room?.name ?? 'Core Chamber';
     }
-    case 'spared': return state.stats.spared;
-    case 'lies_told': return state.stats.liesTold;
-    case 'combos': case 'combinations': return state.combinations.length;
-    case 'dominant_affinity': return dominantAffinity(state);
-    case 'unlocked_verbs': return state.unlockedVerbs.join(', ') || 'none';
-    case 'player_habit_1': return state.resonance?.habits[0] ?? 'none';
-    case 'player_habit_2': return state.resonance?.habits[1] ?? 'none';
-    case 'player_habits': return state.resonance?.habits.join(', ') || 'none';
-    case 'locked_paths': return state.lockedPaths.join(', ') || 'none';
-    case 'blueprints': return state.blueprints.join(', ') || 'none';
-    case 'memory_tags': return state.memoryTags.join(', ') || 'none';
-    case 'inventory': return state.inventory.map((i) => `${i.id} x${i.count}`).join(', ') || 'empty';
-    case 'character_name': return character?.name ?? intruder?.name ?? 'unknown';
-    case 'character_role': return character?.role ?? intruder?.role ?? 'unknown';
-    case 'intruder_hp': return intruder?.hp ?? 'unknown';
-    case 'intruder_suspicion': return intruder?.suspicion ?? 'unknown';
-    case 'intruder_trust': return intruder?.trust ?? 'unknown';
-    case 'intruder_fear': return intruder?.fear ?? 'unknown';
-    case 'intruder_greed': return intruder?.greed ?? 'unknown';
+    case 'spared':
+      return state.stats.spared;
+    case 'lies_told':
+      return state.stats.liesTold;
+    case 'combos':
+    case 'combinations':
+      return state.combinations.length;
+    case 'dominant_affinity':
+      return dominantAffinity(state);
+    case 'unlocked_verbs':
+      return state.unlockedVerbs.join(', ') || 'none';
+    case 'player_habit_1':
+      return state.resonance?.habits[0] ?? 'none';
+    case 'player_habit_2':
+      return state.resonance?.habits[1] ?? 'none';
+    case 'player_habits':
+      return state.resonance?.habits.join(', ') || 'none';
+    case 'locked_paths':
+      return state.lockedPaths.join(', ') || 'none';
+    case 'blueprints':
+      return state.blueprints.join(', ') || 'none';
+    case 'memory_tags':
+      return state.memoryTags.join(', ') || 'none';
+    case 'inventory':
+      return state.inventory.map((i) => `${i.id} x${i.count}`).join(', ') || 'empty';
+    case 'character_name':
+      return character?.name ?? intruder?.name ?? 'unknown';
+    case 'character_role':
+      return character?.role ?? intruder?.role ?? 'unknown';
+    case 'intruder_hp':
+      return intruder?.hp ?? 'unknown';
+    case 'intruder_suspicion':
+      return intruder?.suspicion ?? 'unknown';
+    case 'intruder_trust':
+      return intruder?.trust ?? 'unknown';
+    case 'intruder_fear':
+      return intruder?.fear ?? 'unknown';
+    case 'intruder_greed':
+      return intruder?.greed ?? 'unknown';
     case 'intruder_room': {
       const room = state.rooms.find((r) => r.id === intruder?.roomId);
       return room?.name ?? 'unknown';

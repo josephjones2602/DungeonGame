@@ -23,13 +23,7 @@
  * still renders if the engine half lands later. Pure module (no Three,
  * no DOM) so tests can pin the helpers.
  */
-import type {
-  ActionResult,
-  DigHint,
-  GameEngine,
-  GameState,
-  Room,
-} from '../game/types.js';
+import type { ActionResult, DigHint, GameEngine, GameState, Room } from '../game/types.js';
 
 export interface CellRef {
   x: number;
@@ -39,8 +33,7 @@ export interface CellRef {
 /** Vertical drop between stacked floors, metres. Walls are 4.5m tall. */
 export const FLOOR_DROP = 7;
 
-const finite = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isFinite(v);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /* ------------------------------------------------------------------ */
 /* Rooms: floor + footprint                                            */
@@ -165,8 +158,7 @@ interface StateContract {
   bossGate?: BossGateLike | null;
 }
 
-const stateContract = (state: GameState): StateContract =>
-  state as GameState & StateContract;
+const stateContract = (state: GameState): StateContract => state as GameState & StateContract;
 
 /** Plot drops still lying in the dungeon (collected ones disappear). */
 export function droppedItemsOf(state: GameState): DroppedItemLike[] {
@@ -272,12 +264,7 @@ export interface FootprintLike {
 }
 
 interface EngineContract {
-  canBuildAt?: (
-    optionId: string,
-    x: number,
-    z: number,
-    opts?: BuildOpts,
-  ) => BuildCheck;
+  canBuildAt?: (optionId: string, x: number, z: number, opts?: BuildOpts) => BuildCheck;
   buildAt?: (
     optionId: string,
     x: number,
@@ -294,9 +281,7 @@ interface EngineContract {
     z: number,
     opts?: BuildOpts,
   ) => FootprintLike | CellRef[] | null;
-  roomEditable?: (
-    roomId: string,
-  ) => { editable: boolean; reason?: string; depth?: number } | null;
+  roomEditable?: (roomId: string) => { editable: boolean; reason?: string; depth?: number } | null;
   designateBossRoom?: (roomId: string) => ActionResult;
   buildStairDown?: (roomId: string) => ActionResult;
   manipulate?: (target: {
@@ -307,14 +292,10 @@ interface EngineContract {
   }) => ActionResult;
 }
 
-const engineContract = (engine: GameEngine): EngineContract =>
-  engine as unknown as EngineContract;
+const engineContract = (engine: GameEngine): EngineContract => engine as unknown as EngineContract;
 
 /** Normalise any footprint-shaped value to absolute cells. */
-export function normalizeFootprint(
-  raw: unknown,
-  anchor: CellRef,
-): CellRef[] {
+export function normalizeFootprint(raw: unknown, anchor: CellRef): CellRef[] {
   const list = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object'
@@ -442,10 +423,7 @@ export function engineRoomEditable(
   }
 }
 
-export function engineDesignateBoss(
-  engine: GameEngine,
-  roomId: string,
-): ActionResult | null {
+export function engineDesignateBoss(engine: GameEngine, roomId: string): ActionResult | null {
   try {
     return engineContract(engine).designateBossRoom?.(roomId) ?? null;
   } catch {
@@ -453,10 +431,7 @@ export function engineDesignateBoss(
   }
 }
 
-export function engineBuildStair(
-  engine: GameEngine,
-  roomId: string,
-): ActionResult | null {
+export function engineBuildStair(engine: GameEngine, roomId: string): ActionResult | null {
   try {
     return engineContract(engine).buildStairDown?.(roomId) ?? null;
   } catch {

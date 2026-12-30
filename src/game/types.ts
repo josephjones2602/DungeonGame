@@ -154,14 +154,7 @@ export interface Room {
 }
 
 export type MonsterSpecies =
-  | 'slime'
-  | 'skeleton'
-  | 'spider'
-  | 'goblin'
-  | 'mimic'
-  | 'spore_priest'
-  | 'gargoyle'
-  | 'wraith';
+  'slime' | 'skeleton' | 'spider' | 'goblin' | 'mimic' | 'spore_priest' | 'gargoyle' | 'wraith';
 
 export interface Monster {
   id: string;
@@ -202,13 +195,7 @@ export interface Monster {
 export type MonsterCommand = 'guard' | 'follow' | 'hunt';
 
 export type EmotionalState =
-  | 'wary'
-  | 'terrified'
-  | 'greedy'
-  | 'suspicious'
-  | 'hostile'
-  | 'intrigued'
-  | 'dead';
+  'wary' | 'terrified' | 'greedy' | 'suspicious' | 'hostile' | 'intrigued' | 'dead';
 
 export interface Intruder {
   /** Instance id, unique per visit. */
@@ -368,7 +355,6 @@ export interface GameEvent {
   data?: Record<string, string | number | boolean>;
 }
 
-
 /* ------------------------------------------------------------------ */
 /* Total Behavioral Resonance (src/game/resonance.ts)                  */
 /* ------------------------------------------------------------------ */
@@ -436,7 +422,6 @@ export interface ResonanceState {
   mutations: string[];
 }
 
-
 /* ------------------------------------------------------------------ */
 /* Guild, story arc, tutorial (src/game/story.ts)                      */
 /* ------------------------------------------------------------------ */
@@ -472,8 +457,7 @@ export interface StoryState {
   beatsFired: string[];
 }
 
-export type TutorialStationId =
-  | 'dig' | 'absorb' | 'trap' | 'speak' | 'stat_screen' | 'manipulate';
+export type TutorialStationId = 'dig' | 'absorb' | 'trap' | 'speak' | 'stat_screen' | 'manipulate';
 
 export interface TutorialState {
   active: boolean;
@@ -750,8 +734,17 @@ export interface ActionResult {
 /** Click-manipulate-everything target (engine.manipulate). */
 export interface ManipulateTarget {
   kind:
-    | 'monster' | 'adventurer' | 'trap' | 'gate' | 'room'
-    | 'discovery' | 'core' | 'entrance' | 'item' | 'decoration' | 'drop';
+    | 'monster'
+    | 'adventurer'
+    | 'trap'
+    | 'gate'
+    | 'room'
+    | 'discovery'
+    | 'core'
+    | 'entrance'
+    | 'item'
+    | 'decoration'
+    | 'drop';
   id?: string;
   roomId?: string;
   action?: string;
@@ -798,9 +791,7 @@ export interface GameEngine {
    * Empty cells adjacent to ready rooms, each with its dig hint and
    * floor. With no floor argument, cells on every unlocked floor.
    */
-  candidateCells(
-    floor?: number,
-  ): Array<{ x: number; z: number; floor: number; hint: DigHint }>;
+  candidateCells(floor?: number): Array<{ x: number; z: number; floor: number; hint: DigHint }>;
   /**
    * Deterministic footprint preview: exactly what buildAt would
    * excavate for the same (optionId, x, z, opts), with area-scaled
@@ -844,10 +835,7 @@ export interface GameEngine {
   spawnMonster(species: MonsterSpecies, roomId?: string): ActionResult;
   submitPlayerInput(text: string): Promise<ActionResult>;
   quickReply(outcome: string): Promise<ActionResult>;
-  combine(
-    elementIds: string[],
-    roomId?: string,
-  ): ActionResult & { result?: CombinationResult };
+  combine(elementIds: string[], roomId?: string): ActionResult & { result?: CombinationResult };
   promoteBoss(monsterId: string): ActionResult;
   setAiMode(mode: 'mock' | 'live'): void;
   /** Feed one behavior observation into Total Behavioral Resonance. */

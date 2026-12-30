@@ -1,29 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOSS_ROOM_MIN_CELLS,
-  MIN_ROOM_AREA_M2,
-  PLOT_FRAGMENTS,
   createGameEngine,
   dungeonLevelForManaSpent,
   levelRequiredForFloor,
+  MIN_ROOM_AREA_M2,
+  PLOT_FRAGMENTS,
   partyStrengthFor,
   pickPlotFragment,
   scaledBuildCost,
   threatScaling,
 } from '../src/game/engine';
 import { buildStatScreen } from '../src/game/statScreen';
+import type { GameEngine, GameState, Intruder, Monster, Room } from '../src/game/types';
 import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
   TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
-} from '../src/game/types';
-import type {
-  GameEngine,
-  GameState,
-  Intruder,
-  Monster,
-  Room,
 } from '../src/game/types';
 
 /* ------------------------------------------------------------------ */
@@ -57,10 +51,31 @@ function room(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' |
  */
 function chainRooms(): Room[] {
   return [
-    room({ id: CORE_ROOM_ID, kind: 'core_chamber', name: 'Core Chamber', x: 0, z: 0, tags: ['core'] }),
+    room({
+      id: CORE_ROOM_ID,
+      kind: 'core_chamber',
+      name: 'Core Chamber',
+      x: 0,
+      z: 0,
+      tags: ['core'],
+    }),
     room({ id: TUNNEL_ROOM_ID, kind: 'starter_tunnel', name: 'Starter Tunnel', x: 0, z: -1 }),
-    room({ id: ENTRANCE_ROOM_ID, kind: 'entrance', name: 'Dungeon Entrance', x: 0, z: -2, locked: true }),
-    room({ id: TUTORIAL_ROOM_ID, kind: 'tutorial', name: 'Practice Alcove', x: -1, z: -1, locked: true }),
+    room({
+      id: ENTRANCE_ROOM_ID,
+      kind: 'entrance',
+      name: 'Dungeon Entrance',
+      x: 0,
+      z: -2,
+      locked: true,
+    }),
+    room({
+      id: TUTORIAL_ROOM_ID,
+      kind: 'tutorial',
+      name: 'Practice Alcove',
+      x: -1,
+      z: -1,
+      locked: true,
+    }),
     room({ id: 'room_a', kind: 'corridor', name: 'Room A', x: 1, z: 0 }),
     room({ id: 'room_b', kind: 'corridor', name: 'Room B', x: 2, z: 0 }),
     room({ id: 'room_c', kind: 'corridor', name: 'Room C', x: 3, z: 0 }),
@@ -279,7 +294,11 @@ describe('depth-based editing', () => {
     expect(shallow.message).toMatch(/between you and the entrance/i);
     // Digging beyond room C (depth 5 -> 6) is allowed.
     let dug: ReturnType<typeof engine.buildAt> | null = null;
-    for (const [x, z] of [[4, 0], [3, 1], [3, -1]] as const) {
+    for (const [x, z] of [
+      [4, 0],
+      [3, 1],
+      [3, -1],
+    ] as const) {
       for (let reroll = 0; reroll < 30 && !dug?.ok; reroll++) {
         dug = engine.buildAt('build_corridor', x, z, { reroll });
       }
@@ -313,7 +332,9 @@ describe('dungeon level and threat', () => {
     const state = engine.getState();
     expect(state.dungeonLevel).toBe(2);
     expect(state.recentEvents.some((e) => e.type === 'dungeon_level_up')).toBe(true);
-    const all = buildStatScreen(state).sections.flatMap((s) => s.lines).join('\n');
+    const all = buildStatScreen(state)
+      .sections.flatMap((s) => s.lines)
+      .join('\n');
     expect(all).toMatch(/Dungeon level: 2/);
     expect(all).toMatch(/threat level 2/);
   });
@@ -352,17 +373,32 @@ describe('dungeon level and threat', () => {
   it('arriving parties are threat level = dungeon level exactly', () => {
     const engine = createGameEngine({
       seed: 42,
-      characters: [{
-        id: 'leader_fixture', name: 'Wren Fixture', role: 'Guild Scout',
-        archetype: 'Surveyor', faction: 'Concord',
-        visual_preset: { body: '#fff', accent: '#000', gear: 'compass', silhouette: 'scout' },
-        persona: 'Maps.', speech_style: 'Precise.', few_shot_lines: ['Down.'],
-        base_weight: 10, appearance_modifiers: [],
-        fear: 10, greed: 20, suspicion: 30, trust: 40, loyalty: 10, alive: true,
-      }],
+      characters: [
+        {
+          id: 'leader_fixture',
+          name: 'Wren Fixture',
+          role: 'Guild Scout',
+          archetype: 'Surveyor',
+          faction: 'Concord',
+          visual_preset: { body: '#fff', accent: '#000', gear: 'compass', silhouette: 'scout' },
+          persona: 'Maps.',
+          speech_style: 'Precise.',
+          few_shot_lines: ['Down.'],
+          base_weight: 10,
+          appearance_modifiers: [],
+          fear: 10,
+          greed: 20,
+          suspicion: 30,
+          trust: 40,
+          loyalty: 10,
+          alive: true,
+        },
+      ],
       storylets: [],
       initialOverrides: {
-        mana: 2000, dp: 500, threat: 80,
+        mana: 2000,
+        dp: 500,
+        threat: 80,
         manaSpentTotal: 1000, // dungeon level 6
         dungeonDiscovered: true,
       },
@@ -410,14 +446,16 @@ describe('plot drops', () => {
   function massacreEngine(seed: number, count: number): GameEngine {
     const intruders = Array.from({ length: count }, () =>
       intruder({
-        roomId: 'room_b', hp: 1, maxHp: 1,
-        threatLevel: 2, partyStrength: 41, partyName: 'The Doomed Ledger-Keepers',
-      }));
-    const monsters = Array.from({ length: count }, () => monster({ roomId: 'room_b' }));
-    return engineWith(
-      { intruders, monsters, guild: { inspectorVisited: true } },
-      seed,
+        roomId: 'room_b',
+        hp: 1,
+        maxHp: 1,
+        threatLevel: 2,
+        partyStrength: 41,
+        partyName: 'The Doomed Ledger-Keepers',
+      }),
     );
+    const monsters = Array.from({ length: count }, () => monster({ roomId: 'room_b' }));
+    return engineWith({ intruders, monsters, guild: { inspectorVisited: true } }, seed);
   }
 
   it('30% of the dead drop a fragment, seeded and statistical', () => {
@@ -450,8 +488,9 @@ describe('plot drops', () => {
     const b = massacreEngine(99, 24);
     tickSeconds(a, 3);
     tickSeconds(b, 3);
-    expect(a.getState().droppedItems.map((d) => d.plotTitle))
-      .toEqual(b.getState().droppedItems.map((d) => d.plotTitle));
+    expect(a.getState().droppedItems.map((d) => d.plotTitle)).toEqual(
+      b.getState().droppedItems.map((d) => d.plotTitle),
+    );
     expect(a.getState().droppedItems.length).toBeGreaterThan(0);
 
     const drop = a.getState().droppedItems[0];
@@ -479,7 +518,9 @@ describe('plot drops', () => {
       expect(state.loreCollection.length).toBeGreaterThanOrEqual(2);
     }
     // Stat screen lore section lists collected fragments.
-    const all = buildStatScreen(a.getState()).sections.flatMap((s) => s.lines).join('\n');
+    const all = buildStatScreen(a.getState())
+      .sections.flatMap((s) => s.lines)
+      .join('\n');
     expect(all).toMatch(/Collected lore/);
     expect(all).toContain(drop.plotTitle);
   });
@@ -492,34 +533,71 @@ describe('plot drops', () => {
 /** Chain plus an imposing 2x2 room at depth 4 (anchor 2,0). */
 function bossRooms(): Room[] {
   return [
-    room({ id: CORE_ROOM_ID, kind: 'core_chamber', name: 'Core Chamber', x: 0, z: 0, tags: ['core'] }),
+    room({
+      id: CORE_ROOM_ID,
+      kind: 'core_chamber',
+      name: 'Core Chamber',
+      x: 0,
+      z: 0,
+      tags: ['core'],
+    }),
     room({ id: TUNNEL_ROOM_ID, kind: 'starter_tunnel', name: 'Starter Tunnel', x: 0, z: -1 }),
-    room({ id: ENTRANCE_ROOM_ID, kind: 'entrance', name: 'Dungeon Entrance', x: 0, z: -2, locked: true }),
-    room({ id: TUTORIAL_ROOM_ID, kind: 'tutorial', name: 'Practice Alcove', x: -1, z: -1, locked: true }),
+    room({
+      id: ENTRANCE_ROOM_ID,
+      kind: 'entrance',
+      name: 'Dungeon Entrance',
+      x: 0,
+      z: -2,
+      locked: true,
+    }),
+    room({
+      id: TUTORIAL_ROOM_ID,
+      kind: 'tutorial',
+      name: 'Practice Alcove',
+      x: -1,
+      z: -1,
+      locked: true,
+    }),
     room({ id: 'room_a', kind: 'corridor', name: 'Room A', x: 1, z: 0 }),
     room({
-      id: 'room_big', kind: 'torchlit_hall', name: 'Great Hall', x: 2, z: 0,
-      cells: [{ x: 2, z: 0 }, { x: 3, z: 0 }, { x: 2, z: 1 }, { x: 3, z: 1 }],
+      id: 'room_big',
+      kind: 'torchlit_hall',
+      name: 'Great Hall',
+      x: 2,
+      z: 0,
+      cells: [
+        { x: 2, z: 0 },
+        { x: 3, z: 0 },
+        { x: 2, z: 1 },
+        { x: 3, z: 1 },
+      ],
       shapeId: 'rectangle_2x2_r0',
     }),
   ];
 }
 
 function bossEngine(overrides: Overrides = {}, seed = 42): GameEngine {
-  return engineWith({
-    rooms: bossRooms(),
-    manaSpentTotal: 800, // dungeon level 5
-    dungeonDiscovered: true,
-    affinities: {
-      Trap_Architecture: 40, Alchemy_Spores: 0, Blood_Slaughter: 10,
-      Psychological_Deception: 0, Arcane_Engineering: 0,
-      Chaos_Synthesis: 0, Dungeon_Ecology: 0,
+  return engineWith(
+    {
+      rooms: bossRooms(),
+      manaSpentTotal: 800, // dungeon level 5
+      dungeonDiscovered: true,
+      affinities: {
+        Trap_Architecture: 40,
+        Alchemy_Spores: 0,
+        Blood_Slaughter: 10,
+        Psychological_Deception: 0,
+        Arcane_Engineering: 0,
+        Chaos_Synthesis: 0,
+        Dungeon_Ecology: 0,
+      },
+      guild: { inspectorVisited: true },
+      // No random parties crashing the fixture: gate locked shut.
+      resonance: { gatekeeper: { mode: 'locked' as const, until: 100000 } },
+      ...overrides,
     },
-    guild: { inspectorVisited: true },
-    // No random parties crashing the fixture: gate locked shut.
-    resonance: { gatekeeper: { mode: 'locked' as const, until: 100000 } },
-    ...overrides,
-  }, seed);
+    seed,
+  );
 }
 
 describe('floors and boss gate', () => {
@@ -538,11 +616,20 @@ describe('floors and boss gate', () => {
 
   it('designation spawns a themed boss and satisfies the gate', () => {
     const engine = bossEngine({
-      combinations: [{
-        id: 'combo_1', name: 'Test Combo', description: '', elementIds: ['iron'],
-        tags: [], manaCost: 1, dpCost: 1, stability: 50, effect: '',
-        affinity: 'Trap_Architecture',
-      }],
+      combinations: [
+        {
+          id: 'combo_1',
+          name: 'Test Combo',
+          description: '',
+          elementIds: ['iron'],
+          tags: [],
+          manaCost: 1,
+          dpCost: 1,
+          stability: 50,
+          effect: '',
+          affinity: 'Trap_Architecture',
+        },
+      ],
       stats: { kills: 25 },
       killCount: 25,
     });
@@ -569,24 +656,39 @@ describe('floors and boss gate', () => {
     expect(boss.maxHp).toBeGreaterThan(80);
     // Idempotent re-designation.
     expect(engine.designateBossRoom('room_big').ok).toBe(true);
-    const all = buildStatScreen(state).sections.flatMap((s) => s.lines).join('\n');
+    const all = buildStatScreen(state)
+      .sections.flatMap((s) => s.lines)
+      .join('\n');
     expect(all).toMatch(/Boss gate: satisfied/);
   });
 
   it('theme follows dominant affinity and kill style; promotes residents', () => {
     const engine = bossEngine({
       affinities: {
-        Trap_Architecture: 0, Alchemy_Spores: 55, Blood_Slaughter: 0,
-        Psychological_Deception: 0, Arcane_Engineering: 0,
-        Chaos_Synthesis: 0, Dungeon_Ecology: 0,
+        Trap_Architecture: 0,
+        Alchemy_Spores: 55,
+        Blood_Slaughter: 0,
+        Psychological_Deception: 0,
+        Arcane_Engineering: 0,
+        Chaos_Synthesis: 0,
+        Dungeon_Ecology: 0,
       },
       stats: { kills: 2, spared: 9 },
       killCount: 2,
-      monsters: [monster({
-        id: 'resident', species: 'slime', name: 'Gloob', stage: 1, boss: false,
-        hp: 18, maxHp: 18, roomId: 'room_big', homeRoomId: 'room_big',
-        pos: { x: 2, z: 0 },
-      })],
+      monsters: [
+        monster({
+          id: 'resident',
+          species: 'slime',
+          name: 'Gloob',
+          stage: 1,
+          boss: false,
+          hp: 18,
+          maxHp: 18,
+          roomId: 'room_big',
+          homeRoomId: 'room_big',
+          pos: { x: 2, z: 0 },
+        }),
+      ],
     });
     expect(engine.designateBossRoom('room_big').ok).toBe(true);
     const state = engine.getState();
@@ -644,8 +746,7 @@ describe('floors and boss gate', () => {
     }
     expect(dug?.ok).toBe(true);
     expect(engine.getState().rooms.find((r) => r.id === dug!.roomId)!.floor).toBe(1);
-    expect(engine.buildAt('build_corridor', 0, 3, { floor: 2 }).message)
-      .toMatch(/not open/i);
+    expect(engine.buildAt('build_corridor', 0, 3, { floor: 2 }).message).toMatch(/not open/i);
     // Boss designation must now be on floor 1.
     expect(engine.designateBossRoom('room_big').message).toMatch(/deepest floor/i);
     // Core migrates deeper on floor 1 after excavation.
@@ -662,30 +763,36 @@ describe('floors and boss gate', () => {
 
   it('adventurers descend the stair toward the core, fighting the boss', () => {
     const engine = bossEngine({
-      intruders: [intruder({
-        roomId: ENTRANCE_ROOM_ID, goal: 'core', hp: 9999, maxHp: 9999,
-        // Enforcement never breaks morale: they fight through.
-        isEnforcement: true,
-        threatLevel: 8, partyName: 'The Descenders', partyStrength: 90,
-      })],
+      intruders: [
+        intruder({
+          roomId: ENTRANCE_ROOM_ID,
+          goal: 'core',
+          hp: 9999,
+          maxHp: 9999,
+          // Enforcement never breaks morale: they fight through.
+          isEnforcement: true,
+          threatLevel: 8,
+          partyName: 'The Descenders',
+          partyStrength: 90,
+        }),
+      ],
     });
     expect(engine.designateBossRoom('room_big').ok).toBe(true);
     expect(engine.buildStairDown('room_big').ok).toBe(true);
     expect(engine.getState().coreRoomId).not.toBe('room_big');
     // The party must fight through the guardian, then descend.
-    const descended = tickUntil(
-      engine,
-      (s) => s.intruders[0].floor === 1,
-      600,
-    );
-    expect(descended, JSON.stringify({
-      intruder: engine.getState().intruders[0],
-      boss: engine.getState().monsters.find((m) => m.isFloorBoss),
-      coreRoomId: engine.getState().coreRoomId,
-      gameOver: engine.getState().gameOver,
-      ending: engine.getState().ending,
-      time: engine.getState().time,
-    })).toBe(true);
+    const descended = tickUntil(engine, (s) => s.intruders[0].floor === 1, 600);
+    expect(
+      descended,
+      JSON.stringify({
+        intruder: engine.getState().intruders[0],
+        boss: engine.getState().monsters.find((m) => m.isFloorBoss),
+        coreRoomId: engine.getState().coreRoomId,
+        gameOver: engine.getState().gameOver,
+        ending: engine.getState().ending,
+        time: engine.getState().time,
+      }),
+    ).toBe(true);
     const state = engine.getState();
     expect(state.intruders[0].alive).toBe(true);
     // While they are below, every floor-0 room is locked and the
@@ -695,49 +802,59 @@ describe('floors and boss gate', () => {
 
   it('a slain floor boss reforms after 60s at a cost', () => {
     const engine = bossEngine({
-      coreHp: 100000, coreMaxHp: 100000, // rivals claw it meanwhile
+      coreHp: 100000,
+      coreMaxHp: 100000, // rivals claw it meanwhile
       monsters: [
         monster({
-          id: 'rival_1', species: 'wraith', name: 'Rival Revenant',
-          faction: 'rival', hp: 9999, maxHp: 9999,
-          roomId: 'room_big', homeRoomId: 'room_big', pos: { x: 2, z: 0 },
+          id: 'rival_1',
+          species: 'wraith',
+          name: 'Rival Revenant',
+          faction: 'rival',
+          hp: 9999,
+          maxHp: 9999,
+          roomId: 'room_big',
+          homeRoomId: 'room_big',
+          pos: { x: 2, z: 0 },
         }),
         monster({
-          id: 'rival_2', species: 'skeleton', name: 'Rival Thrall',
-          faction: 'rival', hp: 9999, maxHp: 9999,
-          roomId: 'room_big', homeRoomId: 'room_big', pos: { x: 2, z: 0 },
+          id: 'rival_2',
+          species: 'skeleton',
+          name: 'Rival Thrall',
+          faction: 'rival',
+          hp: 9999,
+          maxHp: 9999,
+          roomId: 'room_big',
+          homeRoomId: 'room_big',
+          pos: { x: 2, z: 0 },
         }),
       ],
     });
     expect(engine.designateBossRoom('room_big').ok).toBe(true);
     const bossId = engine.getState().monsters.find((m) => m.isFloorBoss)!.id;
-    expect(tickUntil(
-      engine,
-      (s) => !s.monsters.find((m) => m.id === bossId)!.alive,
-      300,
-    )).toBe(true);
-    expect(engine.getState().recentEvents
-      .some((e) => e.type === 'floor_boss_slain')).toBe(true);
+    expect(tickUntil(engine, (s) => !s.monsters.find((m) => m.id === bossId)!.alive, 300)).toBe(
+      true,
+    );
+    expect(engine.getState().recentEvents.some((e) => e.type === 'floor_boss_slain')).toBe(true);
     // Reforming takes the full delay.
     tickSeconds(engine, 30);
     expect(engine.getState().monsters.find((m) => m.id === bossId)!.alive).toBe(false);
-    const reformed = tickUntil(
-      engine,
-      (s) => s.monsters.find((m) => m.id === bossId)!.alive,
-      120,
-    );
-    expect(reformed, JSON.stringify({
-      boss: engine.getState().monsters.find((m) => m.id === bossId),
-      mana: engine.getState().mana, dp: engine.getState().dp,
-      gameOver: engine.getState().gameOver, ending: engine.getState().ending,
-      time: engine.getState().time,
-      events: engine.getState().recentEvents.slice(-5),
-    })).toBe(true);
+    const reformed = tickUntil(engine, (s) => s.monsters.find((m) => m.id === bossId)!.alive, 120);
+    expect(
+      reformed,
+      JSON.stringify({
+        boss: engine.getState().monsters.find((m) => m.id === bossId),
+        mana: engine.getState().mana,
+        dp: engine.getState().dp,
+        gameOver: engine.getState().gameOver,
+        ending: engine.getState().ending,
+        time: engine.getState().time,
+        events: engine.getState().recentEvents.slice(-5),
+      }),
+    ).toBe(true);
     const boss = engine.getState().monsters.find((m) => m.id === bossId)!;
     expect(boss.hp).toBe(boss.maxHp);
     expect(boss.roomId).toBe('room_big');
-    expect(engine.getState().recentEvents
-      .some((e) => e.type === 'floor_boss_reformed')).toBe(true);
+    expect(engine.getState().recentEvents.some((e) => e.type === 'floor_boss_reformed')).toBe(true);
   });
 });
 
@@ -788,8 +905,10 @@ describe('random footprints', () => {
     }
     // Reroll changes the shape somewhere.
     const shapes = new Set(
-      Array.from({ length: 12 }, (_, reroll) =>
-        engine.footprintFor('build_corridor', 4, 0, { reroll }).shapeId),
+      Array.from(
+        { length: 12 },
+        (_, reroll) => engine.footprintFor('build_corridor', 4, 0, { reroll }).shapeId,
+      ),
     );
     expect(shapes.size).toBeGreaterThan(1);
     expect(() => engine.footprintFor('build_nope', 0, 0)).toThrow(/unknown/i);

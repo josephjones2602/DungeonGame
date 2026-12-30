@@ -7,16 +7,11 @@
  * No API key ever lives in client code — live mode talks to a same-origin
  * proxy (server/llm-proxy.mjs) that holds the key server-side.
  */
-import { habitCallbackLine } from './resonance';
+
 import { hashString } from '../util';
+import { habitCallbackLine } from './resonance';
+import type { ContextPacket, EmotionalState, NarrativeTurn, StateDeltas, Storylet } from './types';
 import { AFFINITIES } from './types';
-import type {
-  ContextPacket,
-  EmotionalState,
-  NarrativeTurn,
-  StateDeltas,
-  Storylet,
-} from './types';
 
 export interface IntentClassification {
   matchedOutcome: string;
@@ -73,13 +68,45 @@ const OUT_OF_WORLD_PATTERNS: RegExp[] = [
 
 /** Synonyms per outcome-word, for deterministic keyword matching. */
 const SYNONYMS: Record<string, string[]> = {
-  bluff: ['bluff', 'pretend', 'feign', 'fake', 'claim', 'deceive', 'trick', 'lie', 'lying', 'mislead'],
+  bluff: [
+    'bluff',
+    'pretend',
+    'feign',
+    'fake',
+    'claim',
+    'deceive',
+    'trick',
+    'lie',
+    'lying',
+    'mislead',
+  ],
   lie: ['lie', 'lying', 'deceive', 'falsehood', 'untruth', 'mislead', 'bluff'],
   deceive: ['deceive', 'trick', 'mislead', 'fool', 'bluff', 'lie'],
-  threaten: ['threaten', 'threat', 'intimidate', 'scare', 'warn', 'devour', 'doom', 'perish', 'suffer'],
+  threaten: [
+    'threaten',
+    'threat',
+    'intimidate',
+    'scare',
+    'warn',
+    'devour',
+    'doom',
+    'perish',
+    'suffer',
+  ],
   intimidate: ['intimidate', 'threaten', 'scare', 'frighten', 'menace'],
   bribe: ['bribe', 'pay', 'gold', 'coins', 'offer', 'riches', 'treasure', 'reward'],
-  spare: ['spare', 'mercy', 'release', 'free', 'let go', 'let them go', 'let him go', 'let her go', 'forgive', 'pardon'],
+  spare: [
+    'spare',
+    'mercy',
+    'release',
+    'free',
+    'let go',
+    'let them go',
+    'let him go',
+    'let her go',
+    'forgive',
+    'pardon',
+  ],
   release: ['release', 'free', 'spare', 'let go', 'unlock'],
   kill: ['kill', 'slay', 'execute', 'murder', 'finish', 'destroy', 'slaughter', 'end them'],
   attack: ['attack', 'strike', 'ambush', 'fight', 'assault', 'charge'],
@@ -127,7 +154,11 @@ const SYNONYMS: Record<string, string[]> = {
 };
 
 function normalize(text: string): string {
-  return ` ${text.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  return ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9' ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()} `;
 }
 
 function humanizeOutcome(outcome: string): string {
@@ -160,28 +191,52 @@ export function classifyIntent(playerInput: string, storylet: Storylet): IntentC
   if (raw.length < 2 || outcomes.length === 0) return clarifying();
 
   const text = normalize(raw);
-  const STOPWORDS = new Set(['the', 'a', 'an', 'and', 'or', 'to', 'of', 'in', 'on', 'it', 'its', 'them', 'him', 'her', 'your', 'my']);
-  const scored = outcomes.map((outcome) => {
-    const rawWords = outcome.toLowerCase().split('_').filter(Boolean);
-    const words = [...new Set(rawWords.filter((w) => !STOPWORDS.has(w)))];
-    let score = 0;
-    // Exact outcome phrase, e.g. "bluff the intruder" for BLUFF_INTRUDER.
-    if (rawWords.length > 1 && text.includes(` ${rawWords.join(' ')} `)) score += 4;
-    for (const word of words) {
-      if (text.includes(` ${word} `) || text.includes(` ${word}s `) || text.includes(` ${word}ing `) || text.includes(` ${word}ed `)) {
-        score += 3;
-        continue;
-      }
-      const synonyms = SYNONYMS[word] ?? [];
-      for (const syn of synonyms) {
-        if (text.includes(` ${syn} `) || text.includes(` ${syn}s `)) {
-          score += 2;
-          break;
+  const STOPWORDS = new Set([
+    'the',
+    'a',
+    'an',
+    'and',
+    'or',
+    'to',
+    'of',
+    'in',
+    'on',
+    'it',
+    'its',
+    'them',
+    'him',
+    'her',
+    'your',
+    'my',
+  ]);
+  const scored = outcomes
+    .map((outcome) => {
+      const rawWords = outcome.toLowerCase().split('_').filter(Boolean);
+      const words = [...new Set(rawWords.filter((w) => !STOPWORDS.has(w)))];
+      let score = 0;
+      // Exact outcome phrase, e.g. "bluff the intruder" for BLUFF_INTRUDER.
+      if (rawWords.length > 1 && text.includes(` ${rawWords.join(' ')} `)) score += 4;
+      for (const word of words) {
+        if (
+          text.includes(` ${word} `) ||
+          text.includes(` ${word}s `) ||
+          text.includes(` ${word}ing `) ||
+          text.includes(` ${word}ed `)
+        ) {
+          score += 3;
+          continue;
+        }
+        const synonyms = SYNONYMS[word] ?? [];
+        for (const syn of synonyms) {
+          if (text.includes(` ${syn} `) || text.includes(` ${syn}s `)) {
+            score += 2;
+            break;
+          }
         }
       }
-    }
-    return { outcome, score };
-  }).sort((a, b) => b.score - a.score);
+      return { outcome, score };
+    })
+    .sort((a, b) => b.score - a.score);
 
   const [best, second] = scored;
   if (!best || best.score === 0) return clarifying();
@@ -196,8 +251,30 @@ export function classifyIntent(playerInput: string, storylet: Storylet): IntentC
 /* Mock narration (deterministic)                                      */
 /* ------------------------------------------------------------------ */
 
-const HOSTILE = ['KILL', 'ATTACK', 'THREATEN', 'CURSE', 'AMBUSH', 'CAPTURE', 'DEVOUR', 'SLAUGHTER', 'INTIMIDATE'];
-const PEACEFUL = ['SPARE', 'TRADE', 'PROMISE', 'HEAL', 'BLESS', 'RECRUIT', 'NEGOTIATE', 'BRIBE', 'RELEASE', 'BARGAIN', 'FEED'];
+const HOSTILE = [
+  'KILL',
+  'ATTACK',
+  'THREATEN',
+  'CURSE',
+  'AMBUSH',
+  'CAPTURE',
+  'DEVOUR',
+  'SLAUGHTER',
+  'INTIMIDATE',
+];
+const PEACEFUL = [
+  'SPARE',
+  'TRADE',
+  'PROMISE',
+  'HEAL',
+  'BLESS',
+  'RECRUIT',
+  'NEGOTIATE',
+  'BRIBE',
+  'RELEASE',
+  'BARGAIN',
+  'FEED',
+];
 const DECEPTIVE = ['BLUFF', 'LIE', 'DECEIVE', 'TRICK', 'MISLEAD'];
 
 function outcomeKind(outcome: string): 'hostile' | 'peaceful' | 'deceptive' | 'other' {
@@ -266,10 +343,15 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
       dialogueText = `${dialogueText} ${habitCallbackLine(habits[seed % habits.length], seed >> 5)}`;
     }
     emotionalState =
-      kind === 'hostile' ? (suspicion >= 60 ? 'hostile' : 'terrified')
-      : kind === 'peaceful' ? 'intrigued'
-      : kind === 'deceptive' ? 'suspicious'
-      : 'wary';
+      kind === 'hostile'
+        ? suspicion >= 60
+          ? 'hostile'
+          : 'terrified'
+        : kind === 'peaceful'
+          ? 'intrigued'
+          : kind === 'deceptive'
+            ? 'suspicious'
+            : 'wary';
   }
 
   const base = storylet.default_effects;
@@ -326,12 +408,14 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
 
   return {
     narration,
-    npc_dialogue: [{
-      npc_id: character?.id ?? intruder?.characterId ?? 'unknown',
-      speaker_name: speakerName,
-      text: dialogueText,
-      emotional_state: emotionalState,
-    }],
+    npc_dialogue: [
+      {
+        npc_id: character?.id ?? intruder?.characterId ?? 'unknown',
+        speaker_name: speakerName,
+        text: dialogueText,
+        emotional_state: emotionalState,
+      },
+    ],
     intent_classification: {
       player_intent_summary: playerInput.trim()
         ? `Player input interpreted as: ${humanizeOutcome(outcome)}.`
@@ -359,12 +443,21 @@ function adaptFewShotLine(
   kind: 'hostile' | 'peaceful' | 'deceptive' | 'other',
 ): string {
   const character = packet.character;
-  const reaction = pick(seed >> 3, {
-    hostile: ['Wait — wait. We can talk about this.', 'There it is. I knew the walls hated me.'],
-    peaceful: ['Huh. Mercy, from a hole in the ground. Noted.', 'Careful... kindness down here usually has teeth.'],
-    deceptive: ['That sounded rehearsed. Who rehearses for a dungeon?', 'I want to believe that. That is exactly the problem.'],
-    other: ['Right. Right. The dungeon has opinions.', 'I am going to pretend that was normal.'],
-  }[kind]);
+  const reaction = pick(
+    seed >> 3,
+    {
+      hostile: ['Wait — wait. We can talk about this.', 'There it is. I knew the walls hated me.'],
+      peaceful: [
+        'Huh. Mercy, from a hole in the ground. Noted.',
+        'Careful... kindness down here usually has teeth.',
+      ],
+      deceptive: [
+        'That sounded rehearsed. Who rehearses for a dungeon?',
+        'I want to believe that. That is exactly the problem.',
+      ],
+      other: ['Right. Right. The dungeon has opinions.', 'I am going to pretend that was normal.'],
+    }[kind],
+  );
   const lines = character?.few_shot_lines ?? [];
   if (lines.length === 0) return reaction;
   const line = lines[seed % lines.length].replace(/\s+$/, '');
@@ -378,7 +471,13 @@ function adaptFewShotLine(
 /* ------------------------------------------------------------------ */
 
 const EMOTIONAL_STATES: EmotionalState[] = [
-  'wary', 'terrified', 'greedy', 'suspicious', 'hostile', 'intrigued', 'dead',
+  'wary',
+  'terrified',
+  'greedy',
+  'suspicious',
+  'hostile',
+  'intrigued',
+  'dead',
 ];
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -397,7 +496,11 @@ function truncStr(v: unknown, max: number, fallback = ''): string {
 }
 
 export function validateNarrativeTurn(raw: unknown, storylet: Storylet): NarrativeTurn {
-  const allowed = new Set([...(storylet.allowed_outcomes ?? []), 'CLARIFY', 'OUT_OF_WORLD_VIOLATION']);
+  const allowed = new Set([
+    ...(storylet.allowed_outcomes ?? []),
+    'CLARIFY',
+    'OUT_OF_WORLD_VIOLATION',
+  ]);
   const root = isRecord(raw) ? raw : {};
   const intent = isRecord(root.intent_classification) ? root.intent_classification : {};
   const deltasRaw = isRecord(root.proposed_state_deltas) ? root.proposed_state_deltas : {};
@@ -440,7 +543,8 @@ export function validateNarrativeTurn(raw: unknown, storylet: Storylet): Narrati
       const state = entry.emotional_state;
       dialogue.push({
         npc_id: truncStr(entry.npc_id, 60, 'unknown') || 'unknown',
-        speaker_name: truncStr(entry.speaker_name, 60, 'A voice in the dark') || 'A voice in the dark',
+        speaker_name:
+          truncStr(entry.speaker_name, 60, 'A voice in the dark') || 'A voice in the dark',
         text: truncStr(entry.text, 400),
         emotional_state: EMOTIONAL_STATES.includes(state as EmotionalState)
           ? (state as EmotionalState)
@@ -452,16 +556,16 @@ export function validateNarrativeTurn(raw: unknown, storylet: Storylet): Narrati
   const clarifying = intent.clarifying_question_if_needed;
 
   return {
-    narration: truncStr(root.narration, 1200, 'The dungeon stirs, saying nothing.') || 'The dungeon stirs, saying nothing.',
+    narration:
+      truncStr(root.narration, 1200, 'The dungeon stirs, saying nothing.') ||
+      'The dungeon stirs, saying nothing.',
     npc_dialogue: dialogue,
     intent_classification: {
       player_intent_summary: truncStr(intent.player_intent_summary, 300),
       matched_outcome: outcome,
       confidence: clampNum(intent.confidence, 0, 1, 0),
       clarifying_question_if_needed:
-        outcome === 'CLARIFY' && typeof clarifying === 'string'
-          ? clarifying.slice(0, 300)
-          : null,
+        outcome === 'CLARIFY' && typeof clarifying === 'string' ? clarifying.slice(0, 300) : null,
     },
     proposed_state_deltas: {
       mana_change: clampNum(deltasRaw.mana_change, -40, 40),
@@ -495,20 +599,21 @@ export function buildLivePrompt(packet: ContextPacket): string {
   ];
   if (habits.length > 0) {
     lines.push(
-      `The dungeon core has observable habits the intruders have noticed: ${habits.join(', ')}. `
-      + 'React to these habits in-world and in character (unease, mockery, superstition, '
-      + 'adaptation) when it fits the scene. Never describe them as game mechanics, stats, '
-      + 'or a player; to the NPC this is simply how the dungeon behaves.',
+      `The dungeon core has observable habits the intruders have noticed: ${habits.join(', ')}. ` +
+        'React to these habits in-world and in character (unease, mockery, superstition, ' +
+        'adaptation) when it fits the scene. Never describe them as game mechanics, stats, ' +
+        'or a player; to the NPC this is simply how the dungeon behaves.',
     );
   }
-  lines.push(`Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`);
+  lines.push(
+    `Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`,
+  );
   return lines.join('\n');
 }
 
 export async function liveNarrativeTurn(packet: ContextPacket): Promise<NarrativeTurn> {
   const url =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LLM_PROXY_URL) ||
-    '/api/narrative';
+    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LLM_PROXY_URL) || '/api/narrative';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {

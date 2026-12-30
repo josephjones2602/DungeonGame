@@ -4,13 +4,13 @@ import { resolveCombination } from '../src/game/combinations';
 import { discoveryForCell, hintForCell } from '../src/game/delving';
 import { checkEndings, createGameEngine, initialState } from '../src/game/engine';
 import {
-  RESONANCE_VECTORS,
   applyResonanceGain,
   bandForValue,
   decayResonance,
   delvingBiasFor,
   detectBehaviors,
   initialResonanceState,
+  RESONANCE_VECTORS,
   refreshResonanceDerived,
   storyletResonanceMultiplier,
   topResonance,
@@ -59,9 +59,15 @@ function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
     relevant_facts_keys: ['turn', 'threat'],
     allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
     default_effects: {
-      mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-      world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-      items_absorbed: [], events_summary_line: '',
+      mana_change: 0,
+      dp_change: 0,
+      npc_suspicion_delta: 0,
+      npc_trust_delta: 0,
+      world_threat_delta: 0,
+      affinity_deltas: {},
+      new_memory_tags: [],
+      items_absorbed: [],
+      events_summary_line: '',
     },
     ...overrides,
   };
@@ -76,12 +82,31 @@ describe('resonance catalog', () => {
     expect(families).toEqual(new Set(['spatial', 'physical', 'object', 'social']));
     const ids = RESONANCE_VECTORS.map((v) => v.id);
     for (const required of [
-      'threshold_entrance', 'fungal_room', 'dark_corner', 'core_chamber', 'library',
-      'prison', 'treasure_vault', 'looking_up_ceiling', 'jumping_repeatedly',
-      'crouching_still', 'spinning_in_circles', 'looking_down_pits', 'loose_rocks',
-      'dripping_water', 'torch_flame', 'rusty_hinges', 'gold_coins', 'mushrooms',
-      'books', 'bones', 'interrupting_dialogue', 'standing_too_close',
-      'walking_away_mid_sentence', 'watching_adventurers', 'sparing_intruders',
+      'threshold_entrance',
+      'fungal_room',
+      'dark_corner',
+      'core_chamber',
+      'library',
+      'prison',
+      'treasure_vault',
+      'looking_up_ceiling',
+      'jumping_repeatedly',
+      'crouching_still',
+      'spinning_in_circles',
+      'looking_down_pits',
+      'loose_rocks',
+      'dripping_water',
+      'torch_flame',
+      'rusty_hinges',
+      'gold_coins',
+      'mushrooms',
+      'books',
+      'bones',
+      'interrupting_dialogue',
+      'standing_too_close',
+      'walking_away_mid_sentence',
+      'watching_adventurers',
+      'sparing_intruders',
       'slaughtering_intruders',
     ]) {
       expect(ids).toContain(required);
@@ -115,17 +140,15 @@ describe('detectors (pure)', () => {
     expect(ids(null, sample({ height: 0.9, speed: 1 }))).not.toContain('crouching_still');
     expect(ids(null, sample({ yawRate: 2.5 }))).toContain('spinning_in_circles');
     // Yaw delta across samples also counts as spinning.
-    expect(ids(sample({ gazeYaw: 0 }), sample({ gazeYaw: 1.2, dt: 0.5 })))
-      .toContain('spinning_in_circles');
+    expect(ids(sample({ gazeYaw: 0 }), sample({ gazeYaw: 1.2, dt: 0.5 }))).toContain(
+      'spinning_in_circles',
+    );
   });
 
   it('detects jumps from events and from height velocity, once', () => {
     const byEvent = detectBehaviors(null, sample({ events: ['jump'] }));
     expect(byEvent.find((d) => d.vectorId === 'jumping_repeatedly')?.points).toBeGreaterThan(0);
-    const byHeight = detectBehaviors(
-      sample({ height: 1.6 }),
-      sample({ height: 2.0, dt: 0.25 }),
-    );
+    const byHeight = detectBehaviors(sample({ height: 1.6 }), sample({ height: 2.0, dt: 0.25 }));
     expect(byHeight.map((d) => d.vectorId)).toContain('jumping_repeatedly');
     const both = detectBehaviors(
       sample({ height: 1.6 }),
@@ -141,30 +164,35 @@ describe('detectors (pure)', () => {
     expect(ids(null, sample({ roomKind: 'library' }))).toContain('library');
     expect(ids(null, sample({ roomKind: 'treasure_vault' }))).toContain('treasure_vault');
     // Room edge in a low-light room = dark corner; center is not.
-    expect(ids(null, sample({ roomKind: 'mossy_ruins', pos: { x: 2.45, z: 0.4 } })))
-      .toContain('dark_corner');
-    expect(ids(null, sample({ roomKind: 'mossy_ruins', pos: { x: 2, z: 0 } })))
-      .not.toContain('dark_corner');
+    expect(ids(null, sample({ roomKind: 'mossy_ruins', pos: { x: 2.45, z: 0.4 } }))).toContain(
+      'dark_corner',
+    );
+    expect(ids(null, sample({ roomKind: 'mossy_ruins', pos: { x: 2, z: 0 } }))).not.toContain(
+      'dark_corner',
+    );
   });
 
   it('detects objects, social proximity, and discrete events', () => {
-    expect(ids(null, sample({ nearTags: ['loose_rocks', 'dripping_water'] })))
-      .toEqual(expect.arrayContaining(['loose_rocks', 'dripping_water']));
+    expect(ids(null, sample({ nearTags: ['loose_rocks', 'dripping_water'] }))).toEqual(
+      expect.arrayContaining(['loose_rocks', 'dripping_water']),
+    );
     const interact = detectBehaviors(null, sample({ interactedTags: ['gold_coins'] }));
     expect(interact.find((d) => d.vectorId === 'gold_coins')?.points).toBeGreaterThan(1);
     expect(ids(null, sample({ nearestIntruderDist: 2 }))).toContain('watching_adventurers');
-    expect(ids(null, sample({ nearestIntruderDist: 0.4, dialogueActive: true })))
-      .toContain('standing_too_close');
-    expect(ids(null, sample({ events: ['interrupt_dialogue'] })))
-      .toContain('interrupting_dialogue');
+    expect(ids(null, sample({ nearestIntruderDist: 0.4, dialogueActive: true }))).toContain(
+      'standing_too_close',
+    );
+    expect(ids(null, sample({ events: ['interrupt_dialogue'] }))).toContain(
+      'interrupting_dialogue',
+    );
     expect(ids(null, sample({ events: ['spare_intruder'] }))).toContain('sparing_intruders');
-    expect(ids(null, sample({ events: ['slaughter_intruder'] })))
-      .toContain('slaughtering_intruders');
+    expect(ids(null, sample({ events: ['slaughter_intruder'] }))).toContain(
+      'slaughtering_intruders',
+    );
     // Walking away: dialogue was active, now it is not and you are moving.
-    expect(ids(
-      sample({ dialogueActive: true }),
-      sample({ dialogueActive: false, speed: 1 }),
-    )).toContain('walking_away_mid_sentence');
+    expect(
+      ids(sample({ dialogueActive: true }), sample({ dialogueActive: false, speed: 1 })),
+    ).toContain('walking_away_mid_sentence');
   });
 });
 
@@ -194,17 +222,23 @@ describe('accrual, diminishing returns, passive cap, decay', () => {
   it('diminishing returns: same raw points gain less at high value / long streak', () => {
     const fresh = initialResonanceState();
     const early = applyResonanceGain(fresh, 'loose_rocks', 10, {
-      passive: false, engagement: 1, streakSeconds: 0,
+      passive: false,
+      engagement: 1,
+      streakSeconds: 0,
     });
     const seasoned = initialResonanceState();
     seasoned.vectors.loose_rocks.value = 80;
     const late = applyResonanceGain(seasoned, 'loose_rocks', 10, {
-      passive: false, engagement: 1, streakSeconds: 0,
+      passive: false,
+      engagement: 1,
+      streakSeconds: 0,
     });
     expect(late.gained).toBeLessThan(early.gained * 0.5);
     const streaked = initialResonanceState();
     const tired = applyResonanceGain(streaked, 'loose_rocks', 10, {
-      passive: false, engagement: 1, streakSeconds: 300,
+      passive: false,
+      engagement: 1,
+      streakSeconds: 300,
     });
     expect(tired.gained).toBeLessThan(early.gained * 0.5);
   });
@@ -222,8 +256,9 @@ describe('accrual, diminishing returns, passive cap, decay', () => {
     feed(active, ceilingGaze, 30);
     const passive = createGameEngine({ seed: 7 });
     feed(passive, { ...ceilingGaze, idle: true, engagement: 0 }, 30);
-    expect(active.getState().resonance.vectors.looking_up_ceiling.value)
-      .toBeGreaterThan(passive.getState().resonance.vectors.looking_up_ceiling.value * 4);
+    expect(active.getState().resonance.vectors.looking_up_ceiling.value).toBeGreaterThan(
+      passive.getState().resonance.vectors.looking_up_ceiling.value * 4,
+    );
   });
 
   it('decays toward the scar floor and never below it', () => {
@@ -253,18 +288,22 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
     state.resonance.vectors.looking_up_ceiling.value = 90;
     refreshResonanceDerived(state.resonance);
     const trapStorylet = fixtureStorylet({
-      storylet_id: 'trap_scene', category: 'traps_puzzles_ambush',
-      title: 'The Generous Pit', scene_goal: 'a pit waits below the ceiling',
+      storylet_id: 'trap_scene',
+      category: 'traps_puzzles_ambush',
+      title: 'The Generous Pit',
+      scene_goal: 'a pit waits below the ceiling',
     });
     const chatStorylet = fixtureStorylet({ storylet_id: 'chat_scene' });
     expect(storyletResonanceMultiplier(trapStorylet, state.resonance)).toBeGreaterThan(1.5);
     expect(storyletResonanceMultiplier(chatStorylet, state.resonance)).toBe(1);
     // Same rng roll picks differently with resonance than without.
     const plain = initialState(1);
-    expect(pickStorylet([trapStorylet, chatStorylet], plain, new Map(), () => 0.55)?.storylet_id)
-      .toBe('chat_scene');
-    expect(pickStorylet([trapStorylet, chatStorylet], state, new Map(), () => 0.55)?.storylet_id)
-      .toBe('trap_scene');
+    expect(
+      pickStorylet([trapStorylet, chatStorylet], plain, new Map(), () => 0.55)?.storylet_id,
+    ).toBe('chat_scene');
+    expect(
+      pickStorylet([trapStorylet, chatStorylet], state, new Map(), () => 0.55)?.storylet_id,
+    ).toBe('trap_scene');
     expect(topResonance(state)[0].habit).toBe('constantly_staring_at_ceiling');
   });
 
@@ -277,8 +316,14 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
     let plainMinerals = 0;
     let biasedMinerals = 0;
     const category: Record<string, string> = {
-      empty: 'quiet', minerals: 'glint', treasure_cache: 'glint', buried_relic: 'glint',
-      ancient_ruins: 'echo', rival_dungeon: 'echo', fungal_grotto: 'damp', hazard: 'danger',
+      empty: 'quiet',
+      minerals: 'glint',
+      treasure_cache: 'glint',
+      buried_relic: 'glint',
+      ancient_ruins: 'echo',
+      rival_dungeon: 'echo',
+      fungal_grotto: 'damp',
+      hazard: 'danger',
     };
     for (let x = -12; x <= 12; x++) {
       for (let z = -12; z <= 12; z++) {
@@ -298,7 +343,8 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
     refreshResonanceDerived(state.resonance);
     const packet = buildContextPacket(state, fixtureStorylet(), null, null, 'I bluff them.');
     expect(packet.playerHabits).toEqual([
-      'constantly_staring_at_ceiling', 'obsessive_rock_handling',
+      'constantly_staring_at_ceiling',
+      'obsessive_rock_handling',
     ]);
     expect(packet.facts.player_habit_1).toBe('constantly_staring_at_ceiling');
     expect(packet.facts.player_habit_2).toBe('obsessive_rock_handling');
@@ -309,7 +355,9 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
       const p = buildContextPacket(
         state,
         fixtureStorylet({ storylet_id: `scene_${i}` }),
-        null, null, 'I bluff them with a lie.',
+        null,
+        null,
+        'I bluff them with a lie.',
       );
       const text = mockNarrativeTurn(p).npc_dialogue[0].text;
       if (/ceiling|rocks/i.test(text)) callbacks += 1;
@@ -339,26 +387,30 @@ describe('attuned passives', () => {
     const bias = delvingBiasFor(res);
     let seed = 1;
     while (
-      discoveryForCell(seed, 1, 0) !== 'minerals'
-      || discoveryForCell(seed, 1, 0, bias) !== 'minerals'
-    ) seed += 1;
+      discoveryForCell(seed, 1, 0) !== 'minerals' ||
+      discoveryForCell(seed, 1, 0, bias) !== 'minerals'
+    )
+      seed += 1;
 
     const control = createGameEngine({ seed });
     expect(control.buildAt('build_corridor', 1, 0).ok).toBe(true);
-    control.tick(5); control.tick(5);
+    control.tick(5);
+    control.tick(5);
 
     const attuned = createGameEngine({ seed });
     feed(attuned, { interactedTags: ['loose_rocks'] }, 40, 0.5);
     expect(attuned.getState().resonance.vectors.loose_rocks.value).toBeGreaterThanOrEqual(30);
     expect(attuned.buildAt('build_corridor', 1, 0).ok).toBe(true);
-    attuned.tick(5); attuned.tick(5);
+    attuned.tick(5);
+    attuned.tick(5);
     expect(attuned.getState().mana).toBeGreaterThan(control.getState().mana);
   });
 
   it('combination bias discounts and steadies matching recipes', () => {
     const plain = resolveCombination(['iron', 'gravity_rune']);
     const biased = resolveCombination(['iron', 'gravity_rune'], undefined, undefined, {
-      tags: ['mineral', 'iron', 'structure'], topIds: ['loose_rocks'],
+      tags: ['mineral', 'iron', 'structure'],
+      topIds: ['loose_rocks'],
     });
     expect(biased.manaCost).toBeLessThan(plain.manaCost);
     expect(biased.stability).toBeGreaterThan(plain.stability);
@@ -411,8 +463,9 @@ describe('resonant verbs', () => {
     feed(fungal, { interactedTags: ['mushrooms'] }, 45, 0.5);
     expect(fungal.getState().resonance.unlockedVerbs).toContain('mycelial_sight');
     expect(fungal.useResonanceVerb('mycelial_sight').ok).toBe(true);
-    expect(fungal.getState().resonance.mycelialSightUntil)
-      .toBeGreaterThan(fungal.getState().time + 30);
+    expect(fungal.getState().resonance.mycelialSightUntil).toBeGreaterThan(
+      fungal.getState().time + 30,
+    );
 
     const rocky = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     feed(rocky, { interactedTags: ['loose_rocks'] }, 45, 0.5);

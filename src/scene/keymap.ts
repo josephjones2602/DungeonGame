@@ -27,22 +27,10 @@
  */
 
 export type ToolId =
-  | 'dig'
-  | 'trap'
-  | 'spawn'
-  | 'reshape'
-  | 'combine'
-  | 'speak'
-  | 'voice'
-  | 'pause'
-  | 'promote';
+  'dig' | 'trap' | 'spawn' | 'reshape' | 'combine' | 'speak' | 'voice' | 'pause' | 'promote';
 
 export type VerbId =
-  | 'mycelial_sight'
-  | 'gatekeeper'
-  | 'vertical_awareness'
-  | 'kinetic_shockwave'
-  | 'rock_kinship';
+  'mycelial_sight' | 'gatekeeper' | 'vertical_awareness' | 'kinetic_shockwave' | 'rock_kinship';
 
 export type KeyBindingKind = 'tool' | 'verb' | 'action' | 'move';
 
@@ -64,12 +52,7 @@ export interface KeyBinding {
   verb?: VerbId;
 }
 
-const tool = (
-  digit: number,
-  id: ToolId,
-  label: string,
-  detail: string,
-): KeyBinding => ({
+const tool = (digit: number, id: ToolId, label: string, detail: string): KeyBinding => ({
   id: `tool:${id}`,
   codes: [`Digit${digit}`, `Numpad${digit}`],
   display: String(digit),
@@ -234,10 +217,7 @@ export const KEYMAP: readonly KeyBinding[] = [
   },
   {
     id: 'pan',
-    codes: [
-      'KeyW', 'KeyA', 'KeyS', 'KeyD',
-      'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
-    ],
+    codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'],
     display: 'WASD / Arrows',
     label: 'Pan view',
     detail: 'desktop viewpoint',
@@ -383,7 +363,8 @@ export function illustrationLines(activeTool?: ToolId): Illustration {
       { heading: true, key: '', text: 'MOVEMENT' },
       ...KEYMAP.filter((b) => b.kind === 'move').map((b) => lineFor(b, activeTool)),
     ],
-    footer: 'M whole dungeon · [ ] floors · R shape · B boss room · N stair down · brighter Core, sooner they come',
+    footer:
+      'M whole dungeon · [ ] floors · R shape · B boss room · N stair down · brighter Core, sooner they come',
   };
 }
 
@@ -463,10 +444,7 @@ export function togglePendingElement(
 }
 
 /** Drop any pending elements that are not (or no longer) discovered. */
-export function prunePending(
-  pending: readonly string[],
-  discovered: readonly string[],
-): string[] {
+export function prunePending(pending: readonly string[], discovered: readonly string[]): string[] {
   const allowed = new Set(discovered);
   return pending.filter((id) => allowed.has(id)).slice(0, 3);
 }

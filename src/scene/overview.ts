@@ -8,16 +8,10 @@
  * dungeonScene.ts (through-wall beacons); the camera move lives in
  * inWorldControls.ts (M key / VR B-Y / thumbstick click).
  */
-import { floorYOffset, type CellRef } from './contract.js';
+import { type CellRef, floorYOffset } from './contract.js';
 import { CAMERA_FOV, CELL_SIZE, WALL_HEIGHT } from './scale.js';
 
-export type MarkerKind =
-  | 'attacker'
-  | 'defender'
-  | 'boss'
-  | 'core'
-  | 'entrance'
-  | 'drop';
+export type MarkerKind = 'attacker' | 'defender' | 'boss' | 'core' | 'entrance' | 'drop';
 
 export interface MarkerStyle {
   kind: MarkerKind;

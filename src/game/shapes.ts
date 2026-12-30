@@ -40,21 +40,174 @@ interface ShapeDef {
 }
 
 const SHAPES: ShapeDef[] = [
-  { id: 'domino', offsets: [[0, 0], [1, 0]], weight: 10, corridorWeight: 6 },
-  { id: 'hall_3', offsets: [[0, 0], [1, 0], [2, 0]], weight: 6, corridorWeight: 14 },
-  { id: 'l_tromino', offsets: [[0, 0], [1, 0], [0, 1]], weight: 9, corridorWeight: 8 },
-  { id: 'rectangle_2x2', offsets: [[0, 0], [1, 0], [0, 1], [1, 1]], weight: 9, corridorWeight: 2 },
-  { id: 't_tetromino', offsets: [[0, 0], [1, 0], [2, 0], [1, 1]], weight: 7, corridorWeight: 8 },
-  { id: 'l_tetromino', offsets: [[0, 0], [1, 0], [2, 0], [0, 1]], weight: 7, corridorWeight: 9 },
-  { id: 'bend_4', offsets: [[0, 0], [1, 0], [1, 1], [1, 2]], weight: 6, corridorWeight: 10 },
-  { id: 'stair_step', offsets: [[0, 0], [1, 0], [1, 1], [2, 1]], weight: 6, corridorWeight: 8 },
-  { id: 'hall_4', offsets: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 3, corridorWeight: 10 },
-  { id: 'u_pentomino', offsets: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]], weight: 5, corridorWeight: 3 },
-  { id: 't_pentomino', offsets: [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]], weight: 5, corridorWeight: 6 },
-  { id: 'l_pentomino', offsets: [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]], weight: 5, corridorWeight: 7 },
-  { id: 'rectangle_2x3', offsets: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], weight: 5, corridorWeight: 1 },
-  { id: 'hall_5', offsets: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 2, corridorWeight: 6 },
-  { id: 'p_pentomino', offsets: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]], weight: 4, corridorWeight: 2 },
+  {
+    id: 'domino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+    ],
+    weight: 10,
+    corridorWeight: 6,
+  },
+  {
+    id: 'hall_3',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ],
+    weight: 6,
+    corridorWeight: 14,
+  },
+  {
+    id: 'l_tromino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ],
+    weight: 9,
+    corridorWeight: 8,
+  },
+  {
+    id: 'rectangle_2x2',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ],
+    weight: 9,
+    corridorWeight: 2,
+  },
+  {
+    id: 't_tetromino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [1, 1],
+    ],
+    weight: 7,
+    corridorWeight: 8,
+  },
+  {
+    id: 'l_tetromino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+    ],
+    weight: 7,
+    corridorWeight: 9,
+  },
+  {
+    id: 'bend_4',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [1, 2],
+    ],
+    weight: 6,
+    corridorWeight: 10,
+  },
+  {
+    id: 'stair_step',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [2, 1],
+    ],
+    weight: 6,
+    corridorWeight: 8,
+  },
+  {
+    id: 'hall_4',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+    ],
+    weight: 3,
+    corridorWeight: 10,
+  },
+  {
+    id: 'u_pentomino',
+    offsets: [
+      [0, 0],
+      [2, 0],
+      [0, 1],
+      [1, 1],
+      [2, 1],
+    ],
+    weight: 5,
+    corridorWeight: 3,
+  },
+  {
+    id: 't_pentomino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [1, 1],
+      [1, 2],
+    ],
+    weight: 5,
+    corridorWeight: 6,
+  },
+  {
+    id: 'l_pentomino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+      [0, 2],
+    ],
+    weight: 5,
+    corridorWeight: 7,
+  },
+  {
+    id: 'rectangle_2x3',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+      [1, 1],
+      [2, 1],
+    ],
+    weight: 5,
+    corridorWeight: 1,
+  },
+  {
+    id: 'hall_5',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+    ],
+    weight: 2,
+    corridorWeight: 6,
+  },
+  {
+    id: 'p_pentomino',
+    offsets: [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [0, 2],
+    ],
+    weight: 4,
+    corridorWeight: 2,
+  },
 ];
 
 /** All footprint shape ids (before rotation suffix). */
@@ -90,10 +243,14 @@ function footprintHash(
 
 function rotate([dx, dz]: [number, number], rotation: number): [number, number] {
   switch (rotation & 3) {
-    case 1: return [-dz, dx];
-    case 2: return [-dx, -dz];
-    case 3: return [dz, -dx];
-    default: return [dx, dz];
+    case 1:
+      return [-dz, dx];
+    case 2:
+      return [-dx, -dz];
+    case 3:
+      return [dz, -dx];
+    default:
+      return [dx, dz];
   }
 }
 
@@ -120,7 +277,7 @@ export function footprintForSeed(
   const floor = opts?.floor ?? 0;
   const reroll = opts?.reroll ?? 0;
   const isCorridor = option.kind === 'corridor';
-  const weights = SHAPES.map((s) => (isCorridor ? s.corridorWeight ?? s.weight : s.weight));
+  const weights = SHAPES.map((s) => (isCorridor ? (s.corridorWeight ?? s.weight) : s.weight));
   const total = weights.reduce((sum, w) => sum + w, 0);
   let roll = footprintHash(seed, x, z, floor, optionId, reroll, 0) * total;
   let shape = SHAPES[SHAPES.length - 1];

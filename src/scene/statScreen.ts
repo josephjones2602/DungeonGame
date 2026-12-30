@@ -56,10 +56,7 @@ export class StatScreenModel {
  * Split sections into pages of at most `linesPerPage` rendered rows
  * (a heading counts as a row and is repeated when its section splits).
  */
-export function paginateStatScreen(
-  data: StatScreenData,
-  linesPerPage = 30,
-): StatSection[][] {
+export function paginateStatScreen(data: StatScreenData, linesPerPage = 30): StatSection[][] {
   const pages: StatSection[][] = [];
   let page: StatSection[] = [];
   let rows = 0;
@@ -91,7 +88,11 @@ export function paginateStatScreen(
 /* Defensive fallback builder (structural state, all fields optional)  */
 /* ------------------------------------------------------------------ */
 
-interface NamedLike { name?: string; species?: string; role?: string }
+interface NamedLike {
+  name?: string;
+  species?: string;
+  role?: string;
+}
 interface GuildLike {
   inspectorVisited?: boolean;
   inspectorPresent?: boolean;
@@ -117,7 +118,13 @@ export interface StatStateLike {
   combinations?: Array<NamedLike & { elements?: string[] }>;
   monsters?: Array<NamedLike & { alive?: boolean; deeds?: number; boss?: boolean }>;
   intruders?: Array<NamedLike & { alive?: boolean; isInspector?: boolean; partyId?: string }>;
-  rooms?: Array<{ kind?: string; name?: string; locked?: boolean; traps?: number; discovery?: string | null }>;
+  rooms?: Array<{
+    kind?: string;
+    name?: string;
+    locked?: boolean;
+    traps?: number;
+    discovery?: string | null;
+  }>;
   inventory?: Array<NamedLike & { count?: number }>;
   blueprints?: string[];
   unlockedVerbs?: string[];
@@ -128,8 +135,7 @@ export interface StatStateLike {
   ending?: string | null;
 }
 
-const list = (items: string[], empty: string): string[] =>
-  items.length > 0 ? items : [empty];
+const list = (items: string[], empty: string): string[] => (items.length > 0 ? items : [empty]);
 
 /**
  * Fallback content when the engine builder is unavailable. Mirrors the
@@ -137,10 +143,7 @@ const list = (items: string[], empty: string): string[] =>
  * story/rules. `guildRules` is passed in defensively (GUILD_RULES from
  * the engine module when present).
  */
-export function fallbackStatScreen(
-  state: StatStateLike,
-  guildRules?: unknown,
-): StatScreenData {
+export function fallbackStatScreen(state: StatStateLike, guildRules?: unknown): StatScreenData {
   const guild = state.guild ?? {};
   const kills = state.killCount ?? state.stats?.kills ?? 0;
   const rulesLines: string[] = [];
@@ -175,24 +178,25 @@ export function fallbackStatScreen(
         heading: 'COMBINATIONS',
         lines: list(
           (state.combinations ?? []).map(
-            (c) => `${c.name ?? 'Unnamed creation'}${c.elements?.length ? ` — ${c.elements.join(' + ')}` : ''}`,
+            (c) =>
+              `${c.name ?? 'Unnamed creation'}${c.elements?.length ? ` — ${c.elements.join(' + ')}` : ''}`,
           ),
           'No combinations yet. Discover elements, then Combine (5).',
         ),
       },
       {
         heading: 'DISCOVERED ELEMENTS',
-        lines: list(
-          [...(state.discoveredElements ?? [])],
-          'None yet — absorb, delve, and listen.',
-        ),
+        lines: list([...(state.discoveredElements ?? [])], 'None yet — absorb, delve, and listen.'),
       },
       {
         heading: 'NAMES — YOUR MONSTERS',
         lines: list(
           (state.monsters ?? [])
             .filter((m) => m.alive !== false)
-            .map((m) => `${m.name ?? m.species ?? 'monster'} (${m.species ?? '?'})${m.boss ? ' ★ boss' : ''} · ${m.deeds ?? 0} deeds`),
+            .map(
+              (m) =>
+                `${m.name ?? m.species ?? 'monster'} (${m.species ?? '?'})${m.boss ? ' ★ boss' : ''} · ${m.deeds ?? 0} deeds`,
+            ),
           'No monsters yet. Spawn (3), click a room.',
         ),
       },
@@ -201,7 +205,10 @@ export function fallbackStatScreen(
         lines: list(
           (state.intruders ?? [])
             .filter((i) => i.alive !== false)
-            .map((i) => `${i.name ?? 'intruder'} (${i.role ?? '?'})${i.isInspector ? ' ⚖ GUILD INSPECTOR' : ''}${i.partyId ? ` · party ${i.partyId}` : ''}`),
+            .map(
+              (i) =>
+                `${i.name ?? 'intruder'} (${i.role ?? '?'})${i.isInspector ? ' ⚖ GUILD INSPECTOR' : ''}${i.partyId ? ` · party ${i.partyId}` : ''}`,
+            ),
           'No intruders inside.',
         ),
       },
@@ -216,7 +223,8 @@ export function fallbackStatScreen(
         heading: 'ROOMS & LOOT',
         lines: [
           ...(state.rooms ?? []).map(
-            (r) => `${r.name ?? r.kind ?? 'room'}${r.locked ? ' 🔒 adventurers near' : ''}${r.traps ? ` · ${r.traps} trap(s)` : ''}${r.discovery ? ` · ${r.discovery}` : ''}`,
+            (r) =>
+              `${r.name ?? r.kind ?? 'room'}${r.locked ? ' 🔒 adventurers near' : ''}${r.traps ? ` · ${r.traps} trap(s)` : ''}${r.discovery ? ` · ${r.discovery}` : ''}`,
           ),
           `Inventory: ${(state.inventory ?? []).map((i) => `${i.name ?? 'item'}${(i.count ?? 1) > 1 ? ` x${i.count}` : ''}`).join(', ') || 'empty'}`,
           `Blueprints: ${(state.blueprints ?? []).join(', ') || 'none'}`,
@@ -244,14 +252,20 @@ export function fallbackStatScreen(
           ...(guild.standing !== undefined ? [`Guild standing: ${String(guild.standing)}`] : []),
           ...((guild.warnings ?? []).length ? [`Warnings: ${(guild.warnings ?? []).length}`] : []),
           ...((guild.breaches ?? []).length ? [`Breaches: ${(guild.breaches ?? []).length}`] : []),
-          ...(guild.enforcementActive ? ['⚔ Guild enforcement is active — an elite party is coming to destroy you.'] : []),
+          ...(guild.enforcementActive
+            ? ['⚔ Guild enforcement is active — an elite party is coming to destroy you.']
+            : []),
           ...(guild.enforcementRepelled
-            ? [`Enforcement repelled${typeof guild.enforcementRepelled === 'number' ? ` x${guild.enforcementRepelled}` : ''}. The Guild remembers.`]
+            ? [
+                `Enforcement repelled${typeof guild.enforcementRepelled === 'number' ? ` x${guild.enforcementRepelled}` : ''}. The Guild remembers.`,
+              ]
             : []),
           ...(guild.rulesKnown || cleanRules.length > 0
             ? cleanRules.length > 0
               ? cleanRules
-              : ['The rules were laid out by the Inspector. (Full text pending from the Guild ledger.)']
+              : [
+                  'The rules were laid out by the Inspector. (Full text pending from the Guild ledger.)',
+                ]
             : ['Rules unknown — the Inspector will explain them when he comes.']),
         ],
       },

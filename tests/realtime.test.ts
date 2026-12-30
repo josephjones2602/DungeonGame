@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { discoveryForCell, hintForCell } from '../src/game/delving';
 import { createGameEngine } from '../src/game/engine';
-import {
-  CORE_ROOM_ID,
-  ENTRANCE_ROOM_ID,
-  TUNNEL_ROOM_ID,
-} from '../src/game/types';
 import type { CharacterDef, GameEngine, Storylet } from '../src/game/types';
+import { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from '../src/game/types';
 
 function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
   return {
@@ -21,7 +17,11 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
     few_shot_lines: ['I have come for the treasure.', 'The dark does not scare me.'],
     base_weight: 10,
     appearance_modifiers: [],
-    fear: 10, greed: 20, suspicion: 30, trust: 40, loyalty: 10,
+    fear: 10,
+    greed: 20,
+    suspicion: 30,
+    trust: 40,
+    loyalty: 10,
     alive: true,
     ...overrides,
   };
@@ -40,9 +40,15 @@ function fixtureStorylet(): Storylet {
     relevant_facts_keys: ['turn', 'threat'],
     allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
     default_effects: {
-      mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-      world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-      items_absorbed: [], events_summary_line: '',
+      mana_change: 0,
+      dp_change: 0,
+      npc_suspicion_delta: 0,
+      npc_trust_delta: 0,
+      world_threat_delta: 0,
+      affinity_deltas: {},
+      new_memory_tags: [],
+      items_absorbed: [],
+      events_summary_line: '',
     },
   };
 }
@@ -122,7 +128,9 @@ describe('real-time API surface', () => {
   it('notifies subscribers at most every 0.1s of sim time', () => {
     const engine = fixtureEngine();
     let seen = 0;
-    engine.subscribe(() => { seen += 1; });
+    engine.subscribe(() => {
+      seen += 1;
+    });
     engine.tick(0.05); // no full substep yet
     expect(seen).toBe(0);
     engine.tick(0.05); // completes one 0.1s substep
@@ -142,7 +150,9 @@ describe('entrance, arrivals, and pathing', () => {
     expect(state.recentEvents.some((e) => e.type === 'arrival')).toBe(true);
     // Spawned just outside the entrance cell (0, -2) and already moving in.
     expect(intruder!.pos.z).toBeGreaterThan(-2.8);
-    expect(intruder!.path.length + (intruder!.roomId === ENTRANCE_ROOM_ID ? 0 : 1)).toBeGreaterThan(0);
+    expect(intruder!.path.length + (intruder!.roomId === ENTRANCE_ROOM_ID ? 0 : 1)).toBeGreaterThan(
+      0,
+    );
 
     const posBefore = { ...intruder!.pos };
     tickSeconds(engine, 3);
@@ -156,7 +166,9 @@ describe('entrance, arrivals, and pathing', () => {
     const tunnel = state.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!;
     expect(tunnel.locked).toBe(true);
     expect(tunnel.lockReason).toMatch(/occupied|between you and the entrance/);
-    expect(state.recentEvents.some((e) => e.type === 'room_locked' && e.roomId === TUNNEL_ROOM_ID)).toBe(true);
+    expect(
+      state.recentEvents.some((e) => e.type === 'room_locked' && e.roomId === TUNNEL_ROOM_ID),
+    ).toBe(true);
     const core = state.rooms.find((r) => r.id === CORE_ROOM_ID)!;
     expect(core.locked).toBe(true);
     expect(state.coreHp).toBeLessThan(100); // it has been striking the core
@@ -188,8 +200,9 @@ describe('entrance, arrivals, and pathing', () => {
     expect(state.time).toBeGreaterThan(60);
     expect(state.intruders.length).toBeGreaterThan(0);
     expect(
-      state.stats.kills + state.stats.intrudersRepelled
-      + state.intruders.filter((i) => i.alive).length,
+      state.stats.kills +
+        state.stats.intrudersRepelled +
+        state.intruders.filter((i) => i.alive).length,
     ).toBeGreaterThan(0);
     expect(state.eventLog.some((e) => /entrance/.test(e.text))).toBe(true);
     expect(state.eventLog.some((e) => e.kind === 'combat')).toBe(true);
@@ -284,7 +297,12 @@ describe('room edit-lock', () => {
 
 describe('delving', () => {
   it('discovery and hint are deterministic per seed and cell', () => {
-    for (const [x, z] of [[1, 0], [3, -4], [-5, 2], [0, -3]] as const) {
+    for (const [x, z] of [
+      [1, 0],
+      [3, -4],
+      [-5, 2],
+      [0, -3],
+    ] as const) {
       expect(discoveryForCell(1337, x, z)).toBe(discoveryForCell(1337, x, z));
       expect(hintForCell(1337, x, z)).toEqual(hintForCell(1337, x, z));
     }
@@ -292,9 +310,14 @@ describe('delving', () => {
     expect(engine.digHint(1, 0)).toEqual(hintForCell(1337, 1, 0));
     // Hint kind is the category of the hidden discovery, never the exact kind.
     const category: Record<string, string> = {
-      empty: 'quiet', minerals: 'glint', treasure_cache: 'glint',
-      buried_relic: 'glint', ancient_ruins: 'echo', rival_dungeon: 'echo',
-      fungal_grotto: 'damp', hazard: 'danger',
+      empty: 'quiet',
+      minerals: 'glint',
+      treasure_cache: 'glint',
+      buried_relic: 'glint',
+      ancient_ruins: 'echo',
+      rival_dungeon: 'echo',
+      fungal_grotto: 'damp',
+      hazard: 'danger',
     };
     for (let x = -6; x <= 6; x++) {
       for (let z = -6; z <= 6; z++) {
@@ -354,16 +377,19 @@ describe('delving', () => {
     expect(state.blueprints).toHaveLength(1);
     expect(state.inventory.some((i) => i.id === 'ancient_tome')).toBe(true);
     expect(state.memoryTags).toContain('ancient_ruins_found');
-    expect(state.recentEvents.some((e) => e.type === 'discovery' && e.roomId === room.id)).toBe(true);
+    expect(state.recentEvents.some((e) => e.type === 'discovery' && e.roomId === room.id)).toBe(
+      true,
+    );
   });
 
   it('a rival dungeon contests the room until its servants are destroyed', () => {
     // Find a seed hiding a rival dungeon in the first diggable cell.
     let seed = 1;
     while (
-      discoveryForCell(seed, 1, 0) !== 'rival_dungeon'
-      || !fixtureEngine(seed).canBuildAt('build_corridor', 1, 0).ok
-    ) seed += 1;
+      discoveryForCell(seed, 1, 0) !== 'rival_dungeon' ||
+      !fixtureEngine(seed).canBuildAt('build_corridor', 1, 0).ok
+    )
+      seed += 1;
     const engine = fixtureEngine(seed);
     const dug = engine.buildAt('build_corridor', 1, 0);
     expect(dug.ok).toBe(true);
@@ -378,7 +404,11 @@ describe('delving', () => {
 
     // Raise defenders in the contested room and let them settle it.
     for (let i = 0; i < 3; i++) engine.spawnMonster('skeleton', room.id);
-    for (let i = 0; i < 90 && engine.getState().rooms.find((r) => r.id === room.id)!.contested; i++) {
+    for (
+      let i = 0;
+      i < 90 && engine.getState().rooms.find((r) => r.id === room.id)!.contested;
+      i++
+    ) {
       engine.tick(1);
     }
     state = engine.getState();

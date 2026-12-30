@@ -21,12 +21,7 @@
 import { BUILD_OPTIONS, COMBINE_ELEMENTS, ITEM_CATALOG, MONSTER_OPTIONS } from './catalog';
 import { DISCOVERY_LABELS } from './delving';
 import { RESONANCE_BY_ID, refreshResonanceDerived } from './resonance';
-import type {
-  DiscoveryKind,
-  GameState,
-  MonsterSpecies,
-  RoomKind,
-} from './types';
+import type { DiscoveryKind, GameState, MonsterSpecies, RoomKind } from './types';
 
 /* ------------------------------------------------------------------ */
 /* Trigger tables: the single source of truth for discovery sources    */
@@ -154,8 +149,12 @@ export const MEMORY_TAG_DISCOVERIES: Array<{
 ];
 
 const EXCLUDED_TAG_PREFIXES = [
-  'discovered_', 'resonance_', 'absorbed_', 'blueprint_',
-  'awakened_', 'dominance_',
+  'discovered_',
+  'resonance_',
+  'absorbed_',
+  'blueprint_',
+  'awakened_',
+  'dominance_',
 ];
 
 /** Element ids taught by the state's current memory tags. */
@@ -307,8 +306,7 @@ function buildRegistry(): Record<string, ElementDiscoverySource[]> {
  * it. Derived from the trigger tables above; every element has at
  * least one source.
  */
-export const ELEMENT_DISCOVERY_SOURCES: Record<string, ElementDiscoverySource[]> =
-  buildRegistry();
+export const ELEMENT_DISCOVERY_SOURCES: Record<string, ElementDiscoverySource[]> = buildRegistry();
 
 /* ------------------------------------------------------------------ */
 /* Discovering                                                         */
@@ -320,11 +318,7 @@ export const ELEMENT_DISCOVERY_SOURCES: Record<string, ElementDiscoverySource[]>
  * resonance suggested combo (which may surface now that its elements
  * are known). Returns true when newly discovered.
  */
-export function discoverElement(
-  state: GameState,
-  elementId: string,
-  source: string,
-): boolean {
+export function discoverElement(state: GameState, elementId: string, source: string): boolean {
   const element = COMBINE_ELEMENTS.find((e) => e.id === elementId);
   if (!element) return false;
   if (!Array.isArray(state.discoveredElements)) state.discoveredElements = [];
@@ -352,10 +346,15 @@ export function discoverElement(
       const comboMessage =
         'The dungeon dreams of Bouncing Spore-Boulders: try combining an explosive spore, iron, and a slime core.';
       state.eventLog.push({
-        turn: state.turn, time: state.time, text: comboMessage, kind: 'system',
+        turn: state.turn,
+        time: state.time,
+        text: comboMessage,
+        kind: 'system',
       });
       state.recentEvents.push({
-        time: state.time, type: 'resonance_combo', message: comboMessage,
+        time: state.time,
+        type: 'resonance_combo',
+        message: comboMessage,
       });
       if (state.recentEvents.length > 50) {
         state.recentEvents.splice(0, state.recentEvents.length - 50);

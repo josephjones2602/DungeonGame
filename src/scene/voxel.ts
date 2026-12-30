@@ -16,20 +16,20 @@ import {
   Color,
   ConeGeometry,
   Euler,
+  type Group,
   InstancedMesh,
+  type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   NearestFilter,
-  Quaternion,
-  SRGBColorSpace,
-  SphereGeometry,
-  Vector3,
-  type Group,
-  type Material,
   type Object3D,
+  Quaternion,
+  SphereGeometry,
+  SRGBColorSpace,
   type Texture,
+  Vector3,
 } from '@iwsdk/core';
 
 /* ------------------------------------------------------------------ */
@@ -222,12 +222,19 @@ export function getVoxelMaterials(): Record<VoxelMaterialKey, Material> {
     torchRock: lambert(makePixelTexture('torchRock', bricks('#7a6a55', '#4a3d2c'))),
     runes: new MeshBasicMaterial({ map: makePixelTexture('runes', runesPainter) }),
     crystal: new MeshBasicMaterial({ color: '#7fe7ff' }),
-    leaf: lambert(makePixelTexture('leaf', (x, y, rng) =>
-      shade(rng() < 0.5 ? '#3f7a34' : '#2e5c28', (rng() - 0.5) * 0.1 + ((x + y) % 5 === 0 ? 0.05 : 0)),
-    )),
-    bone: lambert(makePixelTexture('bone', (_x, y, rng) =>
-      shade('#ddd6c2', (rng() - 0.5) * 0.06 - (y % 8 === 7 ? 0.12 : 0)),
-    )),
+    leaf: lambert(
+      makePixelTexture('leaf', (x, y, rng) =>
+        shade(
+          rng() < 0.5 ? '#3f7a34' : '#2e5c28',
+          (rng() - 0.5) * 0.1 + ((x + y) % 5 === 0 ? 0.05 : 0),
+        ),
+      ),
+    ),
+    bone: lambert(
+      makePixelTexture('bone', (_x, y, rng) =>
+        shade('#ddd6c2', (rng() - 0.5) * 0.06 - (y % 8 === 7 ? 0.12 : 0)),
+      ),
+    ),
   };
   return materialCache;
 }
@@ -346,16 +353,7 @@ interface InstanceSpec {
 export class InstanceBatch {
   private readonly byMaterial = new Map<Material, InstanceSpec[]>();
 
-  add(
-    material: Material,
-    x: number,
-    y: number,
-    z: number,
-    sx = 1,
-    sy = 1,
-    sz = 1,
-    ry = 0,
-  ): void {
+  add(material: Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0): void {
     let list = this.byMaterial.get(material);
     if (!list) {
       list = [];
@@ -363,7 +361,6 @@ export class InstanceBatch {
     }
     list.push({ x, y, z, sx, sy, sz, ry });
   }
-
 
   buildInto(group: Group): void {
     const matrix = new Matrix4();

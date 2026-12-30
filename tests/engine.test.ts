@@ -23,7 +23,11 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
     few_shot_lines: ['I have come for the treasure.', 'The dark does not scare me.'],
     base_weight: 10,
     appearance_modifiers: [],
-    fear: 20, greed: 50, suspicion: 30, trust: 40, loyalty: 10,
+    fear: 20,
+    greed: 50,
+    suspicion: 30,
+    trust: 40,
+    loyalty: 10,
     alive: true,
     ...overrides,
   };
@@ -42,19 +46,53 @@ function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
     relevant_facts_keys: ['turn', 'threat'],
     allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
     default_effects: {
-      mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-      world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-      items_absorbed: [], events_summary_line: '',
+      mana_change: 0,
+      dp_change: 0,
+      npc_suspicion_delta: 0,
+      npc_trust_delta: 0,
+      world_threat_delta: 0,
+      affinity_deltas: {},
+      new_memory_tags: [],
+      items_absorbed: [],
+      events_summary_line: '',
     },
     ...overrides,
   };
 }
 
 const STARTER_INVENTORY = [
-  { id: 'sticks', name: 'Bundle of Sticks', tags: ['wood', 'mundane'], manaValue: 4, dpValue: 1, count: 3 },
-  { id: 'mushrooms', name: 'Cave Mushrooms', tags: ['mushroom', 'organic'], manaValue: 6, dpValue: 2, count: 2 },
-  { id: 'scrap_iron', name: 'Scrap Iron', tags: ['iron', 'metal'], manaValue: 6, dpValue: 3, count: 2 },
-  { id: 'gold_coins', name: 'Gold Coins', tags: ['gold', 'greed'], manaValue: 8, dpValue: 4, count: 1 },
+  {
+    id: 'sticks',
+    name: 'Bundle of Sticks',
+    tags: ['wood', 'mundane'],
+    manaValue: 4,
+    dpValue: 1,
+    count: 3,
+  },
+  {
+    id: 'mushrooms',
+    name: 'Cave Mushrooms',
+    tags: ['mushroom', 'organic'],
+    manaValue: 6,
+    dpValue: 2,
+    count: 2,
+  },
+  {
+    id: 'scrap_iron',
+    name: 'Scrap Iron',
+    tags: ['iron', 'metal'],
+    manaValue: 6,
+    dpValue: 3,
+    count: 2,
+  },
+  {
+    id: 'gold_coins',
+    name: 'Gold Coins',
+    tags: ['gold', 'greed'],
+    manaValue: 8,
+    dpValue: 4,
+    count: 1,
+  },
 ];
 
 /**
@@ -70,8 +108,12 @@ function fixtureEngine(
     dp: 25,
     inventory: STARTER_INVENTORY,
     discoveredElements: [
-      'explosive_spore', 'gold_coin_pile', 'greed_trigger',
-      'iron', 'holy_water', 'undead_ichor',
+      'explosive_spore',
+      'gold_coin_pile',
+      'greed_trigger',
+      'iron',
+      'holy_water',
+      'undead_ichor',
     ],
   },
 ) {
@@ -118,7 +160,12 @@ describe('initial state', () => {
     expect(a.manaEmission).toBeGreaterThan(0);
     expect(a.threat).toBe(0);
     expect(a.infamy).toBe(0);
-    expect(a.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance', 'tutorial']);
+    expect(a.rooms.map((r) => r.kind)).toEqual([
+      'core_chamber',
+      'starter_tunnel',
+      'entrance',
+      'tutorial',
+    ]);
     expect(a.rooms[0]).toMatchObject({ x: 0, z: 0, locked: false, status: 'ready' });
     expect(a.rooms[1]).toMatchObject({ x: 0, z: -1, locked: false });
     expect(a.rooms[2]).toMatchObject({ x: 0, z: -2, locked: true });
@@ -139,7 +186,9 @@ describe('initial state', () => {
     snapshot.mana = -999;
     expect(engine.getState().mana).toBe(60);
     let seen = 0;
-    const unsubscribe = engine.subscribe(() => { seen += 1; });
+    const unsubscribe = engine.subscribe(() => {
+      seen += 1;
+    });
     engine.absorbItem('sticks');
     expect(seen).toBe(1);
     unsubscribe();
@@ -195,7 +244,11 @@ describe('absorb / buildAt / spawn', () => {
     expect(placed.shapeId).toBeTruthy();
     expect(placed.buildRemaining).toBeGreaterThan(0);
     // Excavation completes in real time and reveals a discovery.
-    for (let i = 0; i < 20 && engine.getState().rooms.find((r) => r.id === result.roomId)!.status !== 'ready'; i++) {
+    for (
+      let i = 0;
+      i < 20 && engine.getState().rooms.find((r) => r.id === result.roomId)!.status !== 'ready';
+      i++
+    ) {
       engine.tick(1);
     }
     const done = engine.getState().rooms.find((r) => r.id === result.roomId)!;
@@ -266,12 +319,22 @@ describe('affinity thresholds and dominance', () => {
   it('locked paths refuse builds and spawns in the engine', async () => {
     const storylet = fixtureStorylet({
       default_effects: {
-        mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-        world_threat_delta: 0, affinity_deltas: { Blood_Slaughter: 10 },
-        new_memory_tags: [], items_absorbed: [], events_summary_line: '',
+        mana_change: 0,
+        dp_change: 0,
+        npc_suspicion_delta: 0,
+        npc_trust_delta: 0,
+        world_threat_delta: 0,
+        affinity_deltas: { Blood_Slaughter: 10 },
+        new_memory_tags: [],
+        items_absorbed: [],
+        events_summary_line: '',
       },
     });
-    const engine = createGameEngine({ seed: 7, characters: [fixtureCharacter()], storylets: [storylet] });
+    const engine = createGameEngine({
+      seed: 7,
+      characters: [fixtureCharacter()],
+      storylets: [storylet],
+    });
     for (let i = 0; i < 7; i++) {
       await engine.submitPlayerInput('I bluff the intruder with a hollow voice.');
     }
@@ -466,20 +529,42 @@ describe('validated deltas and endings', () => {
   it('applyValidatedDeltas floors and clamps everything', () => {
     const state = initialState();
     state.intruders.push({
-      id: 'i1', characterId: 'fixture_hero', name: 'Fixture Hero', role: 'Delver',
-      hp: 10, maxHp: 10, roomId: 'room_tunnel', fear: 0, greed: 0,
-      suspicion: 95, trust: 5, loyalty: 0, alive: true, emotionalState: 'wary',
-      pos: { x: 0, z: -1 }, heading: 0, goal: 'core', attackCooldown: 0, path: [],
+      id: 'i1',
+      characterId: 'fixture_hero',
+      name: 'Fixture Hero',
+      role: 'Delver',
+      hp: 10,
+      maxHp: 10,
+      roomId: 'room_tunnel',
+      fear: 0,
+      greed: 0,
+      suspicion: 95,
+      trust: 5,
+      loyalty: 0,
+      alive: true,
+      emotionalState: 'wary',
+      pos: { x: 0, z: -1 },
+      heading: 0,
+      goal: 'core',
+      attackCooldown: 0,
+      path: [],
       partyId: 'party_fixture',
     });
-    const notes = applyValidatedDeltas(state, {
-      mana_change: -999, dp_change: 999, npc_suspicion_delta: 999,
-      npc_trust_delta: -999, world_threat_delta: 999,
-      affinity_deltas: { Chaos_Synthesis: 999 },
-      new_memory_tags: ['Bad Tag!', 'ok_tag', 'third', 'fourth'],
-      items_absorbed: ['sticks', 'not_in_inventory'],
-      events_summary_line: '',
-    }, 'i1');
+    const notes = applyValidatedDeltas(
+      state,
+      {
+        mana_change: -999,
+        dp_change: 999,
+        npc_suspicion_delta: 999,
+        npc_trust_delta: -999,
+        world_threat_delta: 999,
+        affinity_deltas: { Chaos_Synthesis: 999 },
+        new_memory_tags: ['Bad Tag!', 'ok_tag', 'third', 'fourth'],
+        items_absorbed: ['sticks', 'not_in_inventory'],
+        events_summary_line: '',
+      },
+      'i1',
+    );
     expect(state.mana).toBe(0); // bare 12 - 40 clamp, floored at 0
     expect(state.dp).toBe(40); // bare 0 + 40 clamp
     expect(state.threat).toBe(20); // bare 0 + 20 clamp

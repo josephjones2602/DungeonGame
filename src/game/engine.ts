@@ -71,15 +71,12 @@ import {
 } from './catalog';
 import { resolveCombination, validateCombination } from './combinations';
 import { CHARACTERS, STORYLETS } from './data';
-import {
-  DISCOVERY_LABELS,
-  cellDepth,
-  discoveryForCell,
-  hintForCell,
-} from './delving';
+import { cellDepth, DISCOVERY_LABELS, discoveryForCell, hintForCell } from './delving';
 import {
   ABSORB_DISCOVERIES,
   DELVING_DISCOVERIES,
+  discoverElements,
+  discoveriesForMemoryTags,
   INTRUDER_ROLE_DISCOVERIES,
   KILL_INTRUDER_DISCOVERIES,
   MONSTER_DISCOVERIES,
@@ -87,22 +84,18 @@ import {
   ROOM_DISCOVERIES,
   STORYLET_CATEGORY_DISCOVERIES,
   VERB_DISCOVERIES,
-  discoverElements,
-  discoveriesForMemoryTags,
 } from './discovery';
 import {
-  EMISSION_CONFIG,
   arrivalLambda,
   computeManaEmission,
   dpRegenRate,
+  EMISSION_CONFIG,
   emissionBand,
   emissionBandWhisper,
   manaRegenRate,
 } from './emission';
+import { PLOT_DROP_CHANCE, pickPlotFragment } from './plotDrops';
 import {
-  RESONANCE_BY_ID,
-  RESONANCE_CONFIG,
-  RESONANCE_VERBS,
   applyResonanceGain,
   decayResonance,
   delvingBiasFor,
@@ -110,20 +103,22 @@ import {
   emergentComboActive,
   initialResonanceState,
   lootBiasItems,
+  RESONANCE_BY_ID,
+  RESONANCE_CONFIG,
+  RESONANCE_VERBS,
   refreshResonanceDerived,
   resonanceValue,
 } from './resonance';
-import { PLOT_DROP_CHANCE, pickPlotFragment } from './plotDrops';
 import { footprintForSeed } from './shapes';
 import {
   DISCOVERY_MANA_GATE,
   ENFORCEMENT_CAPTAIN_NAME,
+  fireStoryBeat,
   GUILD_NAME,
   GUILD_RULES,
   INSPECTOR_KILL_THRESHOLD,
   INSPECTOR_NAME,
   INSPECTOR_ROLE,
-  fireStoryBeat,
 } from './story';
 import {
   buildContextPacket,
@@ -131,25 +126,15 @@ import {
   pickCharacter,
   pickStorylet,
 } from './storyletEngine';
-import {
-  AFFINITIES,
-  AFFINITY_DOMINANCE,
-  AFFINITY_LABELS,
-  AFFINITY_THRESHOLD,
-  CORE_ROOM_ID,
-  ENTRANCE_ROOM_ID,
-  TUNNEL_ROOM_ID,
-  TUTORIAL_ROOM_ID,
-} from './types';
 import type {
   ActionResult,
-  BehaviorSample,
   AffinityKey,
+  BehaviorSample,
   BuildOption,
   CharacterDef,
   CombinationResult,
-  DroppedItem,
   DigHint,
+  DroppedItem,
   GameEngine,
   GameState,
   Intruder,
@@ -160,12 +145,22 @@ import type {
   StateDeltas,
   Storylet,
 } from './types';
+import {
+  AFFINITIES,
+  AFFINITY_DOMINANCE,
+  AFFINITY_LABELS,
+  AFFINITY_THRESHOLD,
+  CORE_ROOM_ID,
+  ENTRANCE_ROOM_ID,
+  TUNNEL_ROOM_ID,
+  TUTORIAL_ROOM_ID,
+} from './types';
 
+export { PLOT_FRAGMENTS, pickPlotFragment } from './plotDrops';
+export { MIN_ROOM_AREA_M2, scaledBuildCost } from './shapes';
 // Re-exports kept only where tests import them via the engine; everything
 // else is imported from its origin module (types/story/shapes/plotDrops…).
 export { GUILD_RULES } from './story';
-export { PLOT_FRAGMENTS, pickPlotFragment } from './plotDrops';
-export { MIN_ROOM_AREA_M2, scaledBuildCost } from './shapes';
 
 /* ------------------------------------------------------------------ */
 /* Design constants                                                    */
@@ -271,12 +266,17 @@ export interface ThreatScaling {
 export function threatScaling(threatLevel: number): ThreatScaling {
   const t = Math.max(1, Math.floor(threatLevel));
   const gear =
-    t >= 10 ? 'Concord masterwork gear'
-    : t >= 7 ? 'guild-issue plate and silver'
-    : t >= 5 ? 'iron gear, matched and oiled'
-    : t >= 3 ? 'sturdy leather and good steel'
-    : t >= 2 ? 'patched leather, honest steel'
-    : 'cloth, hope, and a borrowed sword';
+    t >= 10
+      ? 'Concord masterwork gear'
+      : t >= 7
+        ? 'guild-issue plate and silver'
+        : t >= 5
+          ? 'iron gear, matched and oiled'
+          : t >= 3
+            ? 'sturdy leather and good steel'
+            : t >= 2
+              ? 'patched leather, honest steel'
+              : 'cloth, hope, and a borrowed sword';
   return {
     leaderHp: 24 + 6 * (t - 1),
     damageBonus: Math.floor((t - 1) / 2),
@@ -300,43 +300,70 @@ export function partyStrengthFor(
   leader: 'named' | 'archetype' | 'enforcement' | 'inspector',
 ): number {
   const leaderBonus =
-    leader === 'inspector' ? 60
-    : leader === 'enforcement' ? 38
-    : leader === 'named' ? 14
-    : 8;
+    leader === 'inspector' ? 60 : leader === 'enforcement' ? 38 : leader === 'named' ? 14 : 8;
   return Math.round(threatLevel * 12 + partySize * 5 + leaderBonus);
 }
 
 const MONSTER_HP: Record<MonsterSpecies, number> = {
-  slime: 18, skeleton: 22, spider: 20, goblin: 20,
-  mimic: 30, spore_priest: 26, gargoyle: 44, wraith: 34,
+  slime: 18,
+  skeleton: 22,
+  spider: 20,
+  goblin: 20,
+  mimic: 30,
+  spore_priest: 26,
+  gargoyle: 44,
+  wraith: 34,
 };
 
 /** Every blueprint delving or absorption can teach. */
 const ALL_BLUEPRINTS = [
-  'fungal_cavern', 'treasure_vault', 'alchemy_lab',
-  'runic_chamber', 'mimic', 'wraith',
+  'fungal_cavern',
+  'treasure_vault',
+  'alchemy_lab',
+  'runic_chamber',
+  'mimic',
+  'wraith',
 ];
 
 /** Item tags -> affinity gained on absorb. */
 const TAG_AFFINITY: Record<string, AffinityKey> = {
-  spore: 'Alchemy_Spores', fungus: 'Alchemy_Spores', mushroom: 'Alchemy_Spores',
+  spore: 'Alchemy_Spores',
+  fungus: 'Alchemy_Spores',
+  mushroom: 'Alchemy_Spores',
   alchemy: 'Alchemy_Spores',
-  corpse: 'Blood_Slaughter', bone: 'Blood_Slaughter', blood: 'Blood_Slaughter',
-  death: 'Blood_Slaughter', cursed: 'Blood_Slaughter',
-  gold: 'Psychological_Deception', greed: 'Psychological_Deception',
-  mirror: 'Psychological_Deception', illusion: 'Psychological_Deception',
-  relic: 'Chaos_Synthesis', holy: 'Chaos_Synthesis', gem: 'Chaos_Synthesis',
-  iron: 'Trap_Architecture', metal: 'Trap_Architecture', key: 'Trap_Architecture',
-  arcane: 'Arcane_Engineering', book: 'Arcane_Engineering', crystal: 'Arcane_Engineering',
-  organic: 'Dungeon_Ecology', slime: 'Dungeon_Ecology', wood: 'Dungeon_Ecology',
-  flame: 'Chaos_Synthesis', loot: 'Psychological_Deception', chest: 'Chaos_Synthesis',
+  corpse: 'Blood_Slaughter',
+  bone: 'Blood_Slaughter',
+  blood: 'Blood_Slaughter',
+  death: 'Blood_Slaughter',
+  cursed: 'Blood_Slaughter',
+  gold: 'Psychological_Deception',
+  greed: 'Psychological_Deception',
+  mirror: 'Psychological_Deception',
+  illusion: 'Psychological_Deception',
+  relic: 'Chaos_Synthesis',
+  holy: 'Chaos_Synthesis',
+  gem: 'Chaos_Synthesis',
+  iron: 'Trap_Architecture',
+  metal: 'Trap_Architecture',
+  key: 'Trap_Architecture',
+  arcane: 'Arcane_Engineering',
+  book: 'Arcane_Engineering',
+  crystal: 'Arcane_Engineering',
+  organic: 'Dungeon_Ecology',
+  slime: 'Dungeon_Ecology',
+  wood: 'Dungeon_Ecology',
+  flame: 'Chaos_Synthesis',
+  loot: 'Psychological_Deception',
+  chest: 'Chaos_Synthesis',
 };
 
 /** Combination tags that teach a blueprint. */
 const TAG_BLUEPRINT: Record<string, string> = {
-  spore: 'fungal_cavern', gold: 'treasure_vault', magic: 'runic_chamber',
-  greed: 'mimic', undead: 'wraith',
+  spore: 'fungal_cavern',
+  gold: 'treasure_vault',
+  magic: 'runic_chamber',
+  greed: 'mimic',
+  undead: 'wraith',
 };
 
 /* ------------------------------------------------------------------ */
@@ -346,7 +373,9 @@ const TAG_BLUEPRINT: Record<string, string> = {
 /** Seeded PRNG for the engine (mulberry32, shared via src/util.ts). */
 export const createRng = mulberry32;
 
-function startingRoom(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z' | 'tags'>): Room {
+function startingRoom(
+  partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z' | 'tags'>,
+): Room {
   return {
     floor: 0,
     cells: [{ x: partial.x, z: partial.z }],
@@ -394,33 +423,47 @@ export function initialState(seed = 1337): GameState {
     seed,
     discoveredElements: [],
     manaEmission: 0, // recomputed below, once the state is whole
-    recentEvents: [
-      { time: 0, type: 'system', message: OPENING_MESSAGE },
-    ],
+    recentEvents: [{ time: 0, type: 'system', message: OPENING_MESSAGE }],
     threat: 0,
     infamy: 0,
     coreHp: 100,
     coreMaxHp: 100,
     coreLevel: 1,
     affinities: {
-      Trap_Architecture: 0, Alchemy_Spores: 0, Blood_Slaughter: 0,
-      Psychological_Deception: 0, Arcane_Engineering: 0, Chaos_Synthesis: 0,
+      Trap_Architecture: 0,
+      Alchemy_Spores: 0,
+      Blood_Slaughter: 0,
+      Psychological_Deception: 0,
+      Arcane_Engineering: 0,
+      Chaos_Synthesis: 0,
       Dungeon_Ecology: 0,
     },
     unlockedVerbs: [],
     lockedPaths: [],
     rooms: [
       startingRoom({
-        id: CORE_ROOM_ID, kind: 'core_chamber', name: 'Core Chamber',
-        x: 0, z: 0, tags: ['core', 'crystal'],
+        id: CORE_ROOM_ID,
+        kind: 'core_chamber',
+        name: 'Core Chamber',
+        x: 0,
+        z: 0,
+        tags: ['core', 'crystal'],
       }),
       startingRoom({
-        id: TUNNEL_ROOM_ID, kind: 'starter_tunnel', name: 'Starter Tunnel',
-        x: 0, z: -1, tags: ['stone', 'passage'],
+        id: TUNNEL_ROOM_ID,
+        kind: 'starter_tunnel',
+        name: 'Starter Tunnel',
+        x: 0,
+        z: -1,
+        tags: ['stone', 'passage'],
       }),
       startingRoom({
-        id: ENTRANCE_ROOM_ID, kind: 'entrance', name: 'Dungeon Entrance',
-        x: 0, z: -2, tags: ['entrance', 'stone', 'daylight'],
+        id: ENTRANCE_ROOM_ID,
+        kind: 'entrance',
+        name: 'Dungeon Entrance',
+        x: 0,
+        z: -2,
+        tags: ['entrance', 'stone', 'daylight'],
         locked: true,
         lockReason: 'The entrance can never be reshaped — every intruder comes through it.',
       }),
@@ -428,10 +471,15 @@ export function initialState(seed = 1337): GameState {
       // no mana, feeds no regen, is permanently edit-locked, is never a core-relocation
       // target, and adventurers never path into it.
       startingRoom({
-        id: TUTORIAL_ROOM_ID, kind: 'tutorial', name: 'Practice Alcove',
-        x: -1, z: -1, tags: ['tutorial', 'practice'],
+        id: TUTORIAL_ROOM_ID,
+        kind: 'tutorial',
+        name: 'Practice Alcove',
+        x: -1,
+        z: -1,
+        tags: ['tutorial', 'practice'],
         locked: true,
-        lockReason: 'The practice alcove is for learning, not building. Practice its stations instead.',
+        lockReason:
+          'The practice alcove is for learning, not building. Practice its stations instead.',
       }),
     ],
     monsters: [],
@@ -445,8 +493,15 @@ export function initialState(seed = 1337): GameState {
     activeCharacterId: null,
     combinations: [],
     stats: {
-      kills: 0, spared: 0, absorbed: 0, built: 0, combos: 0,
-      bossPromotions: 0, intrudersRepelled: 0, liesTold: 0, discoveries: 0,
+      kills: 0,
+      spared: 0,
+      absorbed: 0,
+      built: 0,
+      combos: 0,
+      bossPromotions: 0,
+      intrudersRepelled: 0,
+      liesTold: 0,
+      discoveries: 0,
       elementsDiscovered: 0,
     },
     ending: null,
@@ -470,8 +525,12 @@ export function initialState(seed = 1337): GameState {
       active: true,
       completed: false,
       stations: {
-        dig: false, absorb: false, trap: false,
-        speak: false, stat_screen: false, manipulate: false,
+        dig: false,
+        absorb: false,
+        trap: false,
+        speak: false,
+        stat_screen: false,
+        manipulate: false,
       },
     },
     charactersMet: [],
@@ -480,8 +539,11 @@ export function initialState(seed = 1337): GameState {
     loreCollection: [],
     floorsUnlocked: 0,
     bossGate: {
-      nextFloor: 1, required: false,
-      bossRoomId: null, bossName: null, bossTheme: null,
+      nextFloor: 1,
+      required: false,
+      bossRoomId: null,
+      bossName: null,
+      bossTheme: null,
     },
     aiMode: 'mock',
     resonance: initialResonanceState(),
@@ -496,7 +558,11 @@ function clone<T>(value: T): T {
     : (JSON.parse(JSON.stringify(value)) as T);
 }
 
-function log(state: GameState, text: string, kind: GameState['eventLog'][number]['kind'] = 'event'): void {
+function log(
+  state: GameState,
+  text: string,
+  kind: GameState['eventLog'][number]['kind'] = 'event',
+): void {
   state.eventLog.push({ turn: state.turn, time: state.time, text, kind });
   if (state.eventLog.length > 300) state.eventLog.splice(0, state.eventLog.length - 300);
 }
@@ -518,14 +584,22 @@ export function checkAffinityThresholds(state: GameState): void {
     if (value >= AFFINITY_THRESHOLD && !state.unlockedVerbs.includes(AFFINITY_VERBS[key])) {
       state.unlockedVerbs.push(AFFINITY_VERBS[key]);
       addMemoryTag(state, `awakened_${key.toLowerCase()}`);
-      log(state, `${AFFINITY_LABELS[key]} awakens. New verb unlocked: ${AFFINITY_VERBS[key].replace(/_/g, ' ')}.`, 'system');
+      log(
+        state,
+        `${AFFINITY_LABELS[key]} awakens. New verb unlocked: ${AFFINITY_VERBS[key].replace(/_/g, ' ')}.`,
+        'system',
+      );
     }
     if (value >= AFFINITY_DOMINANCE && !state.lockedPaths.includes(key)) {
       const opposite = OPPOSITION_PAIRS[key];
       if (opposite && !state.lockedPaths.includes(opposite)) {
         state.lockedPaths.push(opposite);
         addMemoryTag(state, `dominance_${key.toLowerCase()}`);
-        log(state, `${AFFINITY_LABELS[key]} dominates. The path of ${AFFINITY_LABELS[opposite]} is locked forever.`, 'system');
+        log(
+          state,
+          `${AFFINITY_LABELS[key]} dominates. The path of ${AFFINITY_LABELS[opposite]} is locked forever.`,
+          'system',
+        );
       }
     }
   }
@@ -547,19 +621,24 @@ export function applyValidatedDeltas(
   state.mana = Math.max(0, state.mana + manaChange);
   // Narrative mana losses are still mana spent toward the 67 gate.
   if (manaChange < 0) {
-    state.manaSpentTotal = (state.manaSpentTotal ?? 0) + (-manaChange);
+    state.manaSpentTotal = (state.manaSpentTotal ?? 0) + -manaChange;
     if (state.manaSpentTotal >= DISCOVERY_MANA_GATE) state.dungeonDiscovered = true;
     const newLevel = dungeonLevelForManaSpent(state.manaSpentTotal);
     if (state.bossGate) {
       state.bossGate.nextFloor = (state.floorsUnlocked ?? 0) + 1;
-      state.bossGate.required = !state.bossGate.bossRoomId
-        && newLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
+      state.bossGate.required =
+        !state.bossGate.bossRoomId && newLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
     }
     if (newLevel > (state.dungeonLevel ?? 1)) {
       state.dungeonLevel = newLevel;
-      log(state, `The dungeon deepens to level ${newLevel}. Parties will come at threat level ${newLevel}.`, 'system');
+      log(
+        state,
+        `The dungeon deepens to level ${newLevel}. Parties will come at threat level ${newLevel}.`,
+        'system',
+      );
       state.recentEvents.push({
-        time: state.time, type: 'dungeon_level_up',
+        time: state.time,
+        type: 'dungeon_level_up',
         message: `Dungeon level ${newLevel}: parties arrive at threat level ${newLevel}.`,
         data: { dungeonLevel: newLevel },
       });
@@ -572,7 +651,11 @@ export function applyValidatedDeltas(
     ? state.intruders.find((i) => i.id === intruderId && i.alive)
     : state.intruders.find((i) => i.alive);
   if (intruder) {
-    intruder.suspicion = clamp(intruder.suspicion + clamp(deltas.npc_suspicion_delta, -20, 20), 0, 100);
+    intruder.suspicion = clamp(
+      intruder.suspicion + clamp(deltas.npc_suspicion_delta, -20, 20),
+      0,
+      100,
+    );
     intruder.trust = clamp(intruder.trust + clamp(deltas.npc_trust_delta, -20, 20), 0, 100);
   }
 
@@ -583,7 +666,11 @@ export function applyValidatedDeltas(
   }
 
   for (const tag of (deltas.new_memory_tags ?? []).slice(0, 3)) {
-    const clean = tag.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    const clean = tag
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40);
     if (clean) addMemoryTag(state, clean);
   }
 
@@ -608,9 +695,7 @@ export function checkEndings(state: GameState): boolean {
   let ending: string | null = null;
   if (state.coreHp <= 0) {
     state.coreHp = 0;
-    ending = state.guild?.enforcementActive
-      ? 'Condemned by the Concord'
-      : 'Shattered Core';
+    ending = state.guild?.enforcementActive ? 'Condemned by the Concord' : 'Shattered Core';
   } else {
     const dominant = dominantAffinity(state) as AffinityKey;
     const dominantValue = state.affinities[dominant];
@@ -659,13 +744,31 @@ export interface EngineOptions {
   initialOverrides?: Partial<
     Pick<
       GameState,
-      | 'mana' | 'dp' | 'threat' | 'infamy' | 'coreLevel'
-      | 'discoveredElements' | 'blueprints' | 'inventory'
-      | 'manaSpentTotal' | 'dungeonDiscovered' | 'killCount'
-      | 'charactersMet' | 'rooms' | 'monsters' | 'intruders'
-      | 'affinities' | 'coreRoomId' | 'droppedItems' | 'loreCollection'
-      | 'floorsUnlocked' | 'bossGate' | 'combinations' | 'memoryTags'
-      | 'coreHp' | 'coreMaxHp'
+      | 'mana'
+      | 'dp'
+      | 'threat'
+      | 'infamy'
+      | 'coreLevel'
+      | 'discoveredElements'
+      | 'blueprints'
+      | 'inventory'
+      | 'manaSpentTotal'
+      | 'dungeonDiscovered'
+      | 'killCount'
+      | 'charactersMet'
+      | 'rooms'
+      | 'monsters'
+      | 'intruders'
+      | 'affinities'
+      | 'coreRoomId'
+      | 'droppedItems'
+      | 'loreCollection'
+      | 'floorsUnlocked'
+      | 'bossGate'
+      | 'combinations'
+      | 'memoryTags'
+      | 'coreHp'
+      | 'coreMaxHp'
     >
   > & {
     /** Partial guild/story/tutorial merges for fixtures. */
@@ -689,9 +792,15 @@ const FALLBACK_STORYLET: Storylet = {
   relevant_facts_keys: ['turn', 'threat', 'intruder_suspicion', 'intruder_trust'],
   allowed_outcomes: ['BLUFF', 'THREATEN', 'BRIBE', 'SPARE', 'TRADE', 'KILL'],
   default_effects: {
-    mana_change: 0, dp_change: 0, npc_suspicion_delta: 0, npc_trust_delta: 0,
-    world_threat_delta: 0, affinity_deltas: {}, new_memory_tags: [],
-    items_absorbed: [], events_summary_line: '',
+    mana_change: 0,
+    dp_change: 0,
+    npc_suspicion_delta: 0,
+    npc_trust_delta: 0,
+    world_threat_delta: 0,
+    affinity_deltas: {},
+    new_memory_tags: [],
+    items_absorbed: [],
+    events_summary_line: '',
   },
 };
 
@@ -713,16 +822,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (!room.cells || room.cells.length === 0) room.cells = [{ x: room.x, z: room.z }];
     }
     for (const monster of state.monsters) {
-      monster.floor = monster.floor
-        ?? state.rooms.find((r) => r.id === monster.roomId)?.floor ?? 0;
+      monster.floor = monster.floor ?? state.rooms.find((r) => r.id === monster.roomId)?.floor ?? 0;
     }
     for (const intruder of state.intruders) {
-      intruder.floor = intruder.floor
-        ?? state.rooms.find((r) => r.id === intruder.roomId)?.floor ?? 0;
+      intruder.floor =
+        intruder.floor ?? state.rooms.find((r) => r.id === intruder.roomId)?.floor ?? 0;
       intruder.threatLevel = intruder.threatLevel ?? dungeonLevelForManaSpent(state.manaSpentTotal);
       intruder.partyName = intruder.partyName ?? `${intruder.name}'s Party`;
-      intruder.partyStrength = intruder.partyStrength
-        ?? partyStrengthFor(intruder.threatLevel, 1, intruder.isPartyLeader ? 'named' : 'archetype');
+      intruder.partyStrength =
+        intruder.partyStrength ??
+        partyStrengthFor(intruder.threatLevel, 1, intruder.isPartyLeader ? 'named' : 'archetype');
     }
     if (guild) Object.assign(state.guild, guild);
     if (story) Object.assign(state.story, story);
@@ -745,8 +854,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     refreshResonanceDerived(state.resonance, state.discoveredElements);
     state.manaEmission = computeManaEmission(state);
     state.bossGate.nextFloor = state.floorsUnlocked + 1;
-    state.bossGate.required = !state.bossGate.bossRoomId
-      && state.dungeonLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
+    state.bossGate.required =
+      !state.bossGate.bossRoomId &&
+      state.dungeonLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
   }
   let rng = createRng(options.seed ?? 1337);
   let firedAt = new Map<string, number>();
@@ -813,7 +923,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
   }
 
-
   /* ----------------- story, gate, guild, tutorial ----------------- */
 
   /** Guild rule detection thresholds (see GUILD_RULES in story.ts). */
@@ -873,15 +982,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const gate = state.bossGate;
     gate.nextFloor = state.floorsUnlocked + 1;
     const wasRequired = gate.required;
-    gate.required = !gate.bossRoomId
-      && state.dungeonLevel >= levelRequiredForFloor(gate.nextFloor);
+    gate.required = !gate.bossRoomId && state.dungeonLevel >= levelRequiredForFloor(gate.nextFloor);
     if (gate.required && !wasRequired) {
       const message =
-        `Dungeon level ${state.dungeonLevel}: the way down to floor ${gate.nextFloor + 1} `
-        + 'is ready to open, but first an imposing boss room must guard the stair. '
-        + `Designate a room of ${BOSS_ROOM_MIN_CELLS}+ cells on floor ${state.floorsUnlocked + 1} as the boss room.`;
+        `Dungeon level ${state.dungeonLevel}: the way down to floor ${gate.nextFloor + 1} ` +
+        'is ready to open, but first an imposing boss room must guard the stair. ' +
+        `Designate a room of ${BOSS_ROOM_MIN_CELLS}+ cells on floor ${state.floorsUnlocked + 1} as the boss room.`;
       pushEvent('boss_gate_required', message, state.coreRoomId, {
-        nextFloor: gate.nextFloor, dungeonLevel: state.dungeonLevel,
+        nextFloor: gate.nextFloor,
+        dungeonLevel: state.dungeonLevel,
       });
       log(state, message, 'system');
       fireStoryBeat(state, 'boss_gate');
@@ -898,8 +1007,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     state.dungeonLevel = level;
     const message =
-      `The dungeon deepens to level ${level}. The surface re-grades it: `
-      + `parties will now arrive at threat level ${level} (${threatScaling(level).gear}).`;
+      `The dungeon deepens to level ${level}. The surface re-grades it: ` +
+      `parties will now arrive at threat level ${level} (${threatScaling(level).gear}).`;
     pushEvent('dungeon_level_up', message, state.coreRoomId, { dungeonLevel: level });
     log(state, message, 'system');
     fireStoryBeat(state, 'dungeon_level_up');
@@ -923,14 +1032,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (!TUTORIAL_STATIONS.includes(stationId)) return false;
     if (state.tutorial.stations[stationId]) return false;
     state.tutorial.stations[stationId] = true;
-    if (
-      !state.tutorial.completed
-      && TUTORIAL_STATIONS.every((id) => state.tutorial.stations[id])
-    ) {
+    if (!state.tutorial.completed && TUTORIAL_STATIONS.every((id) => state.tutorial.stations[id])) {
       state.tutorial.completed = true;
       state.tutorial.active = false;
       state.dp += 5;
-      pushEvent('tutorial_complete', 'Tutorial complete: the practice alcove approves. +5 DP.', TUTORIAL_ROOM_ID);
+      pushEvent(
+        'tutorial_complete',
+        'Tutorial complete: the practice alcove approves. +5 DP.',
+        TUTORIAL_ROOM_ID,
+      );
       log(state, 'Tutorial complete: every station practiced. +5 DP.', 'system');
       fireStoryBeat(state, 'tutorial_complete');
     }
@@ -954,23 +1064,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     addMemoryTag(state, `guild_breach_${ruleId}`);
     if (!hadWarning) {
       const message =
-        `${GUILD_NAME} formally warns the dungeon: "${title}" broken — ${detail} `
-        + 'Once is an education. Twice is a decision.';
+        `${GUILD_NAME} formally warns the dungeon: "${title}" broken — ${detail} ` +
+        'Once is an education. Twice is a decision.';
       pushEvent('guild_warning', message, ENTRANCE_ROOM_ID, { ruleId });
       log(state, message, 'system');
       fireStoryBeat(state, 'first_warning');
       storyletDue = true;
       return;
     }
-    const message =
-      `${GUILD_NAME} records another breach: "${title}" — ${detail}`;
+    const message = `${GUILD_NAME} records another breach: "${title}" — ${detail}`;
     pushEvent('guild_breach', message, ENTRANCE_ROOM_ID, { ruleId });
     log(state, message, 'system');
     storyletDue = true;
     if (!state.guild.enforcementActive && state.time >= enforcementCooldownUntil) {
       spawnEnforcementTeam(ruleId);
     } else if (state.guild.enforcementActive) {
-      log(state, 'The enforcement team is already in the dungeon. The Concord takes notes.', 'system');
+      log(
+        state,
+        'The enforcement team is already in the dungeon. The Concord takes notes.',
+        'system',
+      );
     } else {
       log(
         state,
@@ -1028,9 +1141,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     noteGateMode();
     if (!state.guild.rulesKnown) return;
     if (
-      gateLockedSince !== null
-      && !wayOpenBreachThisLock
-      && state.time - gateLockedSince > GUILD_TUNING.wayOpenLockedSeconds
+      gateLockedSince !== null &&
+      !wayOpenBreachThisLock &&
+      state.time - gateLockedSince > GUILD_TUNING.wayOpenLockedSeconds
     ) {
       wayOpenBreachThisLock = true;
       registerBreach(
@@ -1039,9 +1152,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
     }
     if (
-      gateTolledSince !== null
-      && !tollBreachThisEpisode
-      && state.time - gateTolledSince > GUILD_TUNING.tollContinuousSeconds
+      gateTolledSince !== null &&
+      !tollBreachThisEpisode &&
+      state.time - gateTolledSince > GUILD_TUNING.tollContinuousSeconds
     ) {
       tollBreachThisEpisode = true;
       registerBreach(
@@ -1099,7 +1212,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     log(state, message, 'system');
   }
 
-
   /* ------------------- behavioral resonance ------------------- */
 
   const resValue = (vectorId: string) => resonanceValue(state.resonance, vectorId);
@@ -1135,8 +1247,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (result.newBand === 'obsessed') {
         addMemoryTag(state, `resonance_mutation_${vectorId}`);
       }
-      const whisper = defn.whispers[result.newBand]
-        ?? `The dungeon notices: ${defn.label.toLowerCase()}…`;
+      const whisper =
+        defn.whispers[result.newBand] ?? `The dungeon notices: ${defn.label.toLowerCase()}…`;
       pushEvent('resonance_band', whisper);
       log(state, whisper, 'system');
       const trickle = RESONANCE_CONFIG.affinityTrickle[result.newBand] ?? 0;
@@ -1165,7 +1277,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     if (!comboBefore && state.resonance.suggestedCombo) {
       notable = true;
-      const message = 'The dungeon dreams of Bouncing Spore-Boulders: try combining an explosive spore, iron, and a slime core.';
+      const message =
+        'The dungeon dreams of Bouncing Spore-Boulders: try combining an explosive spore, iron, and a slime core.';
       pushEvent('resonance_combo', message);
       log(state, message, 'system');
     }
@@ -1206,8 +1319,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function roomsAdjacent(a: Room, b: Room): boolean {
     if (a.id === b.id) return false;
     if (a.floor !== b.floor) {
-      return a.stairToFloor === b.floor && b.stairToFloor === a.floor
-        && a.x === b.x && a.z === b.z;
+      return a.stairToFloor === b.floor && b.stairToFloor === a.floor && a.x === b.x && a.z === b.z;
     }
     for (const ca of roomCells(a)) {
       for (const cb of roomCells(b)) {
@@ -1221,9 +1333,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // The tutorial alcove is off the adventurer graph entirely: nobody
     // paths into, out of, or through it.
     if (room.kind === 'tutorial') return [];
-    return readyRooms().filter(
-      (r) => r.kind !== 'tutorial' && roomsAdjacent(room, r),
-    );
+    return readyRooms().filter((r) => r.kind !== 'tutorial' && roomsAdjacent(room, r));
   }
 
   /**
@@ -1267,41 +1377,52 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * editable iff nobody is in the room and its depth exceeds every
    * adventurer inside. Entrance/tutorial never; excavating not yet.
    */
-  function roomEditableInternal(
-    room: Room,
-  ): { editable: boolean; reason: string; depth: number } {
+  function roomEditableInternal(room: Room): { editable: boolean; reason: string; depth: number } {
     const depth = roomDepth(room);
     if (room.kind === 'entrance') {
-      return { editable: false, depth, reason: 'The entrance can never be reshaped — every intruder comes through it.' };
+      return {
+        editable: false,
+        depth,
+        reason: 'The entrance can never be reshaped — every intruder comes through it.',
+      };
     }
     if (room.kind === 'tutorial') {
-      return { editable: false, depth, reason: 'The practice alcove is for learning, not building. Practice its stations instead.' };
+      return {
+        editable: false,
+        depth,
+        reason: 'The practice alcove is for learning, not building. Practice its stations instead.',
+      };
     }
     if (room.status === 'excavating') {
       return {
-        editable: false, depth,
+        editable: false,
+        depth,
         reason: `${room.name} is still being excavated (${Math.ceil(room.buildRemaining)}s left).`,
       };
     }
     const occupants = aliveIntruders().filter((i) => i.roomId === room.id);
     if (occupants.length > 0) {
       return {
-        editable: false, depth,
+        editable: false,
+        depth,
         reason: `${room.name} is locked: occupied by ${occupants.map((i) => i.name).join(', ')} — adventurers are standing in it.`,
       };
     }
     const deepest = deepestAdventurer();
     if (deepest && depth <= deepest.depth) {
       return {
-        editable: false, depth,
-        reason: `${room.name} is locked: adventurers are between you and the entrance `
-          + `(${deepest.intruder.name} is at depth ${deepest.depth % DEPTH_FLOOR_STRIDE}`
-          + `${deepest.intruder.floor > 0 ? ` on floor ${deepest.intruder.floor + 1}` : ''}). `
-          + 'Only rooms deeper than every adventurer can be reshaped.',
+        editable: false,
+        depth,
+        reason:
+          `${room.name} is locked: adventurers are between you and the entrance ` +
+          `(${deepest.intruder.name} is at depth ${deepest.depth % DEPTH_FLOOR_STRIDE}` +
+          `${deepest.intruder.floor > 0 ? ` on floor ${deepest.intruder.floor + 1}` : ''}). ` +
+          'Only rooms deeper than every adventurer can be reshaped.',
       };
     }
     return {
-      editable: true, depth,
+      editable: true,
+      depth,
       reason: deepest
         ? `${room.name} is deeper than every adventurer inside; it can be reshaped.`
         : `${room.name} is editable; no adventurers are inside.`,
@@ -1318,9 +1439,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     for (const room of state.rooms) {
       const { editable, reason } = roomEditableInternal(room);
       // Excavating rooms are uneditable but not adventurer-locked.
-      const locked = room.kind === 'entrance' || room.kind === 'tutorial'
-        ? true
-        : room.status !== 'excavating' && !editable;
+      const locked =
+        room.kind === 'entrance' || room.kind === 'tutorial'
+          ? true
+          : room.status !== 'excavating' && !editable;
       if (locked !== room.locked) {
         room.locked = locked;
         if (locked) {
@@ -1405,8 +1527,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (!target.tags.includes('crystal')) target.tags.push('crystal');
     state.coreRoomId = target.id;
     const message =
-      `The core moves deeper: from ${from?.name ?? fromId} (${fromId}) to the farthest room, `
-      + `${target.baseName} (${target.id}), now the Core Chamber.`;
+      `The core moves deeper: from ${from?.name ?? fromId} (${fromId}) to the farthest room, ` +
+      `${target.baseName} (${target.id}), now the Core Chamber.`;
     pushEvent('core_moved', message, target.id, {
       fromRoomId: fromId,
       toRoomId: target.id,
@@ -1450,15 +1572,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     return [];
   }
 
-  function roomAtPos(
-    pos: { x: number; z: number },
-    floor = 0,
-  ): Room | undefined {
+  function roomAtPos(pos: { x: number; z: number }, floor = 0): Room | undefined {
     return readyRooms().find(
-      (r) => r.kind !== 'tutorial' && r.floor === floor
-        && roomCells(r).some(
-          (c) => Math.abs(pos.x - c.x) < 0.5 && Math.abs(pos.z - c.z) < 0.5,
-        ),
+      (r) =>
+        r.kind !== 'tutorial' &&
+        r.floor === floor &&
+        roomCells(r).some((c) => Math.abs(pos.x - c.x) < 0.5 && Math.abs(pos.z - c.z) < 0.5),
     );
   }
 
@@ -1470,14 +1589,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       h = Math.imul(h, 16777619);
     }
     const a = ((h >>> 0) % 5) - 2;
-    const b = (((h >>> 8) % 5) - 2);
+    const b = ((h >>> 8) % 5) - 2;
     return { x: a * 0.09, z: b * 0.09 };
   }
 
-  function headingToward(
-    from: { x: number; z: number },
-    to: { x: number; z: number },
-  ): number {
+  function headingToward(from: { x: number; z: number }, to: { x: number; z: number }): number {
     // Yaw convention: 0 faces -z; rotation.y = heading for -z-forward models.
     return Math.atan2(-(to.x - from.x), -(to.z - from.z));
   }
@@ -1519,9 +1635,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       ...state.droppedItems.map((d) => d.plotTitle),
       ...state.loreCollection.map((l) => l.title),
     ]);
-    const fragment = pickPlotFragment(
-      usedTitles, state.dungeonLevel, state.killCount, rng(),
-    );
+    const fragment = pickPlotFragment(usedTitles, state.dungeonLevel, state.killCount, rng());
     const drop: DroppedItem = {
       id: nextId('drop'),
       name: fragment.name,
@@ -1538,11 +1652,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.droppedItems.push(drop);
     const room = roomById(intruder.roomId);
     const message =
-      `${intruder.name} dropped ${fragment.name} in ${room?.name ?? 'the dark'}: `
-      + `"${fragment.title}" (${intruder.partyName}, threat ${intruder.threatLevel}, `
-      + `strength ${intruder.partyStrength}). Click it to read.`;
+      `${intruder.name} dropped ${fragment.name} in ${room?.name ?? 'the dark'}: ` +
+      `"${fragment.title}" (${intruder.partyName}, threat ${intruder.threatLevel}, ` +
+      `strength ${intruder.partyStrength}). Click it to read.`;
     pushEvent('plot_drop', message, intruder.roomId, {
-      dropId: drop.id, partyThreat: drop.partyThreat, partyStrength: drop.partyStrength,
+      dropId: drop.id,
+      partyThreat: drop.partyThreat,
+      partyStrength: drop.partyStrength,
     });
     log(state, message, 'event');
   }
@@ -1565,7 +1681,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Noticed resonance biases what the dead drop toward your obsessions.
     // Higher-threat parties carry better gear into the loot pool.
     const lootPool = [
-      'gold_coins', 'loot_sack', 'scrap_iron', 'bone', 'torch', 'potion_vial',
+      'gold_coins',
+      'loot_sack',
+      'scrap_iron',
+      'bone',
+      'torch',
+      'potion_vial',
       ...(intruder.threatLevel >= 3 ? ['gem', 'vault_key'] : []),
       ...(intruder.threatLevel >= 5 ? ['relic', 'mana_crystal'] : []),
       ...lootBiasItems(state.resonance),
@@ -1574,7 +1695,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     gainAffinity(state, 'Blood_Slaughter', 4);
     addMemoryTag(state, 'blood_in_the_halls');
     discoverElements(state, KILL_INTRUDER_DISCOVERIES, 'what the dead leave behind');
-    log(state, `${intruder.name} died (${cause}). The dungeon absorbs what remains: +${scaling.rewardMana} mana, +${scaling.rewardDp} DP.`, 'combat');
+    log(
+      state,
+      `${intruder.name} died (${cause}). The dungeon absorbs what remains: +${scaling.rewardMana} mana, +${scaling.rewardDp} DP.`,
+      'combat',
+    );
     pushEvent('kill', `${intruder.name} died (${cause}).`, intruder.roomId);
     maybeDropPlot(intruder);
     refreshRoomLocks();
@@ -1628,9 +1753,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     enforcementCooldownUntil = state.time + GUILD_TUNING.enforcementCooldownSeconds;
     addMemoryTag(state, 'enforcement_repelled');
     const message =
-      'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. '
-      + `Guild standing falls to ${state.guild.standing}; threat rises. `
-      + `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
+      'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. ' +
+      `Guild standing falls to ${state.guild.standing}; threat rises. ` +
+      `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
     pushEvent('guild_enforcement_repelled', message, ENTRANCE_ROOM_ID, {
       enforcementRepelled: state.guild.enforcementRepelled,
     });
@@ -1671,18 +1796,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // boss room. The stair is never left unguarded for long.
       bossRespawnAt.set(monster.id, state.time + FLOOR_BOSS_RESPAWN_SECONDS);
       const message =
-        `${monster.name}, guardian of the stair, is slain (${cause})! The boss room `
-        + `holds its breath: the guardian will reform in ${FLOOR_BOSS_RESPAWN_SECONDS}s `
-        + `at a cost of ${FLOOR_BOSS_RESPAWN_MANA} mana / ${FLOOR_BOSS_RESPAWN_DP} DP.`;
+        `${monster.name}, guardian of the stair, is slain (${cause})! The boss room ` +
+        `holds its breath: the guardian will reform in ${FLOOR_BOSS_RESPAWN_SECONDS}s ` +
+        `at a cost of ${FLOOR_BOSS_RESPAWN_MANA} mana / ${FLOOR_BOSS_RESPAWN_DP} DP.`;
       pushEvent('floor_boss_slain', message, monster.roomId, { monsterId: monster.id });
       log(state, message, 'combat');
       storyletDue = true;
     }
-    discoverElements(
-      state,
-      MONSTER_DISCOVERIES[monster.species],
-      `the remains of ${monster.name}`,
-    );
+    discoverElements(state, MONSTER_DISCOVERIES[monster.species], `the remains of ${monster.name}`);
     if (monster.faction === 'rival') {
       log(state, `${monster.name} (${cause}) crumbles — the rival core loses a servant.`, 'combat');
       pushEvent('rival_slain', `${monster.name} is destroyed.`, monster.roomId);
@@ -1706,7 +1827,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.guild.rulesKnown) {
         registerBreach('envoy_sanctity', `harm was attempted against ${intruder.name} (${cause}).`);
       } else {
-        log(state, `${intruder.name} is unmoved and unharmed. The brass key at her throat glows, briefly.`, 'system');
+        log(
+          state,
+          `${intruder.name} is unmoved and unharmed. The brass key at her throat glows, briefly.`,
+          'system',
+        );
       }
       return;
     }
@@ -1774,7 +1899,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       title: storylet.title,
       narration: turn.narration,
       dialogue: turn.npc_dialogue.map((d) => ({
-        speakerName: d.speaker_name, text: d.text, emotionalState: d.emotional_state,
+        speakerName: d.speaker_name,
+        text: d.text,
+        emotionalState: d.emotional_state,
       })),
       matchedOutcome: 'AMBIENT',
     });
@@ -1789,7 +1916,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * unanswered active storylet expires after 60s.
    */
   function storyletBeat(): void {
-    if (currentStorylet && activeStoryletExpiresAt !== null && state.time >= activeStoryletExpiresAt) {
+    if (
+      currentStorylet &&
+      activeStoryletExpiresAt !== null &&
+      state.time >= activeStoryletExpiresAt
+    ) {
       currentStorylet = null;
       state.activeStoryletId = null;
       activeStoryletExpiresAt = null;
@@ -1877,34 +2008,44 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     if (!Number.isInteger(floor) || floor < 0 || floor > state.floorsUnlocked) {
       return {
-        option, hint, floor,
-        error: floor > state.floorsUnlocked
-          ? `Floor ${floor + 1} is not open yet — designate a boss room and build the stair down first.`
-          : `No such floor: ${floor}.`,
+        option,
+        hint,
+        floor,
+        error:
+          floor > state.floorsUnlocked
+            ? `Floor ${floor + 1} is not open yet — designate a boss room and build the stair down first.`
+            : `No such floor: ${floor}.`,
       };
     }
     const footprint = footprintForSeed(state.seed, optionId, x, z, opts);
     const base: Placement = {
-      option, hint, floor,
-      footprint: footprint.cells, shapeId: footprint.shapeId,
-      manaCost: footprint.manaCost, dpCost: footprint.dpCost,
+      option,
+      hint,
+      floor,
+      footprint: footprint.cells,
+      shapeId: footprint.shapeId,
+      manaCost: footprint.manaCost,
+      dpCost: footprint.dpCost,
     };
     if (footprint.cells.some((c) => Math.abs(c.x) > BUILD_BOUNDS || Math.abs(c.z) > BUILD_BOUNDS)) {
-      return { ...base, error: `Too far from the core: dig within ${BUILD_BOUNDS} cells (the whole footprint must fit).` };
+      return {
+        ...base,
+        error: `Too far from the core: dig within ${BUILD_BOUNDS} cells (the whole footprint must fit).`,
+      };
     }
     const gate = buildGateError(option);
     if (gate) return { ...base, error: gate };
     for (const cell of footprint.cells) {
       const occupied = state.rooms.find(
-        (r) => r.floor === floor
-          && roomCells(r).some((c) => c.x === cell.x && c.z === cell.z),
+        (r) => r.floor === floor && roomCells(r).some((c) => c.x === cell.x && c.z === cell.z),
       );
       if (occupied) {
         return {
           ...base,
-          error: occupied.status === 'excavating'
-            ? `That footprint overlaps ${occupied.name}, already being excavated. Reroll the shape or dig elsewhere.`
-            : `That footprint overlaps ${occupied.name}. Reroll the shape or dig elsewhere.`,
+          error:
+            occupied.status === 'excavating'
+              ? `That footprint overlaps ${occupied.name}, already being excavated. Reroll the shape or dig elsewhere.`
+              : `That footprint overlaps ${occupied.name}. Reroll the shape or dig elsewhere.`,
         };
       }
     }
@@ -1915,7 +2056,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     for (const room of readyRooms()) {
       if (room.kind === 'tutorial' || room.floor !== floor) continue;
       const touches = roomCells(room).some((rc) =>
-        footprint.cells.some((c) => Math.abs(rc.x - c.x) + Math.abs(rc.z - c.z) === 1));
+        footprint.cells.some((c) => Math.abs(rc.x - c.x) + Math.abs(rc.z - c.z) === 1),
+      );
       if (!touches) continue;
       const d = depths.get(room.id);
       if (d !== undefined && (adjacentDepth === null || d < adjacentDepth)) {
@@ -1923,7 +2065,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
     if (adjacentDepth === null) {
-      return { ...base, error: 'Dig next to an existing room on this floor — the dungeon grows from its own walls.' };
+      return {
+        ...base,
+        error: 'Dig next to an existing room on this floor — the dungeon grows from its own walls.',
+      };
     }
     // Depth rule for delving: the new room (depth = shallowest
     // adjacent ready room + 1) must be deeper than every adventurer.
@@ -1932,18 +2077,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (deepest && resultingDepth <= deepest.depth) {
       return {
         ...base,
-        error: 'Adventurers are between you and the entrance: you can only delve '
-          + `deeper than the deepest adventurer (${deepest.intruder.name}`
-          + `${deepest.intruder.floor > 0 ? ` on floor ${deepest.intruder.floor + 1}` : ''}). `
-          + 'Dig deeper, or wait until they move on or leave.',
+        error:
+          'Adventurers are between you and the entrance: you can only delve ' +
+          `deeper than the deepest adventurer (${deepest.intruder.name}` +
+          `${deepest.intruder.floor > 0 ? ` on floor ${deepest.intruder.floor + 1}` : ''}). ` +
+          'Dig deeper, or wait until they move on or leave.',
       };
     }
     if (state.mana < footprint.manaCost || state.dp < footprint.dpCost) {
       return {
         ...base,
-        error: `Not enough resources: ${option.name} (${footprint.cells.length} cells, `
-          + `${footprint.cells.length * 36} m²) costs ${footprint.manaCost} mana / ${footprint.dpCost} DP. `
-          + 'Reroll for a smaller footprint or wait for regen.',
+        error:
+          `Not enough resources: ${option.name} (${footprint.cells.length} cells, ` +
+          `${footprint.cells.length * 36} m²) costs ${footprint.manaCost} mana / ${footprint.dpCost} DP. ` +
+          'Reroll for a smaller footprint or wait for regen.',
       };
     }
     return base;
@@ -2001,7 +2148,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   /** Apply a completed excavation's discovery; returns a summary line. */
   function applyDiscovery(room: Room): string {
     const discovery = discoveryForCell(
-      state.seed, room.x, room.z, currentDelvingBias(), room.floor,
+      state.seed,
+      room.x,
+      room.z,
+      currentDelvingBias(),
+      room.floor,
     );
     room.discovery = discovery;
     const depth = cellDepth(room.x, room.z) + room.floor * 4;
@@ -2013,7 +2164,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     switch (discovery) {
       case 'minerals': {
         // Attuned rock-handling finds richer veins; obsessed, richer still.
-        const yieldMult = resAtLeast('loose_rocks', 90) ? 2 : resAtLeast('loose_rocks', 30) ? 1.5 : 1;
+        const yieldMult = resAtLeast('loose_rocks', 90)
+          ? 2
+          : resAtLeast('loose_rocks', 30)
+            ? 1.5
+            : 1;
         const mana = Math.round((12 + depth * 3) * yieldMult * areaMult);
         const dp = Math.round((4 + depth) * yieldMult * areaMult);
         state.mana += mana;
@@ -2049,7 +2204,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         discoverElements(state, MONSTER_DISCOVERIES.wraith, 'meeting the rival revenant');
         state.threat = clamp(state.threat + 8, 0, 100);
         addMemoryTag(state, 'rival_dungeon_found');
-        summary = 'the wall breaks into a rival dungeon! Its servants pour in to claim the room — destroy them to take it.';
+        summary =
+          'the wall breaks into a rival dungeon! Its servants pour in to claim the room — destroy them to take it.';
         break;
       }
       case 'fungal_grotto': {
@@ -2062,7 +2218,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         gainAffinity(state, 'Alchemy_Spores', 5);
         addMemoryTag(state, 'fungal_grotto_found');
         if (!room.tags.includes('fungal')) room.tags.push('fungal');
-        summary = 'a fungal grotto breathes in the dark; it will feed the dungeon mana, and a spore cluster is yours.';
+        summary =
+          'a fungal grotto breathes in the dark; it will feed the dungeon mana, and a spore cluster is yours.';
         break;
       }
       case 'treasure_cache': {
@@ -2084,7 +2241,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         for (const intruder of aliveIntruders()) {
           intruder.fear = clamp(intruder.fear + 5, 0, 100);
         }
-        summary = 'a hazard vent cracks open, sighing scalding air; it will erupt every 10 seconds, hurting everything in the room.';
+        summary =
+          'a hazard vent cracks open, sighing scalding air; it will erupt every 10 seconds, hurting everything in the room.';
         break;
       }
       case 'buried_relic': {
@@ -2107,7 +2265,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         addToInventory('scrap_iron');
         addToInventory('sticks');
         state.dp += Math.round(2 * areaMult);
-        summary = 'plain, honest rock — scrap iron, kindling sticks, seep-water in the cracks, and +2 DP for the trouble.';
+        summary =
+          'plain, honest rock — scrap iron, kindling sticks, seep-water in the cracks, and +2 DP for the trouble.';
         break;
       }
     }
@@ -2152,9 +2311,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Higher-threat parties are steadier: they break later.
     const scaling = threatScaling(intruder.threatLevel ?? state.dungeonLevel);
     if (
-      intruder.hp <= intruder.maxHp * scaling.fleeHpFraction
-      || intruder.fear >= 85 + Math.min(10, ((intruder.threatLevel ?? 1) - 1) * 2)
-    ) return 'flee';
+      intruder.hp <= intruder.maxHp * scaling.fleeHpFraction ||
+      intruder.fear >= 85 + Math.min(10, ((intruder.threatLevel ?? 1) - 1) * 2)
+    )
+      return 'flee';
     if (intruder.goal === 'explore') return 'explore';
     const vault = readyRooms().find((r) => r.kind === 'treasure_vault');
     if (vault && intruder.greed >= 55) return 'loot';
@@ -2181,16 +2341,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     { name: 'Odile', role: 'Delver', fear: 25, greed: 40 },
   ];
 
-  function makeIntruder(partial: Partial<Intruder> & Pick<Intruder, 'name' | 'role' | 'partyId'>): Intruder {
+  function makeIntruder(
+    partial: Partial<Intruder> & Pick<Intruder, 'name' | 'role' | 'partyId'>,
+  ): Intruder {
     const entrance = roomById(ENTRANCE_ROOM_ID)!;
     const hp = partial.hp ?? 24;
     const threatLevel = partial.threatLevel ?? state.dungeonLevel;
     return {
       id: nextId('intruder'),
-      characterId: partial.characterId ?? `archetype_${partial.role.toLowerCase().replace(/[^a-z]+/g, '_')}`,
-      hp, maxHp: partial.maxHp ?? hp,
+      characterId:
+        partial.characterId ?? `archetype_${partial.role.toLowerCase().replace(/[^a-z]+/g, '_')}`,
+      hp,
+      maxHp: partial.maxHp ?? hp,
       roomId: ENTRANCE_ROOM_ID,
-      fear: 25, greed: 30, suspicion: 35, trust: 30, loyalty: 40,
+      fear: 25,
+      greed: 30,
+      suspicion: 35,
+      trust: 30,
+      loyalty: 40,
       alive: true,
       emotionalState: 'wary',
       pos: { x: entrance.x, z: entrance.z - 0.8 },
@@ -2199,8 +2367,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       attackCooldown: 0,
       path: [],
       threatLevel,
-      partyStrength: partial.partyStrength
-        ?? partyStrengthFor(threatLevel, 1, 'archetype'),
+      partyStrength: partial.partyStrength ?? partyStrengthFor(threatLevel, 1, 'archetype'),
       partyName: partial.partyName ?? `${partial.name}'s Party`,
       floor: 0,
       ...partial,
@@ -2208,9 +2375,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   }
 
   const PARTY_SUFFIXES = [
-    'Lanterns', 'Ledger-Keepers', 'Threshold Society', 'Deep Delvers',
-    'Brass Keys', 'Torchbearers', 'Surveyors', 'Oathbound',
-    'Hill Company', 'Second Look', 'Careful Ones', 'Red Ink Society',
+    'Lanterns',
+    'Ledger-Keepers',
+    'Threshold Society',
+    'Deep Delvers',
+    'Brass Keys',
+    'Torchbearers',
+    'Surveyors',
+    'Oathbound',
+    'Hill Company',
+    'Second Look',
+    'Careful Ones',
+    'Red Ink Society',
   ];
 
   /**
@@ -2263,7 +2439,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         const role = leaderCharacter.role.toLowerCase();
         for (const entry of INTRUDER_ROLE_DISCOVERIES) {
           if (role.includes(entry.match)) {
-            discoverElements(state, entry.elements, `meeting ${leaderCharacter.name} the ${leaderCharacter.role}`);
+            discoverElements(
+              state,
+              entry.elements,
+              `meeting ${leaderCharacter.name} the ${leaderCharacter.role}`,
+            );
           }
         }
       } else {
@@ -2294,7 +2474,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const surname = leader.name.split(' ').slice(-1)[0];
     const partyName = `${surname}'s ${PARTY_SUFFIXES[Math.floor(rng() * PARTY_SUFFIXES.length)]}`;
     const partyStrength = partyStrengthFor(
-      threatLevel, partySize, leaderCharacter ? 'named' : 'archetype',
+      threatLevel,
+      partySize,
+      leaderCharacter ? 'named' : 'archetype',
     );
     for (const member of members) {
       member.threatLevel = threatLevel;
@@ -2316,19 +2498,23 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (tollDp > 0) {
       collectToll(tollDp);
       log(state, `The threshold collects its due: +${tollDp} DP in tolls.`, 'event');
-      pushEvent('resonance_verb', `The gatekeeper collects +${tollDp} DP in tolls.`, ENTRANCE_ROOM_ID);
+      pushEvent(
+        'resonance_verb',
+        `The gatekeeper collects +${tollDp} DP in tolls.`,
+        ENTRANCE_ROOM_ID,
+      );
     }
     pushEvent(
       'arrival',
-      `A party of ${partySize} arrives at the entrance: ${partyName}, led by ${leader.name} `
-      + `(threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}).`,
+      `A party of ${partySize} arrives at the entrance: ${partyName}, led by ${leader.name} ` +
+        `(threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}).`,
       ENTRANCE_ROOM_ID,
       { partyId, partySize, threatLevel, partyStrength },
     );
     log(
       state,
-      `${partyName} (threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}) `
-      + `descends, led by ${leader.name}.`,
+      `${partyName} (threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}) ` +
+        `descends, led by ${leader.name}.`,
       'event',
     );
     refreshRoomLocks();
@@ -2353,7 +2539,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       partyStrength: partyStrengthFor(state.dungeonLevel, 1, 'inspector'),
       hp: 999,
       maxHp: 999,
-      fear: 0, greed: 0, suspicion: 60, trust: 40, loyalty: 100,
+      fear: 0,
+      greed: 0,
+      suspicion: 60,
+      trust: 40,
+      loyalty: 100,
       goal: 'explore',
     });
     inspector.pos = { x: entrance.x, z: entrance.z - 0.8 };
@@ -2398,11 +2588,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           storyletId: 'guild_inspection',
           title: 'The Inspector Calls',
           narration: `${INSPECTOR_NAME} reads the Concord's rules aloud to the stone.`,
-          dialogue: [{
-            speakerName: INSPECTOR_NAME,
-            text: 'The way stays open. The fleeing go free. Envoys are sacred. Tolls stay fair. The dead are not used. Break one and we warn you; break another and Captain Brandt comes to unmake you.',
-            emotionalState: 'wary',
-          }],
+          dialogue: [
+            {
+              speakerName: INSPECTOR_NAME,
+              text: 'The way stays open. The fleeing go free. Envoys are sacred. Tolls stay fair. The dead are not used. Break one and we warn you; break another and Captain Brandt comes to unmake you.',
+              emotionalState: 'wary',
+            },
+          ],
           matchedOutcome: 'GUILD_RULES',
         });
         if (state.narrativeFeed.length > 150) {
@@ -2416,18 +2608,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       inspectorPhase = 'leaving';
       inspector.goal = 'flee';
       inspector.path = bfsPath(inspector.roomId, ENTRANCE_ROOM_ID);
-      log(state, `${INSPECTOR_NAME} closes the ledger and leaves. The dungeon is registered.`, 'system');
+      log(
+        state,
+        `${INSPECTOR_NAME} closes the ledger and leaves. The dungeon is registered.`,
+        'system',
+      );
     } else if (inspectorPhase === 'leaving') {
       const entrance = roomById(ENTRANCE_ROOM_ID)!;
       if (
-        inspector.roomId === ENTRANCE_ROOM_ID
-        && Math.hypot(inspector.pos.x - entrance.x, inspector.pos.z - entrance.z) < 0.2
+        inspector.roomId === ENTRANCE_ROOM_ID &&
+        Math.hypot(inspector.pos.x - entrance.x, inspector.pos.z - entrance.z) < 0.2
       ) {
         inspector.alive = false;
         inspector.path = [];
         state.guild.inspectorPresent = false;
         inspectorPhase = 'done';
-        pushEvent('guild_inspector_left', `${INSPECTOR_NAME} departs into the daylight.`, ENTRANCE_ROOM_ID);
+        pushEvent(
+          'guild_inspector_left',
+          `${INSPECTOR_NAME} departs into the daylight.`,
+          ENTRANCE_ROOM_ID,
+        );
         log(state, `${INSPECTOR_NAME} departs into the daylight.`, 'system');
       }
     }
@@ -2440,8 +2640,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Enforcement is special-cased: threat = dungeon level + 3.
     const threatLevel = state.dungeonLevel + 3;
     const partyStrength = partyStrengthFor(threatLevel, 5, 'enforcement');
-    const roles = ['Concord Enforcer', 'Concord Shieldwall', 'Concord Sapper', 'Concord Marksman', 'Concord Chaplain'];
-    const names = [ENFORCEMENT_CAPTAIN_NAME, 'Sergeant Hulda Moss', 'Piotr Vane', 'Wrenna Cole', 'Brother Anselm'];
+    const roles = [
+      'Concord Enforcer',
+      'Concord Shieldwall',
+      'Concord Sapper',
+      'Concord Marksman',
+      'Concord Chaplain',
+    ];
+    const names = [
+      ENFORCEMENT_CAPTAIN_NAME,
+      'Sergeant Hulda Moss',
+      'Piotr Vane',
+      'Wrenna Cole',
+      'Brother Anselm',
+    ];
     for (let i = 0; i < 5; i++) {
       const hp = i === 0 ? 130 : 95 + Math.floor(rng() * 20);
       const member = makeIntruder({
@@ -2455,7 +2667,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         partyName: 'Concord Enforcement Team',
         partyStrength,
         hp: hp + 6 * (state.dungeonLevel - 1),
-        fear: 5, greed: 0, suspicion: 80, trust: 0, loyalty: 100,
+        fear: 5,
+        greed: 0,
+        suspicion: 80,
+        trust: 0,
+        loyalty: 100,
         goal: 'core',
       });
       member.pos = { x: entrance.x + (i - 2) * 0.25, z: entrance.z - 0.8 };
@@ -2467,10 +2683,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.guild.standing -= 10;
     state.threat = clamp(state.threat + 10, 0, 100);
     const message =
-      `${GUILD_NAME} dispatches an enforcement team of 5, led by ${ENFORCEMENT_CAPTAIN_NAME}, `
-      + `to destroy the core (breach: ${ruleId}).`;
+      `${GUILD_NAME} dispatches an enforcement team of 5, led by ${ENFORCEMENT_CAPTAIN_NAME}, ` +
+      `to destroy the core (breach: ${ruleId}).`;
     pushEvent('guild_enforcement', message, ENTRANCE_ROOM_ID, {
-      partyId, ruleId, threatLevel, partyStrength,
+      partyId,
+      ruleId,
+      threatLevel,
+      partyStrength,
     });
     refreshRoomLocks();
     log(state, message, 'system');
@@ -2526,17 +2745,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Depth edit-lock is derived from where adventurers stand now.
     refreshRoomLocks();
     if (
-      !intruder.isInspector
-      && room.trapArmed !== false
-      && (room.traps > 0 || room.kind === 'trap_room')
-      && state.time >= room.trapCooldownUntil
+      !intruder.isInspector &&
+      room.trapArmed !== false &&
+      (room.traps > 0 || room.kind === 'trap_room') &&
+      state.time >= room.trapCooldownUntil
     ) {
       // Attuned ceiling/jumping: falling rocks and thump-timed traps.
       room.trapCooldownUntil = state.time + (resAtLeast('jumping_repeatedly', 30) ? 6 : 8);
       const resonanceTrapBonus =
-        (resAtLeast('looking_up_ceiling', 30) ? 4 : 0)
-        + (resAtLeast('looking_up_ceiling', 90) ? 4 : 0)
-        + (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+        (resAtLeast('looking_up_ceiling', 30) ? 4 : 0) +
+        (resAtLeast('looking_up_ceiling', 90) ? 4 : 0) +
+        (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
       const dmg = 6 + 3 * room.traps + resonanceTrapBonus + Math.floor(rng() * 5);
       intruder.fear = clamp(intruder.fear + 12, 0, 100);
       gainAffinity(state, 'Trap_Architecture', 1);
@@ -2566,9 +2785,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     // Reached the vault: pocket the bait and run.
     if (
-      intruder.goal === 'loot'
-      && currentRoom.kind === 'treasure_vault'
-      && Math.hypot(intruder.pos.x - currentRoom.x, intruder.pos.z - currentRoom.z) < 0.25
+      intruder.goal === 'loot' &&
+      currentRoom.kind === 'treasure_vault' &&
+      Math.hypot(intruder.pos.x - currentRoom.x, intruder.pos.z - currentRoom.z) < 0.25
     ) {
       intruder.goal = 'flee';
       intruder.path = [];
@@ -2576,20 +2795,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.infamy += 1;
       addMemoryTag(state, 'vault_looted');
       log(state, `${intruder.name} stuffs their pockets in ${currentRoom.name} and runs!`, 'event');
-      pushEvent('loot_stolen', `${intruder.name} loots ${currentRoom.name} and flees.`, currentRoom.id);
+      pushEvent(
+        'loot_stolen',
+        `${intruder.name} loots ${currentRoom.name} and flees.`,
+        currentRoom.id,
+      );
     }
 
     // Reached the entrance while fleeing: gone.
     const entrance = roomById(ENTRANCE_ROOM_ID)!;
     if (
-      intruder.goal === 'flee'
-      && intruder.roomId === ENTRANCE_ROOM_ID
-      && Math.hypot(intruder.pos.x - entrance.x, intruder.pos.z - entrance.z) < 0.15
+      intruder.goal === 'flee' &&
+      intruder.roomId === ENTRANCE_ROOM_ID &&
+      Math.hypot(intruder.pos.x - entrance.x, intruder.pos.z - entrance.z) < 0.15
     ) {
       const gate = state.resonance.gatekeeper;
       if (
-        gate.mode === 'locked' && state.time < gate.until
-        && !intruder.isInspector && !intruder.isEnforcement
+        gate.mode === 'locked' &&
+        state.time < gate.until &&
+        !intruder.isInspector &&
+        !intruder.isEnforcement
       ) {
         // The gatekeeper holds: they claw at a gate that will not open.
         // (Concord envoys and enforcers carry brass keys; locks do not hold them.)
@@ -2610,19 +2835,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (hostiles.length > 0 && intruder.goal !== 'flee' && !intruder.isInspector) {
       hostiles.sort(
         (a, b) =>
-          Math.hypot(a.pos.x - intruder.pos.x, a.pos.z - intruder.pos.z)
-          - Math.hypot(b.pos.x - intruder.pos.x, b.pos.z - intruder.pos.z),
+          Math.hypot(a.pos.x - intruder.pos.x, a.pos.z - intruder.pos.z) -
+          Math.hypot(b.pos.x - intruder.pos.x, b.pos.z - intruder.pos.z),
       );
       const target = hostiles[0];
       intruder.heading = headingToward(intruder.pos, target.pos);
       if (intruder.attackCooldown <= 0) {
         intruder.attackCooldown = intruder.isEnforcement ? 1.2 : 1.6;
-        const dmg = (intruder.isEnforcement
-          ? 6 + Math.floor(rng() * 6)
-          : 2 + Math.floor(rng() * 5))
-          + threatScaling(
-            intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel,
-          ).damageBonus;
+        const dmg =
+          (intruder.isEnforcement ? 6 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 5)) +
+          threatScaling(intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel)
+            .damageBonus;
         log(state, `${intruder.name} hits ${target.name} for ${dmg}.`, 'combat');
         damageMonster(target, dmg, `slain by ${intruder.name}`);
       }
@@ -2636,16 +2859,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       moveToward(intruder, { x: core.x + offset.x, z: core.z + offset.z }, 0.45 * dt);
       if (intruder.attackCooldown <= 0) {
         intruder.attackCooldown = 2;
-        const dmg = (intruder.isEnforcement
-          ? 6 + Math.floor(rng() * 5)
-          : 2 + Math.floor(rng() * 3))
-          + threatScaling(
-            intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel,
-          ).damageBonus;
+        const dmg =
+          (intruder.isEnforcement ? 6 + Math.floor(rng() * 5) : 2 + Math.floor(rng() * 3)) +
+          threatScaling(intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel)
+            .damageBonus;
         state.coreHp -= dmg;
         state.threat = clamp(state.threat + 1, 0, 100);
         intruder.fear = clamp(intruder.fear + 2, 0, 100);
-        log(state, `${intruder.name} strikes the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`, 'combat');
+        log(
+          state,
+          `${intruder.name} strikes the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`,
+          'combat',
+        );
         pushEvent('core_attack', `${intruder.name} strikes the core for ${dmg}!`, state.coreRoomId);
       }
       return;
@@ -2667,9 +2892,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Path toward the goal; recompute when it no longer leads there.
     const destination = cohesionRoomId ?? goalRoomId(intruder);
     const pathStale =
-      intruder.path.length === 0
-      || intruder.path[intruder.path.length - 1] !== destination
-      || !adjacentReadyRooms(currentRoom).some((r) => r.id === intruder.path[0]);
+      intruder.path.length === 0 ||
+      intruder.path[intruder.path.length - 1] !== destination ||
+      !adjacentReadyRooms(currentRoom).some((r) => r.id === intruder.path[0]);
     if (pathStale && intruder.roomId !== destination && intruder.goal !== 'explore') {
       intruder.path = bfsPath(intruder.roomId, destination);
       if (intruder.path.length === 0 && intruder.goal !== 'flee') {
@@ -2683,9 +2908,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
     if (
-      intruder.goal === 'explore'
-      && intruder.path.length > 0
-      && !adjacentReadyRooms(currentRoom).some((r) => r.id === intruder.path[0])
+      intruder.goal === 'explore' &&
+      intruder.path.length > 0 &&
+      !adjacentReadyRooms(currentRoom).some((r) => r.id === intruder.path[0])
     ) {
       intruder.path = [];
     }
@@ -2703,13 +2928,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     } else {
       // At the goal room: settle at its center (entrance exit, vault, core).
       const offset = offsetFor(intruder.id);
-      target = intruder.goal === 'flee'
-        ? { x: entrance.x, z: entrance.z }
-        : { x: currentRoom.x + offset.x, z: currentRoom.z + offset.z };
+      target =
+        intruder.goal === 'flee'
+          ? { x: entrance.x, z: entrance.z }
+          : { x: currentRoom.x + offset.x, z: currentRoom.z + offset.z };
     }
-    const baseSpeed = intruder.isEnforcement
-      ? 0.55
-      : threatScaling(intruder.threatLevel).speed;
+    const baseSpeed = intruder.isEnforcement ? 0.55 : threatScaling(intruder.threatLevel).speed;
     const speed = currentRoom.kind === 'locked_gate' ? baseSpeed / 2 : baseSpeed;
     moveToward(intruder, target, speed * dt);
 
@@ -2717,8 +2941,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // crossing floors is a room transition at the anchor, not a walk.
     const nextRoom = intruder.path.length > 0 ? roomById(intruder.path[0]) : undefined;
     if (
-      nextRoom && nextRoom.floor !== intruder.floor
-      && Math.hypot(intruder.pos.x - nextRoom.x, intruder.pos.z - nextRoom.z) < 0.4
+      nextRoom &&
+      nextRoom.floor !== intruder.floor &&
+      Math.hypot(intruder.pos.x - nextRoom.x, intruder.pos.z - nextRoom.z) < 0.4
     ) {
       enterRoom(intruder, nextRoom);
       return;
@@ -2733,8 +2958,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   function monsterAttack(monster: Monster, target: Intruder | Monster): void {
     monster.attackCooldown = 1.4;
-    const dmg = 3 + monster.stage * 3 + Math.floor(rng() * 4)
-      + (monster.isFloorBoss ? 4 + state.floorsUnlocked * 2 : 0);
+    const dmg =
+      3 +
+      monster.stage * 3 +
+      Math.floor(rng() * 4) +
+      (monster.isFloorBoss ? 4 + state.floorsUnlocked * 2 : 0);
     monster.heading = headingToward(monster.pos, target.pos);
     if ('characterId' in target) {
       log(state, `${monster.name} hits ${target.name} for ${dmg}.`, 'combat');
@@ -2768,8 +2996,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const offset = offsetFor(monster.id);
     moveToward(monster, { x: next.x + offset.x, z: next.z + offset.z }, 0.5 * dt);
     if (
-      next.floor !== monster.floor
-      && Math.hypot(monster.pos.x - next.x, monster.pos.z - next.z) < 0.4
+      next.floor !== monster.floor &&
+      Math.hypot(monster.pos.x - next.x, monster.pos.z - next.z) < 0.4
     ) {
       monster.roomId = next.id;
       monster.floor = next.floor;
@@ -2802,8 +3030,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           monster.attackCooldown = 2;
           const dmg = 2 + Math.floor(rng() * 3);
           state.coreHp -= dmg;
-          log(state, `${monster.name} claws at the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`, 'combat');
-          pushEvent('core_attack', `${monster.name} claws at the core for ${dmg}!`, state.coreRoomId);
+          log(
+            state,
+            `${monster.name} claws at the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`,
+            'combat',
+          );
+          pushEvent(
+            'core_attack',
+            `${monster.name} claws at the core for ${dmg}!`,
+            state.coreRoomId,
+          );
         }
         return;
       }
@@ -2849,9 +3085,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const distances = graphDistances(monster.roomId);
       const prey = aliveIntruders()
         .filter((i) => !i.isInspector && distances.has(i.roomId))
-        .sort((a, b) =>
-          (distances.get(a.roomId) ?? 99) - (distances.get(b.roomId) ?? 99)
-          || Number(b.marked ?? false) - Number(a.marked ?? false))[0];
+        .sort(
+          (a, b) =>
+            (distances.get(a.roomId) ?? 99) - (distances.get(b.roomId) ?? 99) ||
+            Number(b.marked ?? false) - Number(a.marked ?? false),
+        )[0];
       if (prey) {
         monsterMoveTowardRoom(monster, prey.roomId, dt);
         return;
@@ -2861,10 +3099,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Guard instinct: an intruder (or rival) in an adjacent room draws it over.
     const neighbourIds = new Set(adjacentReadyRooms(currentRoom).map((r) => r.id));
     const preyRoom =
-      aliveIntruders().find((i) => neighbourIds.has(i.roomId) && !i.isInspector)?.roomId
-      ?? aliveMonsters().find(
-        (m) => m.faction === 'rival' && neighbourIds.has(m.roomId),
-      )?.roomId;
+      aliveIntruders().find((i) => neighbourIds.has(i.roomId) && !i.isInspector)?.roomId ??
+      aliveMonsters().find((m) => m.faction === 'rival' && neighbourIds.has(m.roomId))?.roomId;
     if (preyRoom) {
       monsterMoveTowardRoom(monster, preyRoom, dt);
       return;
@@ -2889,11 +3125,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (gate.mode !== 'open' && state.time >= gate.until) {
       gate.mode = 'open';
       gate.until = 0;
-      pushEvent('resonance_verb', 'The gatekeeper relents; the entrance stands open again.', ENTRANCE_ROOM_ID);
+      pushEvent(
+        'resonance_verb',
+        'The gatekeeper relents; the entrance stands open again.',
+        ENTRANCE_ROOM_ID,
+      );
       log(state, 'The gatekeeper relents; the entrance stands open again.', 'system');
     }
     if (fungalResonance() >= 90) {
-      state.resonance.mycelialSightUntil = Math.max(state.resonance.mycelialSightUntil, state.time + 5);
+      state.resonance.mycelialSightUntil = Math.max(
+        state.resonance.mycelialSightUntil,
+        state.time + 5,
+      );
     }
 
     // Regeneration (old per-turn rates spread over 20s). The rates live
@@ -2909,7 +3152,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // Obsessed fungal: spore-trail regen aura in fungal rooms.
       const room = roomById(monster.roomId);
       const inFungal = room && (room.kind === 'fungal_cavern' || room.tags.includes('fungal'));
-      const regen = inFungal && fungalResonance() >= 90 && monster.faction === 'dungeon' ? 1.2 : 0.1;
+      const regen =
+        inFungal && fungalResonance() >= 90 && monster.faction === 'dungeon' ? 1.2 : 0.1;
       monster.hp = Math.min(monster.maxHp, monster.hp + regen * dt);
     }
     // Obsessed fungal: spore trails sting intruders in fungal rooms.
@@ -2970,14 +3214,22 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       pushEvent('hazard_vent', `The hazard vent in ${room.name} erupts!`, room.id);
       if (victims.length === 0) continue;
       const dmg = 4 + Math.floor(rng() * 4);
-      log(state, `The hazard vent in ${room.name} erupts for ${dmg}, scalding everything inside.`, 'combat');
+      log(
+        state,
+        `The hazard vent in ${room.name} erupts for ${dmg}, scalding everything inside.`,
+        'combat',
+      );
       for (const victim of victims) {
         if ('characterId' in victim) {
           victim.fear = clamp(victim.fear + 10, 0, 100);
           damageIntruder(victim, dmg, 'a hazard vent');
         } else if (fungalResonance() >= 30 && victim.faction === 'dungeon') {
           // Attuned fungal resonance: spore/hazard damage spares your own.
-          log(state, `The vent's scald washes over ${victim.name} harmlessly; the spores protect their own.`, 'combat');
+          log(
+            state,
+            `The vent's scald washes over ${victim.name} harmlessly; the spores protect their own.`,
+            'combat',
+          );
         } else {
           damageMonster(victim, dmg, 'a hazard vent');
         }
@@ -3005,8 +3257,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const offset = offsetFor(boss.id);
       boss.pos = { x: home.x + offset.x, z: home.z + offset.z };
       const message =
-        `${boss.name} reforms in ${home.name}, knitting itself back together `
-        + `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} DP). The stair is guarded again.`;
+        `${boss.name} reforms in ${home.name}, knitting itself back together ` +
+        `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} DP). The stair is guarded again.`;
       pushEvent('floor_boss_reformed', message, home.id, { monsterId: boss.id });
       log(state, message, 'event');
       storyletDue = true;
@@ -3025,7 +3277,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       pushEvent('ending', `Ending reached: ${state.ending}.`);
     }
   }
-
 
   /* --------------------- click-manipulate ------------------------- */
 
@@ -3047,9 +3298,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (room.status === 'excavating') return fail(`${room.name} is still being excavated.`);
     const harvestError = editableError(room, 'harvest');
     if (harvestError) return fail(harvestError);
-    if (room.contested) return fail(`${room.name} is contested by the rival dungeon; claim it first.`);
+    if (room.contested)
+      return fail(`${room.name} is contested by the rival dungeon; claim it first.`);
     if (state.time < (room.harvestReadyAt ?? 0)) {
-      return fail(`${room.name} is picked clean for now (${Math.ceil((room.harvestReadyAt ?? 0) - state.time)}s to regrow).`);
+      return fail(
+        `${room.name} is picked clean for now (${Math.ceil((room.harvestReadyAt ?? 0) - state.time)}s to regrow).`,
+      );
     }
     const yields: Record<string, { mana: number; dp: number; what: string }> = {
       minerals: { mana: 12, dp: 0, what: 'glittering mineral flecks' },
@@ -3065,8 +3319,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.mana += y.mana;
     state.dp += y.dp;
     const message =
-      `Harvested ${room.name}: ${y.what}`
-      + `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} DP` : ''}. It will regrow in 60s.`;
+      `Harvested ${room.name}: ${y.what}` +
+      `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} DP` : ''}. It will regrow in 60s.`;
     log(state, message, 'event');
     pushEvent('harvest', message, room.id);
     return ok(message);
@@ -3086,14 +3340,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ? 'editable'
         : `locked: ${roomEditableInternal(room).reason}`,
 
-
-      room.traps > 0 ? `${room.traps} trap(s)${room.trapArmed === false ? ', disarmed' : ', armed'}` : 'no traps',
+      room.traps > 0
+        ? `${room.traps} trap(s)${room.trapArmed === false ? ', disarmed' : ', armed'}`
+        : 'no traps',
       room.discovery ? `delving find: ${room.discovery.replace(/_/g, ' ')}` : null,
       room.contested ? 'contested by the rival dungeon' : null,
       monstersHere.length ? `monsters: ${monstersHere.map((m) => m.name).join(', ')}` : null,
       intrudersHere.length ? `adventurers: ${intrudersHere.map((i) => i.name).join(', ')}` : null,
       room.kind === 'tutorial'
-        ? `stations: ${Object.entries(state.tutorial.stations).map(([k, v]) => `${k}${v ? ' done' : ''}`).join(', ')}`
+        ? `stations: ${Object.entries(state.tutorial.stations)
+            .map(([k, v]) => `${k}${v ? ' done' : ''}`)
+            .join(', ')}`
         : null,
     ].filter(Boolean);
     return ok(`${bits.join('; ')}.`);
@@ -3104,8 +3361,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const gate = state.resonance.gatekeeper;
     const current = gate.mode !== 'open' && state.time >= gate.until ? 'open' : gate.mode;
     let next: 'open' | 'tolled' | 'locked';
-    if (!action || action === 'cycle' || action === 'gatekeeper' || action === 'toggle'
-      || action === 'gate-cycle' || action === 'gatekeeper-cycle') {
+    if (
+      !action ||
+      action === 'cycle' ||
+      action === 'gatekeeper' ||
+      action === 'toggle' ||
+      action === 'gate-cycle' ||
+      action === 'gatekeeper-cycle'
+    ) {
       next = current === 'open' ? 'tolled' : current === 'tolled' ? 'locked' : 'open';
     } else if (action === 'open') next = 'open';
     else if (action === 'tolled' || action === 'toll') next = 'tolled';
@@ -3121,16 +3384,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     gate.until = next === 'open' ? 0 : state.time + GUILD_TUNING.gateManipulateSeconds;
     noteGateMode();
     accrueResonanceAction('rusty_hinges', 0.8);
-    const message = next === 'tolled'
-      ? `The gatekeeper tolls the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: arrivals and the fleeing pay in DP.`
-      : next === 'locked'
-        ? `The gatekeeper locks the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: nobody arrives, nobody leaves.`
-        : 'The gatekeeper stands aside; the entrance is open.';
+    const message =
+      next === 'tolled'
+        ? `The gatekeeper tolls the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: arrivals and the fleeing pay in DP.`
+        : next === 'locked'
+          ? `The gatekeeper locks the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: nobody arrives, nobody leaves.`
+          : 'The gatekeeper stands aside; the entrance is open.';
     pushEvent('gate', message, ENTRANCE_ROOM_ID, { mode: next });
     log(state, message, 'system');
     return ok(message);
   }
-
 
   /* --------------------- boss gate, floors ------------------------ */
 
@@ -3152,37 +3415,44 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function deriveBossTheme(): BossTheme {
     const byAffinity: Record<AffinityKey, Omit<BossTheme, 'theme'>> = {
       Trap_Architecture: {
-        species: 'gargoyle', title: 'the Tolling Engine',
+        species: 'gargoyle',
+        title: 'the Tolling Engine',
         dressingTags: ['iron', 'bells', 'trap', 'boss_dressing'],
         abilities: ['bell-toll shockwave', 'iron hide'],
       },
       Alchemy_Spores: {
-        species: 'spore_priest', title: 'the Pale Pontiff',
+        species: 'spore_priest',
+        title: 'the Pale Pontiff',
         dressingTags: ['fungus', 'spore', 'moss', 'boss_dressing'],
         abilities: ['spore burst', 'regenerating cap'],
       },
       Blood_Slaughter: {
-        species: 'wraith', title: 'the Red Accountant',
+        species: 'wraith',
+        title: 'the Red Accountant',
         dressingTags: ['bone', 'blood', 'boss_dressing'],
         abilities: ['ledger of wounds', 'cold grasp'],
       },
       Psychological_Deception: {
-        species: 'mimic', title: 'the Honest Chest',
+        species: 'mimic',
+        title: 'the Honest Chest',
         dressingTags: ['gold', 'mirror', 'illusion', 'boss_dressing'],
         abilities: ['false treasure', 'mirrored teeth'],
       },
       Arcane_Engineering: {
-        species: 'gargoyle', title: 'the Rune That Walks',
+        species: 'gargoyle',
+        title: 'the Rune That Walks',
         dressingTags: ['rune', 'magic', 'crystal', 'boss_dressing'],
         abilities: ['rune ward', 'gravity slam'],
       },
       Chaos_Synthesis: {
-        species: 'mimic', title: 'the Unfinished Joke',
+        species: 'mimic',
+        title: 'the Unfinished Joke',
         dressingTags: ['chaos', 'relic', 'boss_dressing'],
         abilities: ['mutation surge', 'punchline bite'],
       },
       Dungeon_Ecology: {
-        species: 'spider', title: 'the Mother of the Deep',
+        species: 'spider',
+        title: 'the Mother of the Deep',
         dressingTags: ['nest', 'silk', 'organic', 'boss_dressing'],
         abilities: ['web snare', 'brood call'],
       },
@@ -3194,21 +3464,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const base = byAffinity[dominant];
     const topResonance = state.resonance.topIds[0];
     const resonanceLabel = topResonance
-      ? RESONANCE_BY_ID[topResonance]?.label.toLowerCase() ?? topResonance
+      ? (RESONANCE_BY_ID[topResonance]?.label.toLowerCase() ?? topResonance)
       : null;
     const killStyle =
-      state.stats.liesTold > state.stats.kills ? 'a liar\'s dungeon'
-      : state.stats.spared > state.stats.kills ? 'a merciful dungeon'
-      : state.stats.kills >= 20 ? 'a slaughterhouse'
-      : state.stats.kills > 0 ? 'blooded stone'
-      : 'unblooded stone';
-    const comboNote = state.combinations.length > 0
-      ? `, ${state.combinations.length} combination(s) woven in`
-      : '';
+      state.stats.liesTold > state.stats.kills
+        ? "a liar's dungeon"
+        : state.stats.spared > state.stats.kills
+          ? 'a merciful dungeon'
+          : state.stats.kills >= 20
+            ? 'a slaughterhouse'
+            : state.stats.kills > 0
+              ? 'blooded stone'
+              : 'unblooded stone';
+    const comboNote =
+      state.combinations.length > 0 ? `, ${state.combinations.length} combination(s) woven in` : '';
     const theme =
-      `${AFFINITY_LABELS[dominant]} guardian, ${base.title}`
-      + `${resonanceLabel ? `, shaped by ${resonanceLabel} resonance` : ''}`
-      + `; ${killStyle}${comboNote}`;
+      `${AFFINITY_LABELS[dominant]} guardian, ${base.title}` +
+      `${resonanceLabel ? `, shaped by ${resonanceLabel} resonance` : ''}` +
+      `; ${killStyle}${comboNote}`;
     return { theme, ...base };
   }
 
@@ -3232,16 +3505,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     if (room.floor !== state.floorsUnlocked) {
       return fail(
-        `The boss room must be on the current deepest floor (floor ${state.floorsUnlocked + 1}); `
-        + `${room.name} is on floor ${room.floor + 1}.`,
+        `The boss room must be on the current deepest floor (floor ${state.floorsUnlocked + 1}); ` +
+          `${room.name} is on floor ${room.floor + 1}.`,
       );
     }
     const area = roomCells(room).length;
     if (area < BOSS_ROOM_MIN_CELLS) {
       return fail(
-        `${room.name} is not imposing enough: a boss room needs a footprint of at least `
-        + `${BOSS_ROOM_MIN_CELLS} cells (${BOSS_ROOM_MIN_CELLS * 36} m²); it has ${area} cell(s) `
-        + `(${area * 36} m²). Dig a bigger room (reroll footprints) and designate that.`,
+        `${room.name} is not imposing enough: a boss room needs a footprint of at least ` +
+          `${BOSS_ROOM_MIN_CELLS} cells (${BOSS_ROOM_MIN_CELLS * 36} m²); it has ${area} cell(s) ` +
+          `(${area * 36} m²). Dig a bigger room (reroll footprints) and designate that.`,
       );
     }
     const error = editableError(room, 'designate this room as the boss room');
@@ -3267,8 +3540,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     refreshDerived();
     const theme = deriveBossTheme();
     const nextFloor = state.floorsUnlocked + 1;
-    const bossHp = MONSTER_HP[theme.species] + 60 + 25 * (nextFloor - 1)
-      + state.dungeonLevel * 4;
+    const bossHp = MONSTER_HP[theme.species] + 60 + 25 * (nextFloor - 1) + state.dungeonLevel * 4;
     // Promote the strongest living dungeon monster in the room, else spawn.
     let boss = aliveMonsters()
       .filter((m) => m.faction === 'dungeon' && m.roomId === room.id)
@@ -3286,27 +3558,33 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const id = nextId('monster');
       const offset = offsetFor(id);
       const names = MONSTER_NAMES[theme.species];
-      const baseName = names.find(
-        (n) => !state.monsters.some((m) => m.name.startsWith(n)),
-      ) ?? names[0];
+      const baseName =
+        names.find((n) => !state.monsters.some((m) => m.name.startsWith(n))) ?? names[0];
       boss = {
-        id, species: theme.species,
+        id,
+        species: theme.species,
         name: `${baseName}, ${theme.title}`,
-        stage: 2, boss: true,
-        hp: bossHp, maxHp: bossHp,
-        loyalty: 100, fear: 0,
+        stage: 2,
+        boss: true,
+        hp: bossHp,
+        maxHp: bossHp,
+        loyalty: 100,
+        fear: 0,
         quirk: `guards the stair; abilities: ${theme.abilities.join(', ')}`,
-        deeds: 0, roomId: room.id, floor: room.floor,
-        alive: true, faction: 'dungeon', homeRoomId: room.id,
+        deeds: 0,
+        roomId: room.id,
+        floor: room.floor,
+        alive: true,
+        faction: 'dungeon',
+        homeRoomId: room.id,
         pos: { x: room.x + offset.x, z: room.z + offset.z },
-        heading: 0, attackCooldown: 0, command: 'guard',
+        heading: 0,
+        attackCooldown: 0,
+        command: 'guard',
       };
       state.monsters.push(boss);
       state.stats.bossPromotions += 1;
-      discoverElements(
-        state, MONSTER_DISCOVERIES[theme.species],
-        `the rising of ${boss.name}`,
-      );
+      discoverElements(state, MONSTER_DISCOVERIES[theme.species], `the rising of ${boss.name}`);
     }
     boss.isFloorBoss = true;
     boss.bossTheme = theme.theme;
@@ -3326,13 +3604,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     addMemoryTag(state, 'boss_room_designated');
     const needed = levelRequiredForFloor(nextFloor);
     const message =
-      `${room.name} is designated the boss room (${area} cells, ${area * 36} m²). `
-      + `${boss.name} rises as its guardian — ${theme.theme}. `
-      + (state.dungeonLevel >= needed
+      `${room.name} is designated the boss room (${area} cells, ${area * 36} m²). ` +
+      `${boss.name} rises as its guardian — ${theme.theme}. ` +
+      (state.dungeonLevel >= needed
         ? `Build the stair down from here to open floor ${nextFloor + 1}.`
         : `The stair to floor ${nextFloor + 1} opens at dungeon level ${needed} (now ${state.dungeonLevel}).`);
     pushEvent('boss_designated', message, room.id, {
-      bossName: boss.name, bossTheme: theme.theme, nextFloor,
+      bossName: boss.name,
+      bossTheme: theme.theme,
+      nextFloor,
     });
     log(state, message, 'system');
     fireStoryBeat(state, 'boss_designated');
@@ -3355,23 +3635,23 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const nextFloor = state.floorsUnlocked + 1;
     if (!state.bossGate.bossRoomId) {
       return fail(
-        'No boss room guards the way down yet. Designate an imposing room '
-        + `(${BOSS_ROOM_MIN_CELLS}+ cells) on floor ${state.floorsUnlocked + 1} as the boss room first.`,
+        'No boss room guards the way down yet. Designate an imposing room ' +
+          `(${BOSS_ROOM_MIN_CELLS}+ cells) on floor ${state.floorsUnlocked + 1} as the boss room first.`,
       );
     }
     if (state.bossGate.bossRoomId !== roomId) {
       const bossRoom = roomById(state.bossGate.bossRoomId);
       return fail(
-        `The stair must be built from the boss room (${bossRoom?.name ?? state.bossGate.bossRoomId}), `
-        + `guarded by ${state.bossGate.bossName}. Parties descend past the guardian, or not at all.`,
+        `The stair must be built from the boss room (${bossRoom?.name ?? state.bossGate.bossRoomId}), ` +
+          `guarded by ${state.bossGate.bossName}. Parties descend past the guardian, or not at all.`,
       );
     }
     const needed = levelRequiredForFloor(nextFloor);
     if (state.dungeonLevel < needed) {
       return fail(
-        `Floor ${nextFloor + 1} needs dungeon level ${needed} (now ${state.dungeonLevel}; `
-        + `spend ${needed * MANA_PER_DUNGEON_LEVEL - Math.floor(state.manaSpentTotal)} more mana). `
-        + 'The boss room is ready and waiting.',
+        `Floor ${nextFloor + 1} needs dungeon level ${needed} (now ${state.dungeonLevel}; ` +
+          `spend ${needed * MANA_PER_DUNGEON_LEVEL - Math.floor(state.manaSpentTotal)} more mana). ` +
+          'The boss room is ready and waiting.',
       );
     }
     const error = editableError(room, 'build the stair down');
@@ -3386,7 +3666,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       id: nextId('room'),
       kind: 'stairwell',
       name: `Stair Landing — Floor ${nextFloor + 1}`,
-      x: room.x, z: room.z,
+      x: room.x,
+      z: room.z,
       floor: nextFloor,
       cells: [
         { x: room.x, z: room.z },
@@ -3411,17 +3692,22 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.floorsUnlocked = nextFloor;
     state.stats.built += 1;
     state.bossGate = {
-      nextFloor: nextFloor + 1, required: false,
-      bossRoomId: null, bossName: null, bossTheme: null,
+      nextFloor: nextFloor + 1,
+      required: false,
+      bossRoomId: null,
+      bossName: null,
+      bossTheme: null,
     };
     updateBossGate();
     addMemoryTag(state, `floor_${nextFloor}_opened`);
     const message =
-      `The stair opens from ${room.name} down to ${landing.name}. `
-      + `Floor ${nextFloor + 1} is open for delving; ${guardianName} `
-      + 'keeps the way. The core slides to the back of the dungeon.';
+      `The stair opens from ${room.name} down to ${landing.name}. ` +
+      `Floor ${nextFloor + 1} is open for delving; ${guardianName} ` +
+      'keeps the way. The core slides to the back of the dungeon.';
     pushEvent('stair_down', message, landing.id, {
-      fromRoomId: room.id, landingRoomId: landing.id, floor: nextFloor,
+      fromRoomId: room.id,
+      landingRoomId: landing.id,
+      floor: nextFloor,
     });
     log(state, message, 'build');
     fireStoryBeat(state, 'stair_down');
@@ -3435,8 +3721,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function collectDrop(drop: DroppedItem): ActionResult {
     if (drop.collected) {
       return ok(
-        `Already read: "${drop.plotTitle}" (${drop.partyName}, threat ${drop.partyThreat}, `
-        + `strength ${drop.partyStrength}). ${drop.plotText}`,
+        `Already read: "${drop.plotTitle}" (${drop.partyName}, threat ${drop.partyThreat}, ` +
+          `strength ${drop.partyStrength}). ${drop.plotText}`,
       );
     }
     drop.collected = true;
@@ -3452,8 +3738,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     addMemoryTag(state, 'lore_collected');
     const message =
-      `Read ${drop.name}: "${drop.plotTitle}" — carried by ${drop.partyName} `
-      + `(threat ${drop.partyThreat}, strength ${drop.partyStrength}). ${drop.plotText}`;
+      `Read ${drop.name}: "${drop.plotTitle}" — carried by ${drop.partyName} ` +
+      `(threat ${drop.partyThreat}, strength ${drop.partyStrength}). ${drop.plotText}`;
     pushEvent('lore_collected', message, drop.roomId, { dropId: drop.id });
     log(state, message, 'narrative');
     fireStoryBeat(state, 'first_lore');
@@ -3504,29 +3790,38 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       if (rng() < 0.3) addMemoryTag(state, `absorbed_${item.id}`);
       // Handling things feeds object resonance (desktop-friendly accrual).
-      const absorbVector =
-        item.tags.some((t) => ['mushroom', 'spore', 'fungus'].includes(t)) ? 'mushrooms'
-        : item.tags.includes('gold') ? 'gold_coins'
-        : item.tags.includes('bone') ? 'bones'
-        : item.tags.includes('book') ? 'books'
-        : item.tags.includes('flame') ? 'torch_flame'
-        : null;
+      const absorbVector = item.tags.some((t) => ['mushroom', 'spore', 'fungus'].includes(t))
+        ? 'mushrooms'
+        : item.tags.includes('gold')
+          ? 'gold_coins'
+          : item.tags.includes('bone')
+            ? 'bones'
+            : item.tags.includes('book')
+              ? 'books'
+              : item.tags.includes('flame')
+                ? 'torch_flame'
+                : null;
       if (absorbVector) accrueResonanceAction(absorbVector, 1.2);
       const discovered = discoverElements(
         state,
         ABSORB_DISCOVERIES[item.id],
         `absorbing ${item.name}`,
       );
-      const discoveryNote = discovered.length > 0
-        ? ` Discovered: ${discovered.join(', ')} — now combinable.`
-        : '';
-      log(state, `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`, 'event');
+      const discoveryNote =
+        discovered.length > 0 ? ` Discovered: ${discovered.join(', ')} — now combinable.` : '';
+      log(
+        state,
+        `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`,
+        'event',
+      );
       if (item.id === 'corpse') {
         registerBreach('no_desecration', 'an intruder corpse was absorbed instead of returned.');
       }
       markTutorialStation('absorb');
       notify();
-      return ok(`Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}${discoveryNote}`);
+      return ok(
+        `Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}${discoveryNote}`,
+      );
     },
 
     canBuildAt(optionId, x, z, opts) {
@@ -3536,10 +3831,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ? { ok: false, message: error, hint, footprint, shapeId, manaCost, dpCost }
         : {
             ok: true,
-            message: `You sense ${hint.label} there. Footprint ${footprint?.length ?? 0} cells `
-              + `(${(footprint?.length ?? 0) * 36} m², ${placement.shapeId}) `
-              + `for ${manaCost} mana / ${dpCost} DP on floor ${placement.floor + 1}.`,
-            hint, footprint, shapeId, manaCost, dpCost,
+            message:
+              `You sense ${hint.label} there. Footprint ${footprint?.length ?? 0} cells ` +
+              `(${(footprint?.length ?? 0) * 36} m², ${placement.shapeId}) ` +
+              `for ${manaCost} mana / ${dpCost} DP on floor ${placement.floor + 1}.`,
+            hint,
+            footprint,
+            shapeId,
+            manaCost,
+            dpCost,
           };
     },
 
@@ -3547,7 +3847,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const placement = validatePlacement(optionId, x, z, opts);
       const { option, error, hint, footprint, shapeId, manaCost, dpCost } = placement;
       if (error || !option || !footprint || manaCost === undefined || dpCost === undefined) {
-        return { ok: false, message: error ?? 'Cannot dig there.', hint, footprint, shapeId, manaCost, dpCost };
+        return {
+          ok: false,
+          message: error ?? 'Cannot dig there.',
+          hint,
+          footprint,
+          shapeId,
+          manaCost,
+          dpCost,
+        };
       }
       spendMana(manaCost);
       state.dp -= dpCost;
@@ -3559,11 +3867,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         id: nextId('room'),
         kind: option.kind,
         name: sameKind > 0 ? `${option.name} ${sameKind + 1}` : option.name,
-        x, z,
+        x,
+        z,
         floor: placement.floor,
         cells: footprint.map((c) => ({ ...c })),
         shapeId: placement.shapeId,
-        level: 1, tags: [...option.tags],
+        level: 1,
+        tags: [...option.tags],
         locked: false,
         status: 'excavating',
         buildRemaining: buildTotal,
@@ -3580,7 +3890,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // room type cannot rush a dominance ending. Bigger footprints
       // teach a little more.
       gainAffinity(
-        state, option.affinity,
+        state,
+        option.affinity,
         (sameKind === 0 ? option.affinityGain : 1) + Math.floor(Math.max(0, area - 2) / 2),
       );
       discoverElements(
@@ -3589,12 +3900,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         `shaping the ${option.name.toLowerCase()}`,
       );
       const message =
-        `Excavation begun: ${room.name} at (${x}, ${z}) on floor ${placement.floor + 1} — `
-        + `${area} cells (${area * 36} m², ${placement.shapeId}) for ${manaCost} mana / ${dpCost} DP; `
-        + `you sense ${hint.label} in the rock.`;
+        `Excavation begun: ${room.name} at (${x}, ${z}) on floor ${placement.floor + 1} — ` +
+        `${area} cells (${area * 36} m², ${placement.shapeId}) for ${manaCost} mana / ${dpCost} DP; ` +
+        `you sense ${hint.label} in the rock.`;
       log(state, message, 'build');
       pushEvent('excavation_started', message, room.id, {
-        floor: placement.floor, area, shapeId: placement.shapeId ?? '',
+        floor: placement.floor,
+        area,
+        shapeId: placement.shapeId ?? '',
       });
       accrueResonanceAction('loose_rocks', 0.7);
       markTutorialStation('dig');
@@ -3612,7 +3925,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       for (const room of readyRooms().filter((r) => r.kind !== 'tutorial')) {
         if (floor !== undefined && room.floor !== floor) continue;
         for (const cell of roomCells(room)) {
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          for (const [dx, dz] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ] as const) {
             const x = cell.x + dx;
             const z = cell.z + dz;
             const key = `${room.floor},${x},${z}`;
@@ -3620,20 +3938,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             seen.add(key);
             if (Math.abs(x) > BUILD_BOUNDS || Math.abs(z) > BUILD_BOUNDS) continue;
             const occupied = state.rooms.some(
-              (r) => r.floor === room.floor
-                && roomCells(r).some((c) => c.x === x && c.z === z),
+              (r) => r.floor === room.floor && roomCells(r).some((c) => c.x === x && c.z === z),
             );
             if (occupied) continue;
             cells.push({
-              x, z, floor: room.floor,
+              x,
+              z,
+              floor: room.floor,
               hint: hintForCell(state.seed, x, z, currentDelvingBias(), room.floor),
             });
           }
         }
       }
       cells.sort(
-        (a, b) => a.floor - b.floor
-          || cellDepth(a.x, a.z) - cellDepth(b.x, b.z) || a.z - b.z || a.x - b.x,
+        (a, b) =>
+          a.floor - b.floor || cellDepth(a.x, a.z) - cellDepth(b.x, b.z) || a.z - b.z || a.x - b.x,
       );
       return cells;
     },
@@ -3671,7 +3990,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         return fail(`${room.name} already bristles with ${MAX_TRAPS_PER_ROOM} traps.`);
       }
       if (state.mana < TRAP_MANA_COST || state.dp < TRAP_DP_COST) {
-        return fail(`Not enough resources: a trap costs ${TRAP_MANA_COST} mana / ${TRAP_DP_COST} DP.`);
+        return fail(
+          `Not enough resources: a trap costs ${TRAP_MANA_COST} mana / ${TRAP_DP_COST} DP.`,
+        );
       }
       spendMana(TRAP_MANA_COST);
       state.dp -= TRAP_DP_COST;
@@ -3707,7 +4028,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const room = roomById(roomId);
       if (!room) return fail('No such room to repurpose.');
       if (room.id === state.coreRoomId || room.kind === 'core_chamber') {
-        return fail('The Core Chamber is the heart of the dungeon; it cannot be repurposed. Dig deeper and the core will move on, freeing this room.');
+        return fail(
+          'The Core Chamber is the heart of the dungeon; it cannot be repurposed. Dig deeper and the core will move on, freeing this room.',
+        );
       }
       if (room.stairToFloor !== undefined || room.kind === 'stairwell') {
         return fail(`${room.name} holds the stair; it cannot be repurposed.`);
@@ -3722,7 +4045,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const manaCost = Math.ceil(option.manaCost / 2);
       const dpCost = Math.ceil(option.dpCost / 2);
       if (state.mana < manaCost || state.dp < dpCost) {
-        return fail(`Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} DP.`);
+        return fail(
+          `Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} DP.`,
+        );
       }
       spendMana(manaCost);
       state.dp -= dpCost;
@@ -3757,37 +4082,46 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if (error || !room) return fail(error ?? 'No such room.');
       } else {
         room =
-          readyRooms().find(
-            (r) => r.kind === 'spawner_den' && roomEditableInternal(r).editable,
-          )
-          ?? readyRooms().find(
-            (r) => r.id === state.coreRoomId && roomEditableInternal(r).editable,
-          );
+          readyRooms().find((r) => r.kind === 'spawner_den' && roomEditableInternal(r).editable) ??
+          readyRooms().find((r) => r.id === state.coreRoomId && roomEditableInternal(r).editable);
         if (!room) {
           return fail(
-            'Every spawner den and the Core Chamber are locked by adventurer depth. '
-            + 'Choose an unlocked room (editable, deeper than every adventurer) to spawn in.',
+            'Every spawner den and the Core Chamber are locked by adventurer depth. ' +
+              'Choose an unlocked room (editable, deeper than every adventurer) to spawn in.',
           );
         }
       }
 
       if (state.lockedPaths.includes(option.affinity)) {
-        return fail(`The path of ${AFFINITY_LABELS[option.affinity]} is locked; ${option.name} is refused.`);
+        return fail(
+          `The path of ${AFFINITY_LABELS[option.affinity]} is locked; ${option.name} is refused.`,
+        );
       }
       if (option.requiresBlueprint && !state.blueprints.includes(option.requiresBlueprint)) {
-        return fail(`${option.name} needs the ${option.requiresBlueprint.replace(/_/g, ' ')} blueprint.`);
+        return fail(
+          `${option.name} needs the ${option.requiresBlueprint.replace(/_/g, ' ')} blueprint.`,
+        );
       }
-      if (option.requiresAffinity && state.affinities[option.requiresAffinity] < AFFINITY_THRESHOLD) {
-        return fail(`${option.name} needs ${AFFINITY_LABELS[option.requiresAffinity]} awakened (${AFFINITY_THRESHOLD}).`);
+      if (
+        option.requiresAffinity &&
+        state.affinities[option.requiresAffinity] < AFFINITY_THRESHOLD
+      ) {
+        return fail(
+          `${option.name} needs ${AFFINITY_LABELS[option.requiresAffinity]} awakened (${AFFINITY_THRESHOLD}).`,
+        );
       }
       if (state.mana < option.manaCost || state.dp < option.dpCost) {
-        return fail(`Not enough resources: ${option.name} costs ${option.manaCost} mana / ${option.dpCost} DP.`);
+        return fail(
+          `Not enough resources: ${option.name} costs ${option.manaCost} mana / ${option.dpCost} DP.`,
+        );
       }
       spendMana(option.manaCost);
       state.dp -= option.dpCost;
       const names = MONSTER_NAMES[species];
       const usedNames = new Set(state.monsters.map((m) => m.name));
-      const name = names.find((n) => !usedNames.has(n)) ?? `${names[Math.floor(rng() * names.length)]} ${state.monsters.length + 1}`;
+      const name =
+        names.find((n) => !usedNames.has(n)) ??
+        `${names[Math.floor(rng() * names.length)]} ${state.monsters.length + 1}`;
       const id = nextId('monster');
       const offset = offsetFor(id);
       const monster: Monster = {
@@ -3820,7 +4154,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
       gainAffinity(state, option.affinity, option.affinityGain);
       if (option.affinity !== 'Dungeon_Ecology') gainAffinity(state, 'Dungeon_Ecology', 2);
-      log(state, `${name} the ${option.name} is born in ${room.name}. It ${monster.quirk}.`, 'event');
+      log(
+        state,
+        `${name} the ${option.name} is born in ${room.name}. It ${monster.quirk}.`,
+        'event',
+      );
       pushEvent('monster_spawned', `${name} the ${option.name} joins the dungeon.`, room.id);
       notify();
       return ok(`${name} the ${option.name} joins the dungeon.`);
@@ -3850,11 +4188,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             intruder.suspicion = clamp(suspicionBefore + 10, 0, 100);
           }
           intruder.emotionalState = intruder.suspicion >= 50 ? 'hostile' : 'suspicious';
-          if (rng() < 0.3) {
+          // Two independent rolls: flee, else lash out.
+          const fleeRoll = rng();
+          if (fleeRoll < 0.3) {
             repelIntruder(intruder, 'flees from the impossible voice', false);
           } else if (rng() < 0.3) {
             state.coreHp -= 2;
-            log(state, `${intruder.name} lashes out at the walls, cracking the core for 2.`, 'combat');
+            log(
+              state,
+              `${intruder.name} lashes out at the walls, cracking the core for 2.`,
+              'combat',
+            );
           }
         }
         applyOutcomeEffects(outcome, intruder);
@@ -3869,7 +4213,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         title: storylet.title,
         narration: turn.narration,
         dialogue: turn.npc_dialogue.map((d) => ({
-          speakerName: d.speaker_name, text: d.text, emotionalState: d.emotional_state,
+          speakerName: d.speaker_name,
+          text: d.text,
+          emotionalState: d.emotional_state,
         })),
         playerInput: text,
         matchedOutcome: outcome,
@@ -3890,7 +4236,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       notify();
       return ok(
         outcome === 'CLARIFY'
-          ? turn.intent_classification.clarifying_question_if_needed ?? 'The dungeon hesitates.'
+          ? (turn.intent_classification.clarifying_question_if_needed ?? 'The dungeon hesitates.')
           : `Outcome: ${outcome.replace(/_/g, ' ').toLowerCase()}.`,
       );
 
@@ -3918,13 +4264,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         } else if (upper.includes('THREATEN') || upper.includes('INTIMIDATE')) {
           target.fear = clamp(target.fear + 15, 0, 100);
           target.emotionalState = 'terrified';
-        } else if (upper.includes('TRADE') || upper.includes('BARGAIN') || upper.includes('BRIBE')) {
+        } else if (
+          upper.includes('TRADE') ||
+          upper.includes('BARGAIN') ||
+          upper.includes('BRIBE')
+        ) {
           const gold = state.inventory.find((i) => i.id === 'gold_coins' && i.count > 0);
           if (gold) {
             gold.count -= 1;
             if (gold.count <= 0) state.inventory = state.inventory.filter((i) => i !== gold);
             target.trust = clamp(target.trust + 10, 0, 100);
-            log(state, `Gold changes hands. ${target.name} trusts the walls a little more.`, 'narrative');
+            log(
+              state,
+              `Gold changes hands. ${target.name} trusts the walls a little more.`,
+              'narrative',
+            );
           }
         } else if (upper.includes('RECRUIT')) {
           target.loyalty = clamp(target.loyalty + 20, 0, 100);
@@ -3947,25 +4301,36 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const validation = validateCombination(elementIds, undefined, state.discoveredElements);
       if (!validation.ok) return fail(validation.reason ?? 'Invalid combination.');
       const comboTagAliases: Record<string, string[]> = {
-        mushrooms: ['spore', 'organic'], fungal_room: ['spore', 'organic', 'moss'],
+        mushrooms: ['spore', 'organic'],
+        fungal_room: ['spore', 'organic', 'moss'],
         loose_rocks: ['mineral', 'iron', 'structure', 'stone'],
-        gold_coins: ['gold', 'greed'], bones: ['bone', 'death', 'organic'],
-        torch_flame: ['flame', 'light'], books: ['book', 'memory', 'mind'],
+        gold_coins: ['gold', 'greed'],
+        bones: ['bone', 'death', 'organic'],
+        torch_flame: ['flame', 'light'],
+        books: ['book', 'memory', 'mind'],
         jumping_repeatedly: ['gravity', 'volatile'],
       };
       const result: CombinationResult = {
-        ...resolveCombination(elementIds, rng, undefined, {
-          tags: state.resonance.topIds.flatMap((id) => [
-            ...(RESONANCE_BY_ID[id]?.storyletTags ?? []),
-            ...(comboTagAliases[id] ?? []),
-          ]),
-          topIds: state.resonance.topIds,
-          emergent: emergentComboActive(state.resonance),
-        }, state.discoveredElements),
+        ...resolveCombination(
+          elementIds,
+          rng,
+          undefined,
+          {
+            tags: state.resonance.topIds.flatMap((id) => [
+              ...(RESONANCE_BY_ID[id]?.storyletTags ?? []),
+              ...(comboTagAliases[id] ?? []),
+            ]),
+            topIds: state.resonance.topIds,
+            emergent: emergentComboActive(state.resonance),
+          },
+          state.discoveredElements,
+        ),
         roomId: room.id,
       };
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
-        return fail(`Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`);
+        return fail(
+          `Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`,
+        );
       }
       spendMana(result.manaCost);
       state.dp -= result.dpCost;
@@ -3976,11 +4341,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       for (const tag of result.tags) {
         const blueprint = TAG_BLUEPRINT[tag];
         if (blueprint && unlockBlueprint(blueprint)) {
-          log(state, `The combination teaches a blueprint: ${blueprint.replace(/_/g, ' ')}.`, 'system');
+          log(
+            state,
+            `The combination teaches a blueprint: ${blueprint.replace(/_/g, ' ')}.`,
+            'system',
+          );
         }
       }
-      addMemoryTag(state, `combo_${result.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32)}`);
-      log(state, `Combination created in ${room.name}: ${result.name} (stability ${result.stability}%). ${result.effect}`, 'event');
+      addMemoryTag(
+        state,
+        `combo_${result.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 32)}`,
+      );
+      log(
+        state,
+        `Combination created in ${room.name}: ${result.name} (stability ${result.stability}%). ${result.effect}`,
+        'event',
+      );
       if (result.tags.includes('undead') || elementIds.includes('undead_ichor')) {
         registerBreach('no_desecration', `undeath was woven into ${result.name}.`);
       }
@@ -4006,21 +4386,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (state.gameOver) return fail('The game is over.');
       const monster = state.monsters.find((m) => m.id === monsterId && m.alive);
       if (!monster) return fail('No living monster with that id.');
-      if (monster.faction === 'rival') return fail(`${monster.name} serves the rival core; it cannot be promoted.`);
+      if (monster.faction === 'rival')
+        return fail(`${monster.name} serves the rival core; it cannot be promoted.`);
       if (monster.stage === 2) return fail(`${monster.name} is already a boss.`);
       const monsterRoom = roomById(monster.roomId);
-      const promoteError = monsterRoom
-        ? editableError(monsterRoom, 'promote a monster')
-        : null;
+      const promoteError = monsterRoom ? editableError(monsterRoom, 'promote a monster') : null;
       if (promoteError) return fail(promoteError);
       if (monster.deeds < 2 && monster.loyalty < 75) {
-        return fail(`${monster.name} needs 2 deeds (has ${monster.deeds}) or 75 loyalty (has ${monster.loyalty}) to evolve.`);
+        return fail(
+          `${monster.name} needs 2 deeds (has ${monster.deeds}) or 75 loyalty (has ${monster.loyalty}) to evolve.`,
+        );
       }
       promoteMonster(monster);
       notify();
       return ok(`${monster.name} is now a boss.`);
     },
-
 
     observeBehavior(sample) {
       if (state.paused || state.gameOver || !sample) return;
@@ -4032,16 +4412,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const detectedIds = new Set<string>();
       for (const detection of detections) {
         detectedIds.add(detection.vectorId);
-        const raw = detection.kind === 'linger'
-          ? RESONANCE_CONFIG.lingerRatePerSec * detection.strength * dt
-          : detection.points;
+        const raw =
+          detection.kind === 'linger'
+            ? RESONANCE_CONFIG.lingerRatePerSec * detection.strength * dt
+            : detection.points;
         if (accrueResonance(detection.vectorId, raw, { passive, engagement })) notable = true;
         // Streak fatigue: linger builds by time, repeated actions by count.
         const streak = resonanceStreaks.get(detection.vectorId) ?? 0;
-        resonanceStreaks.set(
-          detection.vectorId,
-          streak + (detection.kind === 'linger' ? dt : 1),
-        );
+        resonanceStreaks.set(detection.vectorId, streak + (detection.kind === 'linger' ? dt : 1));
       }
       // Undetected vectors cool down at twice real time.
       for (const [id, streak] of resonanceStreaks) {
@@ -4068,14 +4446,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const tuning = RESONANCE_CONFIG.verbs[verbId];
       if (!verb || !tuning) return fail(`Unknown resonance verb: ${verbId}.`);
       if (!state.resonance.unlockedVerbs.includes(verbId)) {
-        const sources = verb.vectorIds
-          .map((id) => RESONANCE_BY_ID[id]?.label ?? id)
-          .join(' or ');
+        const sources = verb.vectorIds.map((id) => RESONANCE_BY_ID[id]?.label ?? id).join(' or ');
         return fail(`${verb.label} is locked: reach Resonant (60) in ${sources} first.`);
       }
       const cooldownUntil = state.resonance.verbCooldownUntil[verbId] ?? 0;
       if (state.time < cooldownUntil) {
-        return fail(`${verb.label} is still resonating (${Math.ceil(cooldownUntil - state.time)}s left).`);
+        return fail(
+          `${verb.label} is still resonating (${Math.ceil(cooldownUntil - state.time)}s left).`,
+        );
       }
       if (state.mana < tuning.manaCost) {
         return fail(`Not enough mana: ${verb.label} costs ${tuning.manaCost} mana.`);
@@ -4095,11 +4473,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         gate.until = gate.mode === 'open' ? 0 : state.time + tuning.duration;
         noteGateMode();
         eventRoomId = ENTRANCE_ROOM_ID;
-        message = gate.mode === 'tolled'
-          ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in DP.`
-          : gate.mode === 'locked'
-            ? `The gatekeeper locks the entrance for ${tuning.duration}s: nobody arrives, nobody leaves.`
-            : 'The gatekeeper stands aside; the entrance is open.';
+        message =
+          gate.mode === 'tolled'
+            ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in DP.`
+            : gate.mode === 'locked'
+              ? `The gatekeeper locks the entrance for ${tuning.duration}s: nobody arrives, nobody leaves.`
+              : 'The gatekeeper stands aside; the entrance is open.';
       } else if (verbId === 'vertical_awareness') {
         let room = roomId ? roomById(roomId) : undefined;
         if (roomId && !room) return fail('No such room to drop the ceiling on.');
@@ -4118,16 +4497,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           damageIntruder(victim, dmg, 'the falling ceiling');
         }
         eventRoomId = room.id;
-        message = victims.length > 0
-          ? `The ceiling of ${room.name} lets go: ${dmg} damage to ${victims.length} intruder(s) who finally look up.`
-          : `A slab crashes down in ${room.name}. Nobody was under it. The ceiling is patient.`;
+        message =
+          victims.length > 0
+            ? `The ceiling of ${room.name} lets go: ${dmg} damage to ${victims.length} intruder(s) who finally look up.`
+            : `A slab crashes down in ${room.name}. Nobody was under it. The ceiling is patient.`;
       } else if (verbId === 'kinetic_shockwave') {
         const dmg = Math.round(8 + resValue('jumping_repeatedly') / 8);
         const core = roomById(state.coreRoomId)!;
         const entrance = roomById(ENTRANCE_ROOM_ID)!;
         const near = (i: Intruder) =>
-          Math.hypot(i.pos.x - core.x, i.pos.z - core.z) <= 1.75
-          || Math.hypot(i.pos.x - entrance.x, i.pos.z - entrance.z) <= 1.75;
+          Math.hypot(i.pos.x - core.x, i.pos.z - core.z) <= 1.75 ||
+          Math.hypot(i.pos.x - entrance.x, i.pos.z - entrance.z) <= 1.75;
         let hit = 0;
         for (const victim of [...aliveIntruders()]) {
           if (!victim.alive || victim.isInspector || !near(victim)) continue;
@@ -4144,17 +4524,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (victims.length === 0 || room.trapArmed === false) continue;
           room.trapCooldownUntil = state.time + 8;
           trapsSprung += 1;
-          const trapDmg = 5 + 2 * room.traps
-            + (resAtLeast('looking_up_ceiling', 30) ? 4 : 0)
-            + (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+          const trapDmg =
+            5 +
+            2 * room.traps +
+            (resAtLeast('looking_up_ceiling', 30) ? 4 : 0) +
+            (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
           for (const victim of [...victims]) {
             if (victim.alive) damageIntruder(victim, trapDmg, 'shockwave-sprung traps');
           }
         }
-        message = `THUMP. The shockwave staggers ${hit} intruder(s) near the core/entrance for ${dmg}`
-          + (trapsSprung > 0 ? ` and springs traps in ${trapsSprung} room(s).` : '.');
+        message =
+          `THUMP. The shockwave staggers ${hit} intruder(s) near the core/entrance for ${dmg}` +
+          (trapsSprung > 0 ? ` and springs traps in ${trapsSprung} room(s).` : '.');
       } else if (verbId === 'rock_kinship') {
-        if (state.monsters.some((m) => m.alive && m.faction === 'dungeon' && m.name === 'Gravel Golem')) {
+        if (
+          state.monsters.some(
+            (m) => m.alive && m.faction === 'dungeon' && m.name === 'Gravel Golem',
+          )
+        ) {
           return fail('Your Gravel Golem still stands; the rocks will not assemble a second.');
         }
         const room = roomId ? roomById(roomId) : roomById(ENTRANCE_ROOM_ID);
@@ -4162,13 +4549,25 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         const id = nextId('monster');
         const offset = offsetFor(id);
         state.monsters.push({
-          id, species: 'gargoyle', name: 'Gravel Golem', stage: 1, boss: false,
-          hp: 34, maxHp: 34, loyalty: 90, fear: 0,
+          id,
+          species: 'gargoyle',
+          name: 'Gravel Golem',
+          stage: 1,
+          boss: false,
+          hp: 34,
+          maxHp: 34,
+          loyalty: 90,
+          fear: 0,
           quirk: 'is made of every rock you ever picked up',
-          deeds: 0, roomId: room.id, floor: room.floor, alive: true, faction: 'dungeon',
+          deeds: 0,
+          roomId: room.id,
+          floor: room.floor,
+          alive: true,
+          faction: 'dungeon',
           homeRoomId: room.id,
           pos: { x: room.x + offset.x, z: room.z + offset.z },
-          heading: 0, attackCooldown: 0,
+          heading: 0,
+          attackCooldown: 0,
         });
         eventRoomId = room.id;
         message = `The loose rocks assemble in ${room.name}: your Gravel Golem scout stands up, pebble by pebble.`;
@@ -4208,11 +4607,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             return fail(`${monster.name} serves the rival core; it does not take your commands.`);
           }
           if (action === 'inspect') {
-            return finish(ok(
-              `${monster.name} the ${monster.species}${monster.boss ? ' (boss)' : ''}: `
-              + `${Math.ceil(monster.hp)}/${monster.maxHp} HP, command ${monster.command ?? 'guard'}, `
-              + `${monster.deeds} deed(s). It ${monster.quirk}.`,
-            ));
+            return finish(
+              ok(
+                `${monster.name} the ${monster.species}${monster.boss ? ' (boss)' : ''}: ` +
+                  `${Math.ceil(monster.hp)}/${monster.maxHp} HP, command ${monster.command ?? 'guard'}, ` +
+                  `${monster.deeds} deed(s). It ${monster.quirk}.`,
+              ),
+            );
           }
           if (action === 'promote') return finish(engine.promoteBoss(monster.id));
           const order: MonsterCommand[] = ['guard', 'follow', 'hunt'];
@@ -4222,15 +4623,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           } else if ((order as string[]).includes(action)) {
             next = action as MonsterCommand;
           } else {
-            return fail(`Unknown monster action: ${action}. Use command, guard, follow, hunt, inspect, or promote.`);
+            return fail(
+              `Unknown monster action: ${action}. Use command, guard, follow, hunt, inspect, or promote.`,
+            );
           }
           monster.command = next;
           if (next === 'guard') monster.homeRoomId = monster.roomId;
-          const message = next === 'guard'
-            ? `${monster.name} will guard ${roomById(monster.roomId)?.name ?? 'this room'}.`
-            : next === 'follow'
-              ? `${monster.name} will follow the core, wherever it seats.`
-              : `${monster.name} will hunt the nearest adventurer, wherever they hide.`;
+          const message =
+            next === 'guard'
+              ? `${monster.name} will guard ${roomById(monster.roomId)?.name ?? 'this room'}.`
+              : next === 'follow'
+                ? `${monster.name} will follow the core, wherever it seats.`
+                : `${monster.name} will hunt the nearest adventurer, wherever they hide.`;
           pushEvent('monster_command', message, monster.roomId, { command: next });
           log(state, message, 'event');
           return finish(ok(message));
@@ -4260,11 +4664,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (verb === 'mark') {
             if (intruder.isInspector) {
               registerBreach('envoy_sanctity', `${intruder.name} was marked for harm.`);
-              return finish(fail(`${intruder.name} brushes the mark away like dust. The Concord counts that.`));
+              return finish(
+                fail(`${intruder.name} brushes the mark away like dust. The Concord counts that.`),
+              );
             }
             if (intruder.marked) {
               intruder.marked = false;
-              return finish(ok(`The mark fades from ${intruder.name}. Your monsters lose the scent.`));
+              return finish(
+                ok(`The mark fades from ${intruder.name}. Your monsters lose the scent.`),
+              );
             }
             if (state.mana < 2) return fail('Not enough mana: marking costs 2 mana.');
             spendMana(2);
@@ -4278,7 +4686,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (verb === 'frighten' || verb === 'threaten') {
             if (intruder.isInspector) {
               registerBreach('envoy_sanctity', `the dungeon tried to frighten ${intruder.name}.`);
-              return finish(fail(`${intruder.name} looks at the leaning walls the way one looks at weather. Unmoved.`));
+              return finish(
+                fail(
+                  `${intruder.name} looks at the leaning walls the way one looks at weather. Unmoved.`,
+                ),
+              );
             }
             if (state.mana < 4) return fail('Not enough mana: frightening costs 4 mana.');
             const cooling = manipulateCooldown(`frighten_${intruder.id}`, 10);
@@ -4296,12 +4708,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           }
           if (verb === 'bargain' || verb === 'bribe' || verb === 'trade') {
             if (intruder.isInspector) {
-              return finish(ok(`${intruder.name} declines, politely, in writing. "The Concord does not bargain with the audited."`));
+              return finish(
+                ok(
+                  `${intruder.name} declines, politely, in writing. "The Concord does not bargain with the audited."`,
+                ),
+              );
             }
             if (intruder.isEnforcement) {
               return fail(`${intruder.name} is under Concord orders. There is no bargain to make.`);
             }
-            if (state.mana < 8) return fail('Not enough mana: a bargain costs 8 mana in tribute and theatre.');
+            if (state.mana < 8)
+              return fail('Not enough mana: a bargain costs 8 mana in tribute and theatre.');
             const cooling = manipulateCooldown(`bargain_${intruder.id}`, 15);
             if (cooling) return fail(cooling);
             spendMana(8);
@@ -4318,7 +4735,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             log(state, message, 'narrative');
             return finish(ok(message));
           }
-          return fail(`Unknown adventurer action: ${verb}. Use whisper, mark, frighten, or bargain.`);
+          return fail(
+            `Unknown adventurer action: ${verb}. Use whisper, mark, frighten, or bargain.`,
+          );
         }
 
         case 'trap': {
@@ -4328,12 +4747,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (room.traps <= 0 && room.kind !== 'trap_room') {
             return fail(`${room.name} has no traps to work. Place one first.`);
           }
-          const verb = action === 'toggle-trap' ? 'toggle' : action ?? 'toggle';
+          const verb = action === 'toggle-trap' ? 'toggle' : (action ?? 'toggle');
           if (verb === 'remove') return finish(engine.removeTrap(room.id));
           if (verb === 'trigger' || verb === 'spring') {
-            if (room.trapArmed === false) return fail(`The traps in ${room.name} are disarmed; arm them first.`);
+            if (room.trapArmed === false)
+              return fail(`The traps in ${room.name} are disarmed; arm them first.`);
             if (state.time < room.trapCooldownUntil) {
-              return fail(`The traps in ${room.name} are resetting (${Math.ceil(room.trapCooldownUntil - state.time)}s).`);
+              return fail(
+                `The traps in ${room.name} are resetting (${Math.ceil(room.trapCooldownUntil - state.time)}s).`,
+              );
             }
             const victims = aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector);
             room.trapCooldownUntil = state.time + 8;
@@ -4355,7 +4777,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             return finish(ok(message));
           }
           if (verb === 'arm' || verb === 'disarm' || verb === 'toggle') {
-            const armed = verb === 'arm' ? true : verb === 'disarm' ? false : room.trapArmed === false;
+            const armed =
+              verb === 'arm' ? true : verb === 'disarm' ? false : room.trapArmed === false;
             room.trapArmed = armed;
             const message = armed
               ? `The traps in ${room.name} are armed and listening.`
@@ -4374,12 +4797,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (action === 'inspect') {
             const entrance = roomById(ENTRANCE_ROOM_ID)!;
             const gate = state.resonance.gatekeeper;
-            return finish(ok(
-              `${inspectRoom(entrance).message} Gate: ${gate.mode}. `
-              + (state.dungeonDiscovered
-                ? 'The surface knows the way down.'
-                : `Undiscovered: ${Math.floor(state.manaSpentTotal)}/${DISCOVERY_MANA_GATE} mana spent.`),
-            ));
+            return finish(
+              ok(
+                `${inspectRoom(entrance).message} Gate: ${gate.mode}. ` +
+                  (state.dungeonDiscovered
+                    ? 'The surface knows the way down.'
+                    : `Undiscovered: ${Math.floor(state.manaSpentTotal)}/${DISCOVERY_MANA_GATE} mana spent.`),
+              ),
+            );
           }
           return finish(manipulateGate(action));
         }
@@ -4404,10 +4829,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         case 'core': {
           const coreRoom = roomById(state.coreRoomId)!;
           if (action === 'inspect') {
-            return finish(ok(
-              `The core: level ${state.coreLevel}, ${Math.ceil(state.coreHp)}/${state.coreMaxHp} HP, `
-              + `seated in ${coreRoom.name}. It moves to the farthest room whenever you dig.`,
-            ));
+            return finish(
+              ok(
+                `The core: level ${state.coreLevel}, ${Math.ceil(state.coreHp)}/${state.coreMaxHp} HP, ` +
+                  `seated in ${coreRoom.name}. It moves to the farthest room whenever you dig.`,
+              ),
+            );
           }
           if (action && action !== 'pulse') {
             return fail(`Unknown core action: ${action}. Use pulse or inspect.`);
@@ -4418,18 +4845,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           spendMana(6);
           state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 3);
           let frightened = 0;
-          const nearIds = new Set([
-            coreRoom.id,
-            ...adjacentReadyRooms(coreRoom).map((r) => r.id),
-          ]);
+          const nearIds = new Set([coreRoom.id, ...adjacentReadyRooms(coreRoom).map((r) => r.id)]);
           for (const intruder of aliveIntruders()) {
             if (intruder.isInspector || !nearIds.has(intruder.roomId)) continue;
             intruder.fear = clamp(intruder.fear + 10, 0, 100);
             frightened += 1;
           }
           const message =
-            `The core pulses, light running through the stone like a heartbeat. +3 core HP`
-            + (frightened > 0 ? `; ${frightened} adventurer(s) nearby feel it in their teeth.` : '.');
+            `The core pulses, light running through the stone like a heartbeat. +3 core HP` +
+            (frightened > 0 ? `; ${frightened} adventurer(s) nearby feel it in their teeth.` : '.');
           pushEvent('core_pulse', message, coreRoom.id);
           log(state, message, 'event');
           accrueResonanceAction('core_chamber', 1.2);
@@ -4443,7 +4867,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
                 (d) => !d.collected && (d.roomId === target.roomId || d.roomId === room?.id),
               );
           if (!drop) {
-            return fail('No plot drop there to read. The dead drop fragments only sometimes (30%).');
+            return fail(
+              'No plot drop there to read. The dead drop fragments only sometimes (30%).',
+            );
           }
           if (action && !['read', 'collect', 'absorb', 'inspect'].includes(action)) {
             return fail(`Unknown drop action: ${action}. Use read or collect.`);
@@ -4463,21 +4889,29 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           const cooling = manipulateCooldown(`decoration_${decorRoom.id}_${target.id ?? ''}`, 3);
           if (cooling) return fail(cooling);
           const hint = `${target.id ?? ''} ${decorRoom.kind} ${decorRoom.tags.join(' ')}`;
-          const vectorId =
-            /torch|flame|fire/.test(hint) ? 'torch_flame'
-            : /mushroom|fung|spore|moss/.test(hint) ? 'mushrooms'
-            : /book|library|tome/.test(hint) ? 'books'
-            : /gold|coin|vault|treasure/.test(hint) ? 'gold_coins'
-            : /bone|prison|corpse/.test(hint) ? 'bones'
-            : /water|drip/.test(hint) ? 'dripping_water'
-            : /gate|hinge|iron/.test(hint) ? 'rusty_hinges'
-            : /entrance|threshold/.test(hint) ? 'threshold_entrance'
-            : /core|crystal/.test(hint) ? 'core_chamber'
-            : 'loose_rocks';
+          const vectorId = /torch|flame|fire/.test(hint)
+            ? 'torch_flame'
+            : /mushroom|fung|spore|moss/.test(hint)
+              ? 'mushrooms'
+              : /book|library|tome/.test(hint)
+                ? 'books'
+                : /gold|coin|vault|treasure/.test(hint)
+                  ? 'gold_coins'
+                  : /bone|prison|corpse/.test(hint)
+                    ? 'bones'
+                    : /water|drip/.test(hint)
+                      ? 'dripping_water'
+                      : /gate|hinge|iron/.test(hint)
+                        ? 'rusty_hinges'
+                        : /entrance|threshold/.test(hint)
+                          ? 'threshold_entrance'
+                          : /core|crystal/.test(hint)
+                            ? 'core_chamber'
+                            : 'loose_rocks';
           accrueResonanceAction(vectorId, 1.5);
           const message =
-            `You touch the ${target.id ? target.id.replace(/_/g, ' ') : 'decoration'} in ${decorRoom.name}. `
-            + 'The dungeon notices the habit. It always notices.';
+            `You touch the ${target.id ? target.id.replace(/_/g, ' ') : 'decoration'} in ${decorRoom.name}. ` +
+            'The dungeon notices the habit. It always notices.';
           pushEvent('decoration_touched', message, decorRoom.id, { vectorId });
           return finish(ok(message));
         }
@@ -4490,22 +4924,29 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     tutorialAction(stationId) {
       const lessons: Record<string, string> = {
         dig: 'Practice dig: the alcove wall is soft clay. You carve a practice notch — real digging chooses a cell beside a ready room and excavates a random footprint of 2-6 cells (minimum 72 m²; reroll the shape), and the core reseats itself in the deepest room.',
-        absorb: 'Practice absorb: a practice pebble dissolves into warm mana that was never real. Absorbing real things teaches elements and blueprints.',
+        absorb:
+          'Practice absorb: a practice pebble dissolves into warm mana that was never real. Absorbing real things teaches elements and blueprints.',
         trap: 'Practice trap: a practice snare snaps on a wooden foot. Traps bite the first adventurer through a room — and rooms at or above the deepest adventurer refuse new traps, while deeper rooms stay editable.',
-        speak: 'Practice speak: you whisper to a practice dummy. It is terrified, then intrigued, then — wisely — negotiable.',
-        stat_screen: 'Practice stat screen: the ledger rises — combinations, names, abilities, discoveries, story and guild rules — while the dungeon keeps running.',
-        manipulate: 'Practice manipulate: you poke the practice lever. Everything in the dungeon answers a click: monsters, adventurers, traps, gates, rooms, the core itself.',
+        speak:
+          'Practice speak: you whisper to a practice dummy. It is terrified, then intrigued, then — wisely — negotiable.',
+        stat_screen:
+          'Practice stat screen: the ledger rises — combinations, names, abilities, discoveries, story and guild rules — while the dungeon keeps running.',
+        manipulate:
+          'Practice manipulate: you poke the practice lever. Everything in the dungeon answers a click: monsters, adventurers, traps, gates, rooms, the core itself.',
       };
       const lesson = lessons[stationId];
       if (!lesson) {
-        return fail(`Unknown tutorial station: ${stationId}. Stations: ${TUTORIAL_STATIONS.join(', ')}.`);
+        return fail(
+          `Unknown tutorial station: ${stationId}. Stations: ${TUTORIAL_STATIONS.join(', ')}.`,
+        );
       }
       const already = state.tutorial.stations[stationId];
       const newly = markTutorialStation(stationId);
       const done = TUTORIAL_STATIONS.filter((id) => state.tutorial.stations[id]).length;
-      const message = already && !newly
-        ? `${lesson} (Already practiced — ${done}/${TUTORIAL_STATIONS.length} stations done.)`
-        : `${lesson} Station practiced (${done}/${TUTORIAL_STATIONS.length}).`;
+      const message =
+        already && !newly
+          ? `${lesson} (Already practiced — ${done}/${TUTORIAL_STATIONS.length} stations done.)`
+          : `${lesson} Station practiced (${done}/${TUTORIAL_STATIONS.length}).`;
       pushEvent('tutorial_station', message, TUTORIAL_ROOM_ID, { stationId });
       notify();
       return ok(message);

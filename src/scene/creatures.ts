@@ -58,7 +58,14 @@ function cbox(
 }
 
 /** Two glowing eyes on the +Z face. */
-function eyes(parent: Group, color: string, y: number, z: number, spread = 0.11, size = 0.07): void {
+function eyes(
+  parent: Group,
+  color: string,
+  y: number,
+  z: number,
+  spread = 0.11,
+  size = 0.07,
+): void {
   const mat = colorMaterial(color, { basic: true });
   box(parent, mat, size, size, 0.03, -spread, y, z);
   box(parent, mat, size, size, 0.03, spread, y, z);
@@ -74,10 +81,23 @@ function crown(parent: Group, y: number, scale = 1): void {
     [0.17, 0.17],
     [0, 0],
   ] as const) {
-    const spike = voxelCone(gold, 0.07 * scale, 0.22 * scale, x * scale, y + 0.16 * scale, z * scale);
+    const spike = voxelCone(
+      gold,
+      0.07 * scale,
+      0.22 * scale,
+      x * scale,
+      y + 0.16 * scale,
+      z * scale,
+    );
     parent.add(spike);
   }
-  const gem = voxelSphere(colorMaterial('#ff4d6d', { basic: true }), 0.06 * scale, 0, y, 0.24 * scale);
+  const gem = voxelSphere(
+    colorMaterial('#ff4d6d', { basic: true }),
+    0.06 * scale,
+    0,
+    y,
+    0.24 * scale,
+  );
   parent.add(gem);
 }
 
@@ -137,17 +157,77 @@ export interface ThreatAppearance {
 
 const THREAT_BANDS: ReadonlyArray<Omit<ThreatAppearance, 'band'>> = [
   // 1: ragged browns, no plume, short dull weapon.
-  { armor: '#6b4a2f', accent: '#8a6a44', weaponScale: 0.8, glow: 0, plume: false, banner: false, aura: 0, scale: 0.96, label: 'ragged' },
+  {
+    armor: '#6b4a2f',
+    accent: '#8a6a44',
+    weaponScale: 0.8,
+    glow: 0,
+    plume: false,
+    banner: false,
+    aura: 0,
+    scale: 0.96,
+    label: 'ragged',
+  },
   // 2: boiled leather.
-  { armor: '#7a4a2b', accent: '#a63d40', weaponScale: 0.95, glow: 0, plume: false, banner: false, aura: 0, scale: 1, label: 'leather' },
+  {
+    armor: '#7a4a2b',
+    accent: '#a63d40',
+    weaponScale: 0.95,
+    glow: 0,
+    plume: false,
+    banner: false,
+    aura: 0,
+    scale: 1,
+    label: 'leather',
+  },
   // 3: iron, faint weapon sheen.
-  { armor: '#8a8f99', accent: '#5c6068', weaponScale: 1.05, glow: 0.15, plume: false, banner: false, aura: 0, scale: 1.02, label: 'iron' },
+  {
+    armor: '#8a8f99',
+    accent: '#5c6068',
+    weaponScale: 1.05,
+    glow: 0.15,
+    plume: false,
+    banner: false,
+    aura: 0,
+    scale: 1.02,
+    label: 'iron',
+  },
   // 4: bright steel + plume.
-  { armor: '#b9bec9', accent: '#3d6ea6', weaponScale: 1.2, glow: 0.35, plume: true, banner: false, aura: 0.15, scale: 1.05, label: 'steel' },
+  {
+    armor: '#b9bec9',
+    accent: '#3d6ea6',
+    weaponScale: 1.2,
+    glow: 0.35,
+    plume: true,
+    banner: false,
+    aura: 0.15,
+    scale: 1.05,
+    label: 'steel',
+  },
   // 5: gilded plate, glowing weapon.
-  { armor: '#c9a227', accent: '#fff3c8', weaponScale: 1.35, glow: 0.7, plume: true, banner: false, aura: 0.45, scale: 1.09, label: 'gilded' },
+  {
+    armor: '#c9a227',
+    accent: '#fff3c8',
+    weaponScale: 1.35,
+    glow: 0.7,
+    plume: true,
+    banner: false,
+    aura: 0.45,
+    scale: 1.09,
+    label: 'gilded',
+  },
   // 6+: radiant/ominous — pale plate, red accent, aura + banner.
-  { armor: '#d8d2e8', accent: '#ff4455', weaponScale: 1.55, glow: 1, plume: true, banner: true, aura: 1, scale: 1.14, label: 'radiant' },
+  {
+    armor: '#d8d2e8',
+    accent: '#ff4455',
+    weaponScale: 1.55,
+    glow: 1,
+    plume: true,
+    banner: true,
+    aura: 1,
+    scale: 1.14,
+    label: 'radiant',
+  },
 ];
 
 /**
@@ -161,10 +241,7 @@ export function threatAppearance(
   threatLevel: number | undefined | null,
   opts: { leader?: boolean } = {},
 ): ThreatAppearance {
-  const raw =
-    typeof threatLevel === 'number' && Number.isFinite(threatLevel)
-      ? threatLevel
-      : 1;
+  const raw = typeof threatLevel === 'number' && Number.isFinite(threatLevel) ? threatLevel : 1;
   const band = Math.max(1, Math.min(6, Math.round(raw)));
   const base = THREAT_BANDS[band - 1];
   const over = Math.max(0, raw - 6);
@@ -254,7 +331,12 @@ export function buildMonsterMesh(
     case 'slime': {
       const body = box(
         g,
-        colorMaterial('#57d977', { transparent: true, opacity: 0.78, emissive: '#1d5c2e', emissiveIntensity: 0.7 }),
+        colorMaterial('#57d977', {
+          transparent: true,
+          opacity: 0.78,
+          emissive: '#1d5c2e',
+          emissiveIntensity: 0.7,
+        }),
         0.78,
         0.62,
         0.78,
@@ -263,7 +345,16 @@ export function buildMonsterMesh(
         0,
       );
       parts.body = body;
-      box(g, colorMaterial('#8ff0a8', { transparent: true, opacity: 0.85 }), 0.5, 0.2, 0.5, 0, 0.72, 0);
+      box(
+        g,
+        colorMaterial('#8ff0a8', { transparent: true, opacity: 0.85 }),
+        0.5,
+        0.2,
+        0.5,
+        0,
+        0.72,
+        0,
+      );
       // Inner core cube, visible through the jelly.
       box(g, colorMaterial('#2e8f4e', { basic: true }), 0.24, 0.24, 0.24, 0, 0.34, 0, Math.PI / 4);
       eyes(g, '#12351d', 0.42, 0.4, 0.16, 0.09);
@@ -316,7 +407,17 @@ export function buildMonsterMesh(
       const headMesh = voxelSphere(colorMaterial('#3d2f4d'), 0.3, 0, 0.48, 0.3, 0.9);
       g.add(headMesh);
       // Red hourglass-ish marking + many eyes.
-      box(g, colorMaterial('#d93b4d', { basic: true }), 0.16, 0.05, 0.16, 0, 0.88, -0.28, Math.PI / 4);
+      box(
+        g,
+        colorMaterial('#d93b4d', { basic: true }),
+        0.16,
+        0.05,
+        0.16,
+        0,
+        0.88,
+        -0.28,
+        Math.PI / 4,
+      );
       eyes(g, '#ff5566', 0.56, 0.57, 0.12, 0.07);
       eyes(g, '#ff5566', 0.44, 0.58, 0.2, 0.05);
       // Fangs.
@@ -502,7 +603,14 @@ export function buildMonsterMesh(
       const headMesh = voxelSphere(ghost, 0.3, 0, 1.42, 0, 1.1);
       g.add(headMesh);
       // Hood peak.
-      const hood = voxelCone(colorMaterial('#3d5a6b', { transparent: true, opacity: 0.8 }), 0.34, 0.55, 0, 1.72, -0.04);
+      const hood = voxelCone(
+        colorMaterial('#3d5a6b', { transparent: true, opacity: 0.8 }),
+        0.34,
+        0.55,
+        0,
+        1.72,
+        -0.04,
+      );
       g.add(hood);
       eyes(g, '#d8fbff', 1.46, 0.27, 0.11, 0.09);
       cbox(g, '#0e2a33', 0.12, 0.18, 0.03, 0, 1.24, 0.28); // wailing mouth
@@ -533,7 +641,13 @@ export function buildMonsterMesh(
     horns(g, topY, 0.36, theme);
     cbox(g, '#3a2c1c', 0.08, 1.9, 0.08, 0, topY + 0.35, -0.42);
     cbox(g, theme, 0.72, 0.95, 0.05, 0, topY + 0.55, -0.45);
-    const seal = voxelSphere(colorMaterial('#ffffff', { basic: true }), 0.13, 0, topY + 0.62, -0.45);
+    const seal = voxelSphere(
+      colorMaterial('#ffffff', { basic: true }),
+      0.13,
+      0,
+      topY + 0.62,
+      -0.45,
+    );
     g.add(seal);
     addAura(g, theme, 1.15);
   }
@@ -561,35 +675,147 @@ function lookFor(role: string, name: string): IntruderLook {
   const s = `${role} ${name}`.toLowerCase();
   const has = (...words: string[]) => words.some((w) => s.includes(w));
   if (has('paladin', 'cleric', 'priest of', 'holy'))
-    return { torso: '#e8e4d8', legs: '#c9c2ae', skin: '#e0b48f', hat: 'helmet', hatColor: '#c9a227', gear: 'sword-shield', accent: '#c9a227' };
+    return {
+      torso: '#e8e4d8',
+      legs: '#c9c2ae',
+      skin: '#e0b48f',
+      hat: 'helmet',
+      hatColor: '#c9a227',
+      gear: 'sword-shield',
+      accent: '#c9a227',
+    };
   if (has('knight', 'fighter', 'warrior', 'guard', 'soldier', 'barbarian'))
-    return { torso: '#8a8f99', legs: '#5c6068', skin: '#e0b48f', hat: 'helmet', hatColor: '#aab0bc', gear: 'sword-shield', accent: '#a63d40' };
+    return {
+      torso: '#8a8f99',
+      legs: '#5c6068',
+      skin: '#e0b48f',
+      hat: 'helmet',
+      hatColor: '#aab0bc',
+      gear: 'sword-shield',
+      accent: '#a63d40',
+    };
   if (has('thief', 'rogue', 'assassin', 'burglar', 'pickpocket'))
-    return { torso: '#3a3f4a', legs: '#2b2e36', skin: '#d9a878', hat: 'hood', hatColor: '#2e4a3a', gear: 'dagger' };
+    return {
+      torso: '#3a3f4a',
+      legs: '#2b2e36',
+      skin: '#d9a878',
+      hat: 'hood',
+      hatColor: '#2e4a3a',
+      gear: 'dagger',
+    };
   if (has('mage', 'wizard', 'sorcer', 'warlock', 'witch', 'arcanist'))
-    return { torso: '#4a3a7a', legs: '#382c5e', skin: '#e8c39a', hat: 'wizard', hatColor: '#4a3a7a', gear: 'staff', accent: '#ffd94d' };
+    return {
+      torso: '#4a3a7a',
+      legs: '#382c5e',
+      skin: '#e8c39a',
+      hat: 'wizard',
+      hatColor: '#4a3a7a',
+      gear: 'staff',
+      accent: '#ffd94d',
+    };
   if (has('mycologist', 'fung', 'spore', 'mushroom', 'druid', 'herbalist'))
-    return { torso: '#5d6b45', legs: '#4a5238', skin: '#e0b48f', hat: 'mushroom', hatColor: '#b84d4d', gear: 'pack' };
+    return {
+      torso: '#5d6b45',
+      legs: '#4a5238',
+      skin: '#e0b48f',
+      hat: 'mushroom',
+      hatColor: '#b84d4d',
+      gear: 'pack',
+    };
   if (has('hunter', 'ranger', 'archer', 'tracker'))
-    return { torso: '#5c4a2e', legs: '#453722', skin: '#c98f5f', hat: 'hood', hatColor: '#4a5d3a', gear: 'bow' };
+    return {
+      torso: '#5c4a2e',
+      legs: '#453722',
+      skin: '#c98f5f',
+      hat: 'hood',
+      hatColor: '#4a5d3a',
+      gear: 'bow',
+    };
   if (has('scout', 'explorer', 'cartographer', 'delver', 'adventurer'))
-    return { torso: '#7a5a38', legs: '#5c452a', skin: '#e0b48f', hat: 'cap', hatColor: '#a63d40', gear: 'pack' };
+    return {
+      torso: '#7a5a38',
+      legs: '#5c452a',
+      skin: '#e0b48f',
+      hat: 'cap',
+      hatColor: '#a63d40',
+      gear: 'pack',
+    };
   if (has('bard', 'minstrel', 'singer', 'poet', 'performer'))
-    return { torso: '#a63d6e', legs: '#6e2b4a', skin: '#e8c39a', hat: 'cap', hatColor: '#c9a227', gear: 'lute', accent: '#ffd94d' };
+    return {
+      torso: '#a63d6e',
+      legs: '#6e2b4a',
+      skin: '#e8c39a',
+      hat: 'cap',
+      hatColor: '#c9a227',
+      gear: 'lute',
+      accent: '#ffd94d',
+    };
   if (has('cultist', 'acolyte', 'zealot', 'occult'))
-    return { torso: '#33272e', legs: '#241b20', skin: '#d9c9b8', hat: 'hood', hatColor: '#4a2438', gear: 'dagger', accent: '#9a6bff' };
+    return {
+      torso: '#33272e',
+      legs: '#241b20',
+      skin: '#d9c9b8',
+      hat: 'hood',
+      hatColor: '#4a2438',
+      gear: 'dagger',
+      accent: '#9a6bff',
+    };
   if (has('merchant', 'trader', 'peddler', 'shopkeeper'))
-    return { torso: '#8a6a2b', legs: '#5c4a2e', skin: '#d9a878', hat: 'cap', hatColor: '#3d6ea6', gear: 'pack' };
+    return {
+      torso: '#8a6a2b',
+      legs: '#5c4a2e',
+      skin: '#d9a878',
+      hat: 'cap',
+      hatColor: '#3d6ea6',
+      gear: 'pack',
+    };
   if (has('scholar', 'scribe', 'librarian', 'sage', 'researcher'))
-    return { torso: '#3d5a6b', legs: '#2e4450', skin: '#e8c39a', hat: 'none', hatColor: '#3d5a6b', gear: 'staff' };
+    return {
+      torso: '#3d5a6b',
+      legs: '#2e4450',
+      skin: '#e8c39a',
+      hat: 'none',
+      hatColor: '#3d5a6b',
+      gear: 'staff',
+    };
   if (has('child', 'kid', 'orphan', 'urchin'))
-    return { torso: '#b8863b', legs: '#7a5a38', skin: '#e8c39a', hat: 'cap', hatColor: '#4d9c57', gear: 'none' };
+    return {
+      torso: '#b8863b',
+      legs: '#7a5a38',
+      skin: '#e8c39a',
+      hat: 'cap',
+      hatColor: '#4d9c57',
+      gear: 'none',
+    };
   if (has('inspector', 'guild inspector', 'auditor of the guild'))
-    return { torso: '#f0e6cc', legs: '#3a2c5e', skin: '#e8c39a', hat: 'wizard', hatColor: '#3a2c5e', gear: 'staff', accent: '#ffd94d' };
+    return {
+      torso: '#f0e6cc',
+      legs: '#3a2c5e',
+      skin: '#e8c39a',
+      hat: 'wizard',
+      hatColor: '#3a2c5e',
+      gear: 'staff',
+      accent: '#ffd94d',
+    };
   if (has('enforcer', 'enforcement', 'guild blade', 'guild executioner', 'inquisitor'))
-    return { torso: '#1c1a26', legs: '#14121c', skin: '#d9c9b8', hat: 'helmet', hatColor: '#24222e', gear: 'sword-shield', accent: '#8a1622' };
+    return {
+      torso: '#1c1a26',
+      legs: '#14121c',
+      skin: '#d9c9b8',
+      hat: 'helmet',
+      hatColor: '#24222e',
+      gear: 'sword-shield',
+      accent: '#8a1622',
+    };
   // Generic adventurer.
-  return { torso: '#6b5a44', legs: '#4d4030', skin: '#e0b48f', hat: 'none', hatColor: '#6b5a44', gear: 'sword-shield' };
+  return {
+    torso: '#6b5a44',
+    legs: '#4d4030',
+    skin: '#e0b48f',
+    hat: 'none',
+    hatColor: '#6b5a44',
+    gear: 'sword-shield',
+  };
 }
 
 export interface IntruderMeshOptions {
@@ -623,9 +849,7 @@ export function buildIntruderMesh(
   }
   const weaponScale = threat?.weaponScale ?? 1;
   const weaponMat =
-    threat && threat.glow >= 0.5
-      ? colorMaterial(threat.accent, { basic: true })
-      : null;
+    threat && threat.glow >= 0.5 ? colorMaterial(threat.accent, { basic: true }) : null;
   const g = new Group();
   const parts: CreatureParts = {};
 
@@ -787,13 +1011,17 @@ export function buildIntruderMesh(
     cbox(g, '#ffd94d', 0.6, 0.12, 0.4, 0, 0.98, 0); // sash
     cbox(head, '#3a2c5e', 0.62, 0.1, 0.62, 0, 0.3, 0); // hat brim
     cbox(head, '#3a2c5e', 0.44, 0.62, 0.44, 0, 0.64, 0); // tall crown
-    const seal = voxelSphere(
-      colorMaterial('#ffd94d', { basic: true }), 0.13, 0, 0.64, 0.26,
-    );
+    const seal = voxelSphere(colorMaterial('#ffd94d', { basic: true }), 0.13, 0, 0.64, 0.26);
     head.add(seal);
     const halo = voxelBox(
       colorMaterial('#ffd94d', { basic: true, transparent: true, opacity: 0.5 }),
-      0.85, 0.05, 0.85, 0, 0.04, 0, Math.PI / 4,
+      0.85,
+      0.05,
+      0.85,
+      0,
+      0.04,
+      0,
+      Math.PI / 4,
     );
     g.add(halo);
     g.userData.topY = 2.45;
@@ -808,7 +1036,6 @@ export function buildIntruderMesh(
   }
 
   g.userData.parts = parts;
-  if (!opts.inspector && !opts.enforcement && g.userData.topY === undefined)
-    g.userData.topY = 1.7;
+  if (!opts.inspector && !opts.enforcement && g.userData.topY === undefined) g.userData.topY = 1.7;
   return g;
 }

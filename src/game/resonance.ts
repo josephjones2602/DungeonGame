@@ -139,215 +139,326 @@ function def(
 export const RESONANCE_VECTORS: ResonanceVectorDef[] = [
   /* ------------------------------ spatial ------------------------------ */
   def({
-    id: 'threshold_entrance', family: 'spatial', label: 'Threshold of the Entrance',
-    habit: 'haunting_the_entrance', affinities: ['Psychological_Deception', 'Trap_Architecture'],
+    id: 'threshold_entrance',
+    family: 'spatial',
+    label: 'Threshold of the Entrance',
+    habit: 'haunting_the_entrance',
+    affinities: ['Psychological_Deception', 'Trap_Architecture'],
     storyletTags: ['entrance', 'gate', 'door', 'toll', 'merchant', 'threshold', 'arrival'],
-    whisper: 'The dungeon notices how you haunt the threshold, watching the daylight like it owes you money…',
-    verbId: 'gatekeeper', mutationTitle: 'The Toll-Keeper of the Threshold',
-    discoveryBias: { treasure_cache: 1.6 }, lootBias: ['gold_coins', 'loot_sack'],
+    whisper:
+      'The dungeon notices how you haunt the threshold, watching the daylight like it owes you money…',
+    verbId: 'gatekeeper',
+    mutationTitle: 'The Toll-Keeper of the Threshold',
+    discoveryBias: { treasure_cache: 1.6 },
+    lootBias: ['gold_coins', 'loot_sack'],
   }),
   def({
-    id: 'fungal_room', family: 'spatial', label: 'Fungal Rooms',
-    habit: 'dwelling_among_the_fungus', affinities: ['Alchemy_Spores', 'Dungeon_Ecology'],
+    id: 'fungal_room',
+    family: 'spatial',
+    label: 'Fungal Rooms',
+    habit: 'dwelling_among_the_fungus',
+    affinities: ['Alchemy_Spores', 'Dungeon_Ecology'],
     storyletTags: ['fungal', 'spore', 'mushroom', 'moss', 'damp'],
     whisper: 'The dungeon notices how you linger where the caps breathe…',
-    verbId: 'mycelial_sight', mutationTitle: 'The Mycelial Sovereign',
-    discoveryBias: { fungal_grotto: 2.0 }, lootBias: ['mushrooms', 'spore_cluster'],
+    verbId: 'mycelial_sight',
+    mutationTitle: 'The Mycelial Sovereign',
+    discoveryBias: { fungal_grotto: 2.0 },
+    lootBias: ['mushrooms', 'spore_cluster'],
   }),
   def({
-    id: 'dark_corner', family: 'spatial', label: 'Dark Corners',
-    habit: 'hiding_in_dark_corners', affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
+    id: 'dark_corner',
+    family: 'spatial',
+    label: 'Dark Corners',
+    habit: 'hiding_in_dark_corners',
+    affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
     storyletTags: ['dark', 'shadow', 'corner', 'hiding', 'ambush'],
     whisper: 'The dungeon notices how you fold yourself into its darkest corners…',
     mutationTitle: 'The Corner-Dweller in the Dark',
-    discoveryBias: { hazard: 1.4, rival_dungeon: 1.4 }, lootBias: ['bone', 'torch'],
+    discoveryBias: { hazard: 1.4, rival_dungeon: 1.4 },
+    lootBias: ['bone', 'torch'],
   }),
   def({
-    id: 'core_chamber', family: 'spatial', label: 'Core Chamber',
-    habit: 'circling_the_core', affinities: ['Arcane_Engineering', 'Dungeon_Ecology'],
+    id: 'core_chamber',
+    family: 'spatial',
+    label: 'Core Chamber',
+    habit: 'circling_the_core',
+    affinities: ['Arcane_Engineering', 'Dungeon_Ecology'],
     storyletTags: ['core', 'heart', 'crystal'],
     whisper: 'The dungeon notices how you circle your own heart, round and round…',
     mutationTitle: 'The Self-Adoring Heart',
-    discoveryBias: { buried_relic: 1.5 }, lootBias: ['mana_crystal', 'gem'],
+    discoveryBias: { buried_relic: 1.5 },
+    lootBias: ['mana_crystal', 'gem'],
   }),
   def({
-    id: 'library', family: 'spatial', label: 'The Library',
-    habit: 'haunting_the_library', affinities: ['Arcane_Engineering', 'Psychological_Deception'],
+    id: 'library',
+    family: 'spatial',
+    label: 'The Library',
+    habit: 'haunting_the_library',
+    affinities: ['Arcane_Engineering', 'Psychological_Deception'],
     storyletTags: ['library', 'books', 'knowledge', 'tome', 'reading'],
     whisper: 'The dungeon notices how you drift between the shelves, reading over its shoulder…',
     mutationTitle: 'The Librarian of the Deep',
-    discoveryBias: { ancient_ruins: 1.7 }, lootBias: ['ancient_tome'],
+    discoveryBias: { ancient_ruins: 1.7 },
+    lootBias: ['ancient_tome'],
   }),
   def({
-    id: 'prison', family: 'spatial', label: 'The Prison',
-    habit: 'watching_the_cells', affinities: ['Psychological_Deception', 'Blood_Slaughter'],
+    id: 'prison',
+    family: 'spatial',
+    label: 'The Prison',
+    habit: 'watching_the_cells',
+    affinities: ['Psychological_Deception', 'Blood_Slaughter'],
     storyletTags: ['prison', 'cells', 'chains', 'prisoner', 'captive'],
     whisper: 'The dungeon notices how you watch the cells, even when they are empty…',
     mutationTitle: 'The Warden Below',
-    discoveryBias: { rival_dungeon: 1.5 }, lootBias: ['bone', 'scrap_iron'],
+    discoveryBias: { rival_dungeon: 1.5 },
+    lootBias: ['bone', 'scrap_iron'],
   }),
   def({
-    id: 'treasure_vault', family: 'spatial', label: 'Treasure Vault',
-    habit: 'gloating_over_the_vault', affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
+    id: 'treasure_vault',
+    family: 'spatial',
+    label: 'Treasure Vault',
+    habit: 'gloating_over_the_vault',
+    affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
     storyletTags: ['treasure', 'vault', 'gold', 'greed', 'bait'],
     whisper: 'The dungeon notices how you gloat over the vault, counting what is not yours yet…',
     mutationTitle: 'The Gloating Vault-Keeper',
-    discoveryBias: { treasure_cache: 1.9 }, lootBias: ['gold_coins', 'gem'],
+    discoveryBias: { treasure_cache: 1.9 },
+    lootBias: ['gold_coins', 'gem'],
   }),
   /* ----------------------------- physical ------------------------------ */
   def({
-    id: 'looking_up_ceiling', family: 'physical', label: 'Looking Up at the Ceiling',
-    habit: 'constantly_staring_at_ceiling', affinities: ['Trap_Architecture', 'Arcane_Engineering'],
+    id: 'looking_up_ceiling',
+    family: 'physical',
+    label: 'Looking Up at the Ceiling',
+    habit: 'constantly_staring_at_ceiling',
+    affinities: ['Trap_Architecture', 'Arcane_Engineering'],
     storyletTags: ['ceiling', 'above', 'falling', 'trap', 'pit', 'height'],
     whisper: 'The dungeon notices how you watch the ceiling…',
-    verbId: 'vertical_awareness', mutationTitle: 'The Upward-Gazing Deep',
-    discoveryBias: { ancient_ruins: 1.5, hazard: 1.5 }, lootBias: ['scrap_iron', 'mana_crystal'],
+    verbId: 'vertical_awareness',
+    mutationTitle: 'The Upward-Gazing Deep',
+    discoveryBias: { ancient_ruins: 1.5, hazard: 1.5 },
+    lootBias: ['scrap_iron', 'mana_crystal'],
   }),
   def({
-    id: 'jumping_repeatedly', family: 'physical', label: 'Jumping Repeatedly',
-    habit: 'bouncing_everywhere', affinities: ['Chaos_Synthesis', 'Trap_Architecture'],
+    id: 'jumping_repeatedly',
+    family: 'physical',
+    label: 'Jumping Repeatedly',
+    habit: 'bouncing_everywhere',
+    affinities: ['Chaos_Synthesis', 'Trap_Architecture'],
     storyletTags: ['jumping', 'bouncing', 'thumping', 'chaos', 'trap'],
     whisper: 'The dungeon notices the thump, thump, thump of you…',
-    verbId: 'kinetic_shockwave', mutationTitle: 'The Thumping Heart of Stone',
-    discoveryBias: { hazard: 1.6 }, lootBias: ['sticks', 'potion_vial'],
+    verbId: 'kinetic_shockwave',
+    mutationTitle: 'The Thumping Heart of Stone',
+    discoveryBias: { hazard: 1.6 },
+    lootBias: ['sticks', 'potion_vial'],
   }),
   def({
-    id: 'crouching_still', family: 'physical', label: 'Crouching Still',
-    habit: 'crouching_motionless', affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
+    id: 'crouching_still',
+    family: 'physical',
+    label: 'Crouching Still',
+    habit: 'crouching_motionless',
+    affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
     storyletTags: ['crouching', 'still', 'hiding', 'ambush', 'dark'],
     whisper: 'The dungeon notices how still you crouch, like furniture with intentions…',
     mutationTitle: 'The Motionless Ambush',
-    discoveryBias: { fungal_grotto: 1.3, treasure_cache: 1.3 }, lootBias: ['mushrooms', 'bone'],
+    discoveryBias: { fungal_grotto: 1.3, treasure_cache: 1.3 },
+    lootBias: ['mushrooms', 'bone'],
   }),
   def({
-    id: 'spinning_in_circles', family: 'physical', label: 'Spinning in Circles',
-    habit: 'spinning_in_circles', affinities: ['Chaos_Synthesis', 'Arcane_Engineering'],
+    id: 'spinning_in_circles',
+    family: 'physical',
+    label: 'Spinning in Circles',
+    habit: 'spinning_in_circles',
+    affinities: ['Chaos_Synthesis', 'Arcane_Engineering'],
     storyletTags: ['spinning', 'dizzy', 'chaos', 'portal', 'mutation'],
     whisper: 'The dungeon notices you spinning, and politely spins a little with you…',
     mutationTitle: 'The Whirling Maze',
-    discoveryBias: { rival_dungeon: 1.4, buried_relic: 1.4 }, lootBias: ['mirror_shard', 'gem'],
+    discoveryBias: { rival_dungeon: 1.4, buried_relic: 1.4 },
+    lootBias: ['mirror_shard', 'gem'],
   }),
   def({
-    id: 'looking_down_pits', family: 'physical', label: 'Looking Down Pits',
-    habit: 'staring_down_pits', affinities: ['Trap_Architecture', 'Blood_Slaughter'],
+    id: 'looking_down_pits',
+    family: 'physical',
+    label: 'Looking Down Pits',
+    habit: 'staring_down_pits',
+    affinities: ['Trap_Architecture', 'Blood_Slaughter'],
     storyletTags: ['pit', 'below', 'falling', 'trap', 'depth'],
     whisper: 'The dungeon notices how you stare down into its pits, measuring the fall…',
     mutationTitle: 'The Pit-Watcher',
-    discoveryBias: { hazard: 1.6, minerals: 1.3 }, lootBias: ['bone', 'scrap_iron'],
+    discoveryBias: { hazard: 1.6, minerals: 1.3 },
+    lootBias: ['bone', 'scrap_iron'],
   }),
   /* ------------------------------ object ------------------------------- */
   def({
-    id: 'loose_rocks', family: 'object', label: 'Loose Rocks',
-    habit: 'obsessive_rock_handling', affinities: ['Trap_Architecture', 'Arcane_Engineering'],
+    id: 'loose_rocks',
+    family: 'object',
+    label: 'Loose Rocks',
+    habit: 'obsessive_rock_handling',
+    affinities: ['Trap_Architecture', 'Arcane_Engineering'],
     storyletTags: ['rocks', 'stone', 'mineral', 'digging', 'rubble'],
     whisper: 'The dungeon notices how you handle its loose rocks, one by one…',
-    verbId: 'rock_kinship', mutationTitle: 'The Rock-Kin Sovereign',
-    discoveryBias: { minerals: 2.0 }, lootBias: ['scrap_iron', 'gem'],
+    verbId: 'rock_kinship',
+    mutationTitle: 'The Rock-Kin Sovereign',
+    discoveryBias: { minerals: 2.0 },
+    lootBias: ['scrap_iron', 'gem'],
   }),
   def({
-    id: 'dripping_water', family: 'object', label: 'Dripping Water',
-    habit: 'listening_to_dripping_water', affinities: ['Dungeon_Ecology', 'Alchemy_Spores'],
+    id: 'dripping_water',
+    family: 'object',
+    label: 'Dripping Water',
+    habit: 'listening_to_dripping_water',
+    affinities: ['Dungeon_Ecology', 'Alchemy_Spores'],
     storyletTags: ['water', 'drip', 'damp', 'cistern'],
     whisper: 'The dungeon notices how you listen to the dripping, counting each drop…',
     mutationTitle: 'The Drip-Counting Deep',
-    discoveryBias: { fungal_grotto: 1.6 }, lootBias: ['potion_vial', 'mushrooms'],
+    discoveryBias: { fungal_grotto: 1.6 },
+    lootBias: ['potion_vial', 'mushrooms'],
   }),
   def({
-    id: 'torch_flame', family: 'object', label: 'Torch Flame',
-    habit: 'staring_into_torch_flame', affinities: ['Chaos_Synthesis', 'Psychological_Deception'],
+    id: 'torch_flame',
+    family: 'object',
+    label: 'Torch Flame',
+    habit: 'staring_into_torch_flame',
+    affinities: ['Chaos_Synthesis', 'Psychological_Deception'],
     storyletTags: ['flame', 'torch', 'fire', 'light'],
     whisper: 'The dungeon notices how you stare into the torch flame…',
     mutationTitle: 'The Flame-Gazing Deep',
-    discoveryBias: { hazard: 1.4, treasure_cache: 1.2 }, lootBias: ['torch', 'gold_coins'],
+    discoveryBias: { hazard: 1.4, treasure_cache: 1.2 },
+    lootBias: ['torch', 'gold_coins'],
   }),
   def({
-    id: 'rusty_hinges', family: 'object', label: 'Rusty Hinges',
-    habit: 'fiddling_with_rusty_hinges', affinities: ['Trap_Architecture', 'Psychological_Deception'],
+    id: 'rusty_hinges',
+    family: 'object',
+    label: 'Rusty Hinges',
+    habit: 'fiddling_with_rusty_hinges',
+    affinities: ['Trap_Architecture', 'Psychological_Deception'],
     storyletTags: ['hinge', 'gate', 'door', 'rust', 'trap', 'locked'],
     whisper: 'The dungeon notices how you fiddle with its rusty hinges, squeak by squeak…',
     mutationTitle: 'The Keeper of Squeaking Gates',
-    discoveryBias: { ancient_ruins: 1.4 }, lootBias: ['scrap_iron', 'vault_key'],
+    discoveryBias: { ancient_ruins: 1.4 },
+    lootBias: ['scrap_iron', 'vault_key'],
   }),
   def({
-    id: 'gold_coins', family: 'object', label: 'Gold Coins',
-    habit: 'fondling_gold_coins', affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
+    id: 'gold_coins',
+    family: 'object',
+    label: 'Gold Coins',
+    habit: 'fondling_gold_coins',
+    affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
     storyletTags: ['gold', 'coins', 'greed', 'treasure', 'bribe'],
     whisper: 'The dungeon notices how you fondle the gold coins…',
     mutationTitle: 'The Coin-Fondling Deep',
-    discoveryBias: { treasure_cache: 1.9 }, lootBias: ['gold_coins', 'loot_sack'],
+    discoveryBias: { treasure_cache: 1.9 },
+    lootBias: ['gold_coins', 'loot_sack'],
   }),
   def({
-    id: 'mushrooms', family: 'object', label: 'Mushrooms',
-    habit: 'obsessive_mushroom_tending', affinities: ['Alchemy_Spores', 'Dungeon_Ecology'],
+    id: 'mushrooms',
+    family: 'object',
+    label: 'Mushrooms',
+    habit: 'obsessive_mushroom_tending',
+    affinities: ['Alchemy_Spores', 'Dungeon_Ecology'],
     storyletTags: ['mushroom', 'fungal', 'spore', 'moss'],
     whisper: 'The dungeon notices how you tend its mushrooms, cap by cap…',
-    verbId: 'mycelial_sight', mutationTitle: 'The Mushroom Shepherd',
-    discoveryBias: { fungal_grotto: 2.0 }, lootBias: ['mushrooms', 'spore_cluster'],
+    verbId: 'mycelial_sight',
+    mutationTitle: 'The Mushroom Shepherd',
+    discoveryBias: { fungal_grotto: 2.0 },
+    lootBias: ['mushrooms', 'spore_cluster'],
   }),
   def({
-    id: 'books', family: 'object', label: 'Books',
-    habit: 'obsessive_book_handling', affinities: ['Arcane_Engineering', 'Psychological_Deception'],
+    id: 'books',
+    family: 'object',
+    label: 'Books',
+    habit: 'obsessive_book_handling',
+    affinities: ['Arcane_Engineering', 'Psychological_Deception'],
     storyletTags: ['books', 'library', 'tome', 'knowledge', 'reading'],
     whisper: 'The dungeon notices how you handle its books, as if they might bite…',
     mutationTitle: 'The Book-Bound Deep',
-    discoveryBias: { ancient_ruins: 1.6 }, lootBias: ['ancient_tome'],
+    discoveryBias: { ancient_ruins: 1.6 },
+    lootBias: ['ancient_tome'],
   }),
   def({
-    id: 'bones', family: 'object', label: 'Bones',
-    habit: 'collecting_bones', affinities: ['Blood_Slaughter', 'Dungeon_Ecology'],
+    id: 'bones',
+    family: 'object',
+    label: 'Bones',
+    habit: 'collecting_bones',
+    affinities: ['Blood_Slaughter', 'Dungeon_Ecology'],
     storyletTags: ['bones', 'death', 'corpse', 'skeleton'],
     whisper: 'The dungeon notices how you collect its bones…',
     mutationTitle: 'The Bone-Collector Below',
-    discoveryBias: { buried_relic: 1.6 }, lootBias: ['bone', 'corpse'],
+    discoveryBias: { buried_relic: 1.6 },
+    lootBias: ['bone', 'corpse'],
   }),
   /* ------------------------------ social ------------------------------- */
   def({
-    id: 'interrupting_dialogue', family: 'social', label: 'Interrupting Dialogue',
-    habit: 'always_interrupting', affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
+    id: 'interrupting_dialogue',
+    family: 'social',
+    label: 'Interrupting Dialogue',
+    habit: 'always_interrupting',
+    affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
     storyletTags: ['dialogue', 'interrupt', 'talking', 'negotiation', 'voice'],
     whisper: 'The dungeon notices how you never let anyone finish a sentence…',
     mutationTitle: 'The Voice That Interrupts',
-    discoveryBias: { rival_dungeon: 1.3 }, lootBias: ['mirror_shard'],
+    discoveryBias: { rival_dungeon: 1.3 },
+    lootBias: ['mirror_shard'],
   }),
   def({
-    id: 'standing_too_close', family: 'social', label: 'Standing Too Close',
-    habit: 'standing_uncomfortably_close', affinities: ['Psychological_Deception', 'Blood_Slaughter'],
+    id: 'standing_too_close',
+    family: 'social',
+    label: 'Standing Too Close',
+    habit: 'standing_uncomfortably_close',
+    affinities: ['Psychological_Deception', 'Blood_Slaughter'],
     storyletTags: ['close', 'dialogue', 'watching', 'intimidation'],
     whisper: 'The dungeon notices how close you stand. So does everyone else…',
     mutationTitle: 'The Uncomfortably Close Deep',
-    discoveryBias: { treasure_cache: 1.2 }, lootBias: ['loot_sack'],
+    discoveryBias: { treasure_cache: 1.2 },
+    lootBias: ['loot_sack'],
   }),
   def({
-    id: 'walking_away_mid_sentence', family: 'social', label: 'Walking Away Mid-Sentence',
-    habit: 'walking_away_mid_sentence', affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
+    id: 'walking_away_mid_sentence',
+    family: 'social',
+    label: 'Walking Away Mid-Sentence',
+    habit: 'walking_away_mid_sentence',
+    affinities: ['Psychological_Deception', 'Chaos_Synthesis'],
     storyletTags: ['dialogue', 'leaving', 'negotiation', 'voice'],
     whisper: 'The dungeon notices how you walk away mid-sentence, every time…',
     mutationTitle: 'The Sentence-Abandoning Deep',
-    discoveryBias: { ancient_ruins: 1.2 }, lootBias: ['sticks'],
+    discoveryBias: { ancient_ruins: 1.2 },
+    lootBias: ['sticks'],
   }),
   def({
-    id: 'watching_adventurers', family: 'social', label: 'Watching Adventurers',
-    habit: 'watching_adventurers', affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
+    id: 'watching_adventurers',
+    family: 'social',
+    label: 'Watching Adventurers',
+    habit: 'watching_adventurers',
+    affinities: ['Psychological_Deception', 'Dungeon_Ecology'],
     storyletTags: ['watching', 'adventurers', 'intruders', 'arrival', 'eyes'],
     whisper: 'The dungeon notices how you watch the adventurers, unblinking…',
     mutationTitle: 'The Unblinking Watcher',
-    discoveryBias: { treasure_cache: 1.3 }, lootBias: ['torch', 'loot_sack'],
+    discoveryBias: { treasure_cache: 1.3 },
+    lootBias: ['torch', 'loot_sack'],
   }),
   def({
-    id: 'sparing_intruders', family: 'social', label: 'Sparing Intruders',
-    habit: 'sparing_intruders', affinities: ['Dungeon_Ecology', 'Psychological_Deception'],
+    id: 'sparing_intruders',
+    family: 'social',
+    label: 'Sparing Intruders',
+    habit: 'sparing_intruders',
+    affinities: ['Dungeon_Ecology', 'Psychological_Deception'],
     storyletTags: ['spare', 'mercy', 'negotiation', 'merchant', 'toll'],
     whisper: 'The dungeon notices your mercy. It is… taking notes…',
     mutationTitle: 'The Merciful Deep',
-    discoveryBias: { treasure_cache: 1.4, fungal_grotto: 1.2 }, lootBias: ['potion_vial', 'gold_coins'],
+    discoveryBias: { treasure_cache: 1.4, fungal_grotto: 1.2 },
+    lootBias: ['potion_vial', 'gold_coins'],
   }),
   def({
-    id: 'slaughtering_intruders', family: 'social', label: 'Slaughtering Intruders',
-    habit: 'slaughtering_intruders', affinities: ['Blood_Slaughter', 'Trap_Architecture'],
+    id: 'slaughtering_intruders',
+    family: 'social',
+    label: 'Slaughtering Intruders',
+    habit: 'slaughtering_intruders',
+    affinities: ['Blood_Slaughter', 'Trap_Architecture'],
     storyletTags: ['slaughter', 'kill', 'blood', 'death', 'ambush'],
     whisper: 'The dungeon notices the slaughter. It approves, hungrily…',
     mutationTitle: 'The Slaughter-Hearted Deep',
-    discoveryBias: { hazard: 1.5, rival_dungeon: 1.3 }, lootBias: ['corpse', 'bone'],
+    discoveryBias: { hazard: 1.5, rival_dungeon: 1.3 },
+    lootBias: ['corpse', 'bone'],
   }),
 ];
 
@@ -361,24 +472,34 @@ export const RESONANCE_VERBS: Record<
   { label: string; vectorIds: string[]; description: string }
 > = {
   mycelial_sight: {
-    label: 'Mycelial Sight', vectorIds: ['fungal_room', 'mushrooms'],
-    description: 'For 45s the mycelium shows you every footstep in the dungeon (scene renders footstep markers while state.resonance.mycelialSightUntil is in the future).',
+    label: 'Mycelial Sight',
+    vectorIds: ['fungal_room', 'mushrooms'],
+    description:
+      'For 45s the mycelium shows you every footstep in the dungeon (scene renders footstep markers while state.resonance.mycelialSightUntil is in the future).',
   },
   gatekeeper: {
-    label: 'Gatekeeper', vectorIds: ['threshold_entrance'],
-    description: 'Each press cycles the entrance open -> tolled (arrivals and fleeing intruders pay DP) -> locked (no arrivals, nobody leaves) -> open. Tolled/locked expire after 30s.',
+    label: 'Gatekeeper',
+    vectorIds: ['threshold_entrance'],
+    description:
+      'Each press cycles the entrance open -> tolled (arrivals and fleeing intruders pay DP) -> locked (no arrivals, nobody leaves) -> open. Tolled/locked expire after 30s.',
   },
   vertical_awareness: {
-    label: 'Vertical Awareness', vectorIds: ['looking_up_ceiling'],
-    description: 'Drop a ceiling hazard on a room (default: the room with the most intruders), damaging and terrifying intruders there. A Core power: works even in depth-locked rooms.',
+    label: 'Vertical Awareness',
+    vectorIds: ['looking_up_ceiling'],
+    description:
+      'Drop a ceiling hazard on a room (default: the room with the most intruders), damaging and terrifying intruders there. A Core power: works even in depth-locked rooms.',
   },
   kinetic_shockwave: {
-    label: 'Kinetic Shockwave', vectorIds: ['jumping_repeatedly'],
-    description: 'A thump through the stone: intruders near the core/entrance are damaged and staggered, and floor traps under intruders trigger.',
+    label: 'Kinetic Shockwave',
+    vectorIds: ['jumping_repeatedly'],
+    description:
+      'A thump through the stone: intruders near the core/entrance are damaged and staggered, and floor traps under intruders trigger.',
   },
   rock_kinship: {
-    label: 'Rock Kinship', vectorIds: ['loose_rocks'],
-    description: 'Your handled rocks assemble into a Gravel Golem scout (gargoyle) in the target room (default entrance). One at a time. A Core power: works even in depth-locked rooms.',
+    label: 'Rock Kinship',
+    vectorIds: ['loose_rocks'],
+    description:
+      'Your handled rocks assemble into a Gravel Golem scout (gargoyle) in the target room (default entrance). One at a time. A Core power: works even in depth-locked rooms.',
   },
 };
 
@@ -446,8 +567,8 @@ export function emergentComboActive(res: ResonanceState): boolean {
   const fungal = Math.max(res.vectors.fungal_room?.value ?? 0, res.vectors.mushrooms?.value ?? 0);
   const rocks = res.vectors.loose_rocks?.value ?? 0;
   return (
-    (jumping >= 10 && fungal >= 10 && rocks >= 10)
-    || (jumping >= 5 && fungal >= 5 && rocks >= 5 && jumping + fungal + rocks >= 75)
+    (jumping >= 10 && fungal >= 10 && rocks >= 10) ||
+    (jumping >= 5 && fungal >= 5 && rocks >= 5 && jumping + fungal + rocks >= 75)
   );
 }
 
@@ -471,14 +592,14 @@ export function refreshResonanceDerived(
   res.topIds = top.map((t) => t.id);
   res.habits = top.slice(0, 2).map((t) => t.habit);
   res.suggestedCombo =
-    emergentComboActive(res)
-    && SUGGESTED_EMERGENT_COMBO.every((id) => discoveredElements.includes(id))
+    emergentComboActive(res) &&
+    SUGGESTED_EMERGENT_COMBO.every((id) => discoveredElements.includes(id))
       ? [...SUGGESTED_EMERGENT_COMBO]
       : null;
   for (const [verbId, verb] of Object.entries(RESONANCE_VERBS)) {
     if (
-      !res.unlockedVerbs.includes(verbId)
-      && verb.vectorIds.some((id) => (res.vectors[id]?.value ?? 0) >= 60)
+      !res.unlockedVerbs.includes(verbId) &&
+      verb.vectorIds.some((id) => (res.vectors[id]?.value ?? 0) >= 60)
     ) {
       res.unlockedVerbs.push(verbId);
     }
@@ -517,7 +638,14 @@ export function applyResonanceGain(
   const vec = res.vectors[vectorId];
   const oldBand = vec ? bandForValue(vec.value) : 'latent';
   if (!vec || rawPoints <= 0) {
-    return { vectorId, gained: 0, value: vec?.value ?? 0, oldBand, newBand: oldBand, bandUp: false };
+    return {
+      vectorId,
+      gained: 0,
+      value: vec?.value ?? 0,
+      oldBand,
+      newBand: oldBand,
+      bandUp: false,
+    };
   }
   const diminishing = RESONANCE_CONFIG.diminishingK / (RESONANCE_CONFIG.diminishingK + vec.value);
   const streakFactor = 1 / (1 + Math.max(0, opts.streakSeconds) / RESONANCE_CONFIG.streakK);
@@ -540,13 +668,18 @@ export function applyResonanceGain(
   vec.value += gained;
   if (vec.value > vec.peak) {
     vec.peak = vec.value;
-    vec.scar = vec.peak >= RESONANCE_CONFIG.bandThresholds[0]
-      ? Math.max(RESONANCE_CONFIG.scarMinOnceNoticed, vec.peak * RESONANCE_CONFIG.scarFraction)
-      : vec.peak * RESONANCE_CONFIG.scarFraction;
+    vec.scar =
+      vec.peak >= RESONANCE_CONFIG.bandThresholds[0]
+        ? Math.max(RESONANCE_CONFIG.scarMinOnceNoticed, vec.peak * RESONANCE_CONFIG.scarFraction)
+        : vec.peak * RESONANCE_CONFIG.scarFraction;
   }
   vec.band = bandForValue(vec.value);
   return {
-    vectorId, gained, value: vec.value, oldBand, newBand: vec.band,
+    vectorId,
+    gained,
+    value: vec.value,
+    oldBand,
+    newBand: vec.band,
     bandUp: bandIndex(vec.band) > bandIndex(oldBand),
   };
 }
@@ -587,24 +720,63 @@ const ROOM_KIND_VECTOR: Record<string, string> = {
   treasure_vault: 'treasure_vault',
 };
 
-const LOW_LIGHT_KINDS = new Set(['mossy_ruins', 'starter_tunnel', 'corridor', 'prison', 'fungal_cavern']);
+const LOW_LIGHT_KINDS = new Set([
+  'mossy_ruins',
+  'starter_tunnel',
+  'corridor',
+  'prison',
+  'fungal_cavern',
+]);
 
 /** nearTags / interactedTags / actionTags -> vector id. */
 const TAG_VECTOR: Record<string, string> = {
-  loose_rocks: 'loose_rocks', rocks: 'loose_rocks', rock: 'loose_rocks', rubble: 'loose_rocks', ruins: 'loose_rocks',
-  dripping_water: 'dripping_water', water: 'dripping_water', drip: 'dripping_water',
-  torch_flame: 'torch_flame', flame: 'torch_flame', torch: 'torch_flame', fire: 'torch_flame',
-  rusty_hinges: 'rusty_hinges', hinge: 'rusty_hinges', hinges: 'rusty_hinges', gate: 'rusty_hinges', rust: 'rusty_hinges',
-  gold_coins: 'gold_coins', gold: 'gold_coins', coins: 'gold_coins',
-  mushrooms: 'mushrooms', mushroom: 'mushrooms', fungus: 'mushrooms', spore: 'mushrooms', spores: 'mushrooms', moss: 'mushrooms',
-  books: 'books', book: 'books', tome: 'books',
-  bones: 'bones', bone: 'bones', skeleton: 'bones',
-  dark_corner: 'dark_corner', dark: 'dark_corner', shadow: 'dark_corner',
-  entrance: 'threshold_entrance', threshold: 'threshold_entrance',
+  loose_rocks: 'loose_rocks',
+  rocks: 'loose_rocks',
+  rock: 'loose_rocks',
+  rubble: 'loose_rocks',
+  ruins: 'loose_rocks',
+  dripping_water: 'dripping_water',
+  water: 'dripping_water',
+  drip: 'dripping_water',
+  torch_flame: 'torch_flame',
+  flame: 'torch_flame',
+  torch: 'torch_flame',
+  fire: 'torch_flame',
+  rusty_hinges: 'rusty_hinges',
+  hinge: 'rusty_hinges',
+  hinges: 'rusty_hinges',
+  gate: 'rusty_hinges',
+  rust: 'rusty_hinges',
+  gold_coins: 'gold_coins',
+  gold: 'gold_coins',
+  coins: 'gold_coins',
+  mushrooms: 'mushrooms',
+  mushroom: 'mushrooms',
+  fungus: 'mushrooms',
+  spore: 'mushrooms',
+  spores: 'mushrooms',
+  moss: 'mushrooms',
+  books: 'books',
+  book: 'books',
+  tome: 'books',
+  bones: 'bones',
+  bone: 'bones',
+  skeleton: 'bones',
+  dark_corner: 'dark_corner',
+  dark: 'dark_corner',
+  shadow: 'dark_corner',
+  entrance: 'threshold_entrance',
+  threshold: 'threshold_entrance',
   core: 'core_chamber',
-  fungal: 'fungal_room', library: 'library', prison: 'prison',
-  treasure_vault: 'treasure_vault', vault: 'treasure_vault', treasure: 'treasure_vault',
-  ceiling: 'looking_up_ceiling', pit: 'looking_down_pits', pits: 'looking_down_pits',
+  fungal: 'fungal_room',
+  library: 'library',
+  prison: 'prison',
+  treasure_vault: 'treasure_vault',
+  vault: 'treasure_vault',
+  treasure: 'treasure_vault',
+  ceiling: 'looking_up_ceiling',
+  pit: 'looking_down_pits',
+  pits: 'looking_down_pits',
 };
 
 /** Discrete sample events -> [vectorId, action points]. */
@@ -737,7 +909,16 @@ export function detectBehaviors(
 const CATEGORY_TAGS: Record<string, string[]> = {
   intrusion_exploration: ['entrance', 'watching', 'gate', 'door', 'arrival', 'adventurers'],
   traps_puzzles_ambush: ['trap', 'ceiling', 'pit', 'falling', 'gate', 'hinge', 'ambush'],
-  negotiation_bluffing: ['dialogue', 'interrupt', 'close', 'spare', 'merchant', 'toll', 'negotiation', 'voice'],
+  negotiation_bluffing: [
+    'dialogue',
+    'interrupt',
+    'close',
+    'spare',
+    'merchant',
+    'toll',
+    'negotiation',
+    'voice',
+  ],
   monster_life_boss: ['fungal', 'mushroom', 'bones', 'core', 'spore'],
   chaotic_combinations: ['jumping', 'rocks', 'fungal', 'chaos', 'spinning', 'bouncing'],
   playstyle_mutation: ['mutation', 'habit'],
@@ -790,15 +971,15 @@ export function storyletResonanceMultiplier(storylet: Storylet, res: ResonanceSt
   let mult = 1;
   for (const top of topResonance(res, 3)) {
     const defn = RESONANCE_BY_ID[top.id];
-    if (defn && defn.storyletTags.some((t) => tags.has(t))) {
+    if (defn?.storyletTags.some((t) => tags.has(t))) {
       mult *= 1 + (top.value / 100) * 0.9;
     }
   }
   if (storylet.category === 'playstyle_mutation' && res.topIds.length > 0) mult *= 1.25;
   // Attuned entrance: merchants and toll-talk find you more often.
   if (
-    resonanceValue(res, 'threshold_entrance') >= 30
-    && (tags.has('merchant') || tags.has('toll'))
+    resonanceValue(res, 'threshold_entrance') >= 30 &&
+    (tags.has('merchant') || tags.has('toll'))
   ) {
     mult *= 1.3;
   }
@@ -871,18 +1052,14 @@ export const HABIT_CALLBACKS: Record<string, string[]> = {
   crouching_motionless: [
     'Something crouches in the dark and does not move. It has been there the whole time, hasn’t it?',
   ],
-  hiding_in_dark_corners: [
-    'Every dark corner down here feels occupied. Personally occupied.',
-  ],
+  hiding_in_dark_corners: ['Every dark corner down here feels occupied. Personally occupied.'],
   watching_adventurers: [
     'It watches. Not the traps, not the monsters — it. I can feel the attention like a hand.',
   ],
   standing_uncomfortably_close: [
     'It stands too close when it talks. There is no face and somehow it is still too close.',
   ],
-  always_interrupting: [
-    '—and another thing, it never lets me fin— see? SEE?',
-  ],
+  always_interrupting: ['—and another thing, it never lets me fin— see? SEE?'],
   walking_away_mid_sentence: [
     'It walked away while I was still talking. Mid-sentence. The audacity of this architecture.',
   ],
@@ -901,9 +1078,7 @@ export const HABIT_CALLBACKS: Record<string, string[]> = {
   staring_into_torch_flame: [
     'The torch flames lean toward the walls, like the dungeon is staring into them.',
   ],
-  staring_down_pits: [
-    'It stares down its own pits. Measuring. I am walking very carefully now.',
-  ],
+  staring_down_pits: ['It stares down its own pits. Measuring. I am walking very carefully now.'],
 };
 
 export function habitCallbackLine(habit: string, seed: number): string {
