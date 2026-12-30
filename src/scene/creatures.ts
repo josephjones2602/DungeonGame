@@ -295,8 +295,8 @@ export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
       cbox(armR, robe, 0.15, 0.5, 0.15, 0, -0.22, 0);
       // Spore staff.
       cbox(armR, '#5c4023', 0.06, 1.0, 0.06, 0.08, -0.1, 0.05);
-      const orb = voxelSphere(getVoxelMaterials().fungusGlow, 0.13, 0.08, 0.48, 0.05);
-      armR.add(orb);
+      const sporeGlow = voxelSphere(getVoxelMaterials().fungusGlow, 0.13, 0.08, 0.48, 0.05);
+      armR.add(sporeGlow);
       g.add(armR);
       parts.armL = armL;
       parts.armR = armR;
@@ -304,14 +304,14 @@ export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
       break;
     }
     case 'gargoyle': {
-      const stone = getVoxelMaterials().stoneDark;
+      const rockMat = getVoxelMaterials().rockDark;
       cbox(g, '#3d3a47', 0.2, 0.4, 0.2, -0.17, 0.2, 0.05);
       cbox(g, '#3d3a47', 0.2, 0.4, 0.2, 0.17, 0.2, 0.05);
-      const torso = box(g, stone, 0.62, 0.62, 0.44, 0, 0.72, 0);
+      const torso = box(g, rockMat, 0.62, 0.62, 0.44, 0, 0.72, 0);
       parts.body = torso;
       const armL = new Group();
       armL.position.set(-0.42, 0.95, 0);
-      box(armL, stone, 0.2, 0.68, 0.2, 0, -0.3, 0);
+      box(armL, rockMat, 0.2, 0.68, 0.2, 0, -0.3, 0);
       for (let i = -1; i <= 1; i++) {
         const claw = voxelCone(colorMaterial('#cfc7ae'), 0.04, 0.16, i * 0.07, -0.7, 0.08);
         claw.rotation.x = Math.PI / 2.4;
@@ -320,7 +320,7 @@ export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.42, 0.95, 0);
-      box(armR, stone, 0.2, 0.68, 0.2, 0, -0.3, 0);
+      box(armR, rockMat, 0.2, 0.68, 0.2, 0, -0.3, 0);
       g.add(armR);
       parts.armL = armL;
       parts.armR = armR;
@@ -334,7 +334,7 @@ export function buildMonsterMesh(species: MonsterSpecies, stage: 1 | 2): Group {
       }
       const head = new Group();
       head.position.set(0, 1.28, 0.04);
-      box(head, stone, 0.48, 0.44, 0.46, 0, 0, 0);
+      box(head, rockMat, 0.48, 0.44, 0.46, 0, 0, 0);
       cbox(head, '#3d3a47', 0.34, 0.16, 0.2, 0, -0.16, 0.26); // snout
       eyes(head, '#ff9a3d', 0.08, 0.24, 0.13, 0.08);
       horns(head, 0.3, 0.24, '#8f8a9c');
@@ -533,14 +533,14 @@ export function buildIntruderMesh(role: string, name: string): Group {
       break;
     case 'staff': {
       cbox(armR, '#5c4023', 0.06, 1.5, 0.06, 0.06, -0.35, 0.06);
-      const orb = voxelSphere(
+      const staffGlow = voxelSphere(
         colorMaterial(look.accent ?? '#7fe7ff', { basic: true }),
         0.12,
         0.06,
         0.48,
         0.06,
       );
-      armR.add(orb);
+      armR.add(staffGlow);
       break;
     }
     case 'lute': {

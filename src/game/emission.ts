@@ -1,0 +1,240 @@
+/**
+ * Mana emission: how loudly the dungeon glows to the surface world, and
+ * therefore how likely an adventurer party is to come looking.
+ *
+ * There is no arrival countdown. Every sim substep rolls a seeded
+ * Bernoulli trial with p = 1 - exp(-lambda * dt), where lambda is a pure
+ * function of state (see {@link arrivalLambda}). A bare core in empty
+ * stone emits almost nothing, so the expected wait for a first party is
+ * many minutes; digging rooms, raising monsters, hoarding mana/wealth,
+ * placing combinations, mutating through resonance, and levelling the
+ * core all make the dungeon brighter and arrivals more frequent.
+ * Spending stored mana dims the glow again — hoarding is bait.
+ *
+ * Tuning snapshot (instantaneous lambda; expected wait = 1/lambda):
+ * - Bare start (12 mana, core+tunnel+entrance): emission ~5.6,
+ *   lambda ~0.00044/s, expected wait ~38 minutes. In practice idle
+ *   hoarding grows stored mana, so the glow (and hazard) rises over time.
+ * - Mid dungeon (~8 extra ready rooms incl. vault/fungal/runic, 4
+ *   monsters, 80 stored mana, some wealth, 2 combinations, threat 30,
+ *   infamy 20): emission ~74, lambda ~0.015/s, expected wait ~66s.
+ * - Glowing dungeon (~16 rooms, 10 monsters, 250 stored mana, rich
+ *   inventory, 6 combinations, 2 mutations, core level 2, threat 70,
+ *   infamy 80): emission ~180, lambda ~0.034/s, expected wait ~30s,
+ *   further bounded by the post-arrival refractory period and party cap.
+ */
+import type { GameState, RoomKind } from './types';
+
+export const EMISSION_CONFIG = {
+  /** Emission per point of stored (unspent) mana. */
+  storedManaWeight: 0.08,
+  /** Emission per point of mana regenerated per second. */
+  regenWeight: 6,
+  /** Emission per ready room, by kind. Excavating rooms emit nothing yet. */
+  roomWeights: {
+    entrance: 0.5,
+    core_chamber: 1.5,
+    starter_tunnel: 0.5,
+    corridor: 1,
+    mossy_ruins: 2,
+    library: 3,
+    prison: 2,
+    fungal_cavern: 4,
+    torchlit_hall: 2.5,
+    treasure_vault: 6,
+    trap_room: 2,
+    spawner_den: 3,
+    locked_gate: 1.5,
+    alchemy_lab: 4.5,
+    runic_chamber: 6,
+  } as Record<RoomKind, number>,
+  /** Extra emission for a ready room carrying a delving-discovery tag. */
+  discoveryTagWeights: {
+    mineral: 3,
+    ruins: 3,
+    treasure: 4,
+    fungal: 3,
+    relic: 4,
+    hazard: 2,
+    contested: 2,
+  } as Record<string, number>,
+  /** Emission per placed trap. */
+  trapWeight: 0.5,
+  /** Emission per living dungeon monster, plus power/stage terms below. */
+  monsterBaseWeight: 1.5,
+  /** Emission per point of monster max HP (its power). */
+  monsterPowerWeight: 1 / 20,
+  /** Extra emission for a boss (stage 2) monster. */
+  monsterBossWeight: 2,
+  /** Rival monsters glow at this fraction of a dungeon monster. */
+  rivalMonsterFactor: 0.5,
+  /** Emission per point of inventory value (manaValue + dpValue, per item). */
+  inventoryWealthWeight: 0.06,
+  /** Emission per placed combination. */
+  combinationWeight: 3,
+  /** Emission per permanent resonance mutation (Obsessed vector). */
+  mutationWeight: 4,
+  /** Emission per core level above 1. */
+  coreLevelWeight: 10,
+
+  /** Lambda floor: even a bare hole occasionally draws a stray wanderer. */
+  lambdaFloorPerSecond: 0.0003,
+  /** Saturating lambda ceiling before threat/infamy/resonance scaling. */
+  lambdaMaxPerSecond: 0.022,
+  /** Emission at which the saturating term reaches half its ceiling. */
+  lambdaHalfEmission: 70,
+  /** Hard cap on lambda after all scaling. */
+  lambdaCapPerSecond: 0.045,
+  /** Lambda multiplier per point of threat / infamy (additive). */
+  threatLambdaPerPoint: 1 / 150,
+  infamyLambdaPerPoint: 1 / 300,
+  /** Gatekeeper tolled: arrivals are discouraged but tolls are collected. */
+  tolledLambdaFactor: 0.55,
+  /** Attuned entrance resonance: early warning quietly delays parties. */
+  entranceAttunedLambdaFactor: 0.87,
+  /** Jumping resonance thumps through the hill and draws the curious. */
+  jumpingAttunedLambdaFactor: 1.08,
+  jumpingObsessedLambdaFactor: 1.2,
+  /** Minimum sim seconds between arriving parties (anti-flood). */
+  refractorySeconds: 20,
+  /** Emission thresholds for whispered band-crossing events. */
+  bandThresholds: [8, 18, 35, 65, 110] as readonly number[],
+  /** A band is only lost below threshold * this factor (hysteresis). */
+  bandHysteresisFactor: 0.85,
+  /** Minimum sim seconds between emission whispers. */
+  whisperCooldownSeconds: 45,
+} as const;
+
+/** Room kinds (or fungal-tagged rooms) that feed the eco regen bonus. */
+const ECO_ROOM_KINDS: readonly RoomKind[] = [
+  'fungal_cavern', 'alchemy_lab', 'mossy_ruins', 'spawner_den',
+];
+
+function fungalResonanceValue(state: GameState): number {
+  const vectors = state.resonance?.vectors ?? {};
+  return Math.max(vectors.fungal_room?.value ?? 0, vectors.mushrooms?.value ?? 0);
+}
+
+/**
+ * Mana regenerated per sim second. This is the single source of truth:
+ * the engine's substep adds exactly this rate, and emission counts it.
+ */
+export function manaRegenRate(state: GameState): number {
+  const ready = state.rooms.filter((r) => r.status === 'ready');
+  const ecoRooms = ready.filter(
+    (r) => ECO_ROOM_KINDS.includes(r.kind) || r.tags.includes('fungal'),
+  ).length;
+  // Attuned fungal resonance: eco rooms fruit harder.
+  const fungalBonus = fungalResonanceValue(state) >= 30 ? ecoRooms : 0;
+  return (4 + ready.length + ecoRooms * 2 + fungalBonus) / 20;
+}
+
+/** Dungeon points regenerated per sim second. */
+export function dpRegenRate(state: GameState): number {
+  const readyCount = state.rooms.filter((r) => r.status === 'ready').length;
+  return (2 + Math.floor(readyCount / 3)) / 20;
+}
+
+/**
+ * Total mana emission of the dungeon in its current state. Pure: reads
+ * state, mutates nothing. Monotonic in stored mana, regen, ready rooms,
+ * monsters, inventory wealth, combinations, mutations, and core level.
+ */
+export function computeManaEmission(state: GameState): number {
+  const cfg = EMISSION_CONFIG;
+  let emission = 0;
+  emission += Math.max(0, state.mana) * cfg.storedManaWeight;
+  emission += manaRegenRate(state) * cfg.regenWeight;
+  for (const room of state.rooms) {
+    if (room.status !== 'ready') continue;
+    emission += cfg.roomWeights[room.kind] ?? 1;
+    for (const tag of room.tags) {
+      emission += cfg.discoveryTagWeights[tag] ?? 0;
+    }
+    emission += room.traps * cfg.trapWeight;
+  }
+  for (const monster of state.monsters) {
+    if (!monster.alive) continue;
+    const power =
+      cfg.monsterBaseWeight
+      + monster.maxHp * cfg.monsterPowerWeight
+      + (monster.stage >= 2 ? cfg.monsterBossWeight : 0);
+    emission += power * (monster.faction === 'rival' ? cfg.rivalMonsterFactor : 1);
+  }
+  for (const item of state.inventory) {
+    emission += (item.manaValue + item.dpValue) * item.count * cfg.inventoryWealthWeight;
+  }
+  emission += state.combinations.length * cfg.combinationWeight;
+  emission += (state.resonance?.mutations?.length ?? 0) * cfg.mutationWeight;
+  emission += Math.max(0, state.coreLevel - 1) * cfg.coreLevelWeight;
+  return emission;
+}
+
+/**
+ * Arrival rate lambda (parties per sim second) for the current state.
+ * Pure. Zero while the gatekeeper has the entrance locked; reduced while
+ * tolled; scaled up by threat/infamy and jumping resonance, down by
+ * attuned entrance resonance. The engine rolls p = 1 - exp(-lambda*dt)
+ * per substep, subject to the refractory period and party cap.
+ */
+export function arrivalLambda(state: GameState): number {
+  const cfg = EMISSION_CONFIG;
+  const gate = state.resonance?.gatekeeper;
+  if (gate && gate.mode === 'locked' && state.time < gate.until) return 0;
+
+  const emission = computeManaEmission(state);
+  const saturating =
+    cfg.lambdaMaxPerSecond
+    * (emission * emission)
+    / (emission * emission + cfg.lambdaHalfEmission * cfg.lambdaHalfEmission);
+  let lambda = cfg.lambdaFloorPerSecond + saturating;
+
+  lambda *= 1
+    + Math.max(0, state.threat) * cfg.threatLambdaPerPoint
+    + Math.max(0, state.infamy) * cfg.infamyLambdaPerPoint;
+
+  if (gate && gate.mode === 'tolled' && state.time < gate.until) {
+    lambda *= cfg.tolledLambdaFactor;
+  }
+  const vectors = state.resonance?.vectors ?? {};
+  if ((vectors.threshold_entrance?.value ?? 0) >= 30) {
+    lambda *= cfg.entranceAttunedLambdaFactor;
+  }
+  const jumping = vectors.jumping_repeatedly?.value ?? 0;
+  if (jumping >= 90) lambda *= cfg.jumpingObsessedLambdaFactor;
+  else if (jumping >= 30) lambda *= cfg.jumpingAttunedLambdaFactor;
+
+  return Math.min(lambda, cfg.lambdaCapPerSecond);
+}
+
+/** Emission band index 0..bandThresholds.length for a raw emission value. */
+export function emissionBand(emission: number): number {
+  let band = 0;
+  for (const threshold of EMISSION_CONFIG.bandThresholds) {
+    if (emission >= threshold) band += 1;
+  }
+  return band;
+}
+
+const BAND_UP_WHISPERS: readonly string[] = [
+  'A faint mana-glow seeps up the path. The hill above can almost feel it.',
+  'The dungeon glimmers through the stone. Something up there may notice.',
+  'Mana-light leaks from the entrance now, steady and inviting.',
+  'The dungeon glows like a buried lantern. Adventurers will come for this.',
+  'A beacon of mana burns below the hill. They are surely coming now.',
+];
+
+const BAND_DOWN_WHISPERS: readonly string[] = [
+  'The mana-glow fades to almost nothing. Above, the hill forgets you.',
+  'The glimmer dims. Fewer eyes will turn toward the entrance.',
+  'The glow through the stone softens; the dungeon seems poorer, quieter.',
+  'The buried lantern gutters lower. The surface stirs less often.',
+  'The beacon sinks to a mere glow. Perhaps they will stay away a while.',
+];
+
+/** Diegetic whisper for crossing into `band` (up) or falling to it (down). */
+export function emissionBandWhisper(band: number, rising: boolean): string {
+  const lines = rising ? BAND_UP_WHISPERS : BAND_DOWN_WHISPERS;
+  const index = rising ? band - 1 : band;
+  return lines[Math.max(0, Math.min(lines.length - 1, index))];
+}

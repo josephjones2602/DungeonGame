@@ -44,6 +44,13 @@ function hasTagPair(elements: CombineElement[], pairs: [string, string][]): [str
 export function validateCombination(
   elementIds: string[],
   elements: CombineElement[] = COMBINE_ELEMENTS,
+  /**
+   * When provided, every element must have been discovered in play
+   * (state.discoveredElements); undiscovered elements are rejected by
+   * name, without leaking the full element list. Omit for pure recipe
+   * validation.
+   */
+  discoveredElements?: readonly string[],
 ): CombinationValidation {
   if (!Array.isArray(elementIds) || elementIds.length < 2 || elementIds.length > 3) {
     return { ok: false, reason: 'A combination needs 2 or 3 elements.', elements: [] };
@@ -57,6 +64,16 @@ export function validateCombination(
     const el = byId.get(id);
     if (!el) return { ok: false, reason: `Unknown element: ${id}.`, elements: [] };
     resolved.push(el);
+  }
+  if (discoveredElements) {
+    const undiscovered = resolved.find((el) => !discoveredElements.includes(el.id));
+    if (undiscovered) {
+      return {
+        ok: false,
+        reason: `${undiscovered.name} is undiscovered: the dungeon has not encountered it yet, so it cannot be combined.`,
+        elements: resolved,
+      };
+    }
   }
   for (const [a, b] of FORBIDDEN_ID_PAIRS) {
     if (elementIds.includes(a) && elementIds.includes(b)) {
@@ -182,8 +199,9 @@ export function resolveCombination(
   _rng?: () => number,
   elements: CombineElement[] = COMBINE_ELEMENTS,
   resonance?: CombinationResonanceBias,
+  discoveredElements?: readonly string[],
 ): CombinationResult {
-  const validation = validateCombination(elementIds, elements);
+  const validation = validateCombination(elementIds, elements, discoveredElements);
   if (!validation.ok) {
     throw new Error(validation.reason ?? 'Invalid combination.');
   }

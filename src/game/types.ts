@@ -240,7 +240,10 @@ export interface GameStats {
   bossPromotions: number;
   intrudersRepelled: number;
   liesTold: number;
+  /** Delving outcomes revealed by completed excavations. */
   discoveries: number;
+  /** Combine elements discovered in play (see discovery.ts). */
+  elementsDiscovered: number;
 }
 
 /** A discrete sim event for scene/UI reactions (sounds, flashes, toasts). */
@@ -330,8 +333,16 @@ export interface GameState {
   paused: boolean;
   /** Delving seed: determines what every cell hides. */
   seed: number;
-  /** Sim seconds until the next intruder party arrives at the entrance. */
-  nextArrivalIn: number;
+  /**
+   * Combine element ids discovered in play, in discovery order.
+   * Starts empty; combine() rejects anything not listed here.
+   */
+  discoveredElements: string[];
+  /**
+   * How loudly the dungeon's mana glows to the surface (see emission.ts).
+   * Recomputed on init and every tick; drives probabilistic arrivals.
+   */
+  manaEmission: number;
   /** Most recent discrete events, oldest first, capped at 50. */
   recentEvents: GameEvent[];
   threat: number;

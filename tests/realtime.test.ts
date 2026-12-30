@@ -47,12 +47,48 @@ function fixtureStorylet(): Storylet {
   };
 }
 
-function fixtureEngine(seed = 42): GameEngine {
+/**
+ * Fixture engine. The real game starts bare; tests grant starting
+ * resources/discoveries explicitly (and glowing fixtures hoard mana)
+ * so they can exercise their own mechanic. Arrivals are driven by
+ * mana emission now, so intruder tests use a glowing dungeon and
+ * tick until a party is drawn in.
+ */
+function fixtureEngine(
+  seed = 42,
+  initialOverrides: Parameters<typeof createGameEngine>[0]['initialOverrides'] = {
+    mana: 60,
+    dp: 25,
+    discoveredElements: ['explosive_spore', 'gold_coin_pile'],
+  },
+): GameEngine {
   return createGameEngine({
     seed,
     characters: [fixtureCharacter()],
     storylets: [fixtureStorylet()],
+    initialOverrides,
   });
+}
+
+function glowingEngine(seed = 42): GameEngine {
+  return fixtureEngine(seed, {
+    mana: 600,
+    dp: 100,
+    threat: 40,
+    discoveredElements: ['explosive_spore', 'gold_coin_pile'],
+  });
+}
+
+function tickUntil(
+  engine: GameEngine,
+  predicate: (state: ReturnType<GameEngine['getState']>) => boolean,
+  maxSeconds = 900,
+): boolean {
+  for (let t = 0; t < maxSeconds; t++) {
+    engine.tick(1);
+    if (predicate(engine.getState())) return true;
+  }
+  return false;
 }
 
 /** Tick in 1s slices (tick clamps a single call to 5s). */
@@ -97,8 +133,8 @@ describe('real-time API surface', () => {
 
 describe('entrance, arrivals, and pathing', () => {
   it('intruders spawn outside the entrance and walk in, locking rooms', () => {
-    const engine = fixtureEngine();
-    tickSeconds(engine, 13);
+    const engine = glowingEngine();
+    expect(tickUntil(engine, (s) => s.intruders.some((i) => i.alive))).toBe(true);
     let state = engine.getState();
     const intruder = state.intruders.find((i) => i.alive);
     expect(intruder).toBeDefined();
@@ -126,9 +162,8 @@ describe('entrance, arrivals, and pathing', () => {
   });
 
   it('a terrified intruder flees back out through the entrance', async () => {
-    const engine = fixtureEngine();
-    tickSeconds(engine, 16);
-    expect(engine.getState().intruders.some((i) => i.alive)).toBe(true);
+    const engine = glowingEngine();
+    expect(tickUntil(engine, (s) => s.intruders.some((i) => i.alive))).toBe(true);
     for (let i = 0; i < 6; i++) await engine.quickReply('THREATEN');
     tickSeconds(engine, 30);
     const state = engine.getState();
@@ -136,9 +171,9 @@ describe('entrance, arrivals, and pathing', () => {
   });
 
   it('arrivals and combat continue without any turns', () => {
-    const engine = fixtureEngine();
+    const engine = glowingEngine();
     expect(engine.spawnMonster('slime').ok).toBe(true);
-    for (let i = 0; i < 120 && !engine.getState().gameOver; i++) {
+    for (let i = 0; i < 420 && !engine.getState().gameOver; i++) {
       engine.tick(1);
       if (i % 15 === 14) {
         const s = engine.getState();
@@ -163,7 +198,7 @@ describe('entrance, arrivals, and pathing', () => {
 
 describe('room edit-lock', () => {
   it('edit verbs work before entry and are rejected after', () => {
-    const engine = fixtureEngine();
+    const engine = glowingEngine();
 
     // Entrance and core refusals from the start.
     expect(engine.placeTrap(ENTRANCE_ROOM_ID).ok).toBe(false);
@@ -187,9 +222,7 @@ describe('room edit-lock', () => {
     expect(engine.spawnMonster('slime', CORE_ROOM_ID).ok).toBe(true);
 
     // Let the first intruder walk in; the tunnel seals.
-    for (let i = 0; i < 40 && !engine.getState().rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked; i++) {
-      engine.tick(1);
-    }
+    tickUntil(engine, (s) => s.rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked);
     expect(engine.getState().rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.locked).toBe(true);
 
     for (const attempt of [
@@ -219,11 +252,9 @@ describe('room edit-lock', () => {
   });
 
   it('delving outward from a locked room is allowed; spawn falls back clearly', () => {
-    const engine = fixtureEngine();
+    const engine = glowingEngine();
     // No defenders: the intruder locks tunnel and core.
-    for (let i = 0; i < 40 && !engine.getState().rooms.find((r) => r.id === CORE_ROOM_ID)!.locked; i++) {
-      engine.tick(1);
-    }
+    tickUntil(engine, (s) => s.rooms.find((r) => r.id === CORE_ROOM_ID)!.locked);
     expect(engine.getState().rooms.find((r) => r.id === CORE_ROOM_ID)!.locked).toBe(true);
     const refused = engine.spawnMonster('slime');
     expect(refused.ok).toBe(false);

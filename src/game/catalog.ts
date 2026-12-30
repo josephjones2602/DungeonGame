@@ -1,7 +1,10 @@
 /**
  * Static catalogs: what the core can build, spawn, absorb, and combine.
- * Costs are tuned so the identical start (60 mana / 25 DP) can immediately
- * afford a corridor + a slime, or save toward a trap room / spawner den.
+ * The dungeon starts bare (12 mana / 0 DP, nothing else): a corridor
+ * costs 10 mana / 0 DP so the first dig is immediate, and ambient regen
+ * (~0.35 mana/s, ~0.15 DP/s at the bare start, growing with rooms)
+ * makes a second room or a slime affordable within roughly half a
+ * minute. Later costs are unchanged from the original economy.
  */
 import type {
   BuildOption,
@@ -15,7 +18,7 @@ export const BUILD_OPTIONS: BuildOption[] = [
   {
     id: 'build_corridor', kind: 'corridor', name: 'Corridor',
     description: 'A plain stone throat for intruders to get lost in.',
-    manaCost: 10, dpCost: 2, affinity: 'Trap_Architecture', affinityGain: 2,
+    manaCost: 10, dpCost: 0, affinity: 'Trap_Architecture', affinityGain: 2,
     tags: ['stone', 'passage'],
   },
   {

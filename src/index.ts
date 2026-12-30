@@ -4,8 +4,11 @@
  * Creates the IWSDK World (WebXR + IWER desktop emulation + locomotion +
  * grabbing), the deterministic real-time game engine, the procedural voxel
  * dungeon scene, and the in-dungeon controls. There is no external screen:
- * editing happens inside the dungeon by pointing at rune-stones, ghost
- * excavation cells, and rooms. A minimal DOM bar remains only for the
+ * editing is keyboard-first (KEYMAP, carved on the one rune tablet beside
+ * the Core), and pointing only confirms targets — ghost excavation cells,
+ * rooms, and items. The start is bare (Core chamber, tunnel, entrance, no
+ * items); adventurer arrivals are driven by mana emission, and combining
+ * only uses discovered elements. A minimal DOM bar remains only for the
  * flat-page Enter VR button and a whisper-text fallback.
  *
  * The simulation is continual: the ECS system below feeds each frame's
@@ -17,8 +20,8 @@
  * InWorldControls (it owns the keys, tool actions, and player rig) and
  * runs inside controls.update() each frame, calling
  * engine.observeBehavior() ~4Hz plus immediately on discrete actions.
- * Diegetic feedback lives in DungeonScene; resonant verb stones grow in
- * a second arc in InWorldControls. No numeric resonance UI anywhere.
+ * Diegetic feedback lives in DungeonScene; resonant verbs are keyboard
+ * Shift+1..5 in InWorldControls. No numeric resonance UI anywhere.
  */
 import { createSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';

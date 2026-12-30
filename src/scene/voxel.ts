@@ -175,7 +175,7 @@ function fungusPainter(x: number, y: number, rng: () => number): string {
 }
 
 function runesPainter(x: number, y: number, rng: () => number): string {
-  // Glyph-ish clusters of glowing pixels on dark stone.
+  // Glyph-ish clusters of glowing pixels on dark rock.
   const cell = mulberry32((Math.floor(x / 4) * 101 + Math.floor(y / 4) * 57 + 3) >>> 0)();
   const lx = x % 4;
   const ly = y % 4;
@@ -197,8 +197,8 @@ function dirtPainter(x: number, y: number, rng: () => number): string {
 /* ------------------------------------------------------------------ */
 
 export type VoxelMaterialKey =
-  | 'stone'
-  | 'stoneDark'
+  | 'rock'
+  | 'rockDark'
   | 'mossy'
   | 'floor'
   | 'dirt'
@@ -209,7 +209,7 @@ export type VoxelMaterialKey =
   | 'fungus'
   | 'fungusGlow'
   | 'gold'
-  | 'torchStone'
+  | 'torchRock'
   | 'runes'
   | 'crystal'
   | 'leaf'
@@ -225,8 +225,8 @@ function lambert(map: Texture, color = '#ffffff'): MeshLambertMaterial {
 export function getVoxelMaterials(): Record<VoxelMaterialKey, Material> {
   if (materialCache) return materialCache;
   materialCache = {
-    stone: lambert(makePixelTexture('stone', bricks('#6d6a78', '#3d3a47'))),
-    stoneDark: lambert(makePixelTexture('stoneDark', bricks('#4c4957', '#2b2836'))),
+    rock: lambert(makePixelTexture('rock', bricks('#6d6a78', '#3d3a47'))),
+    rockDark: lambert(makePixelTexture('rockDark', bricks('#4c4957', '#2b2836'))),
     mossy: lambert(makePixelTexture('mossy', bricks('#5f6b5e', '#39402f', 0.34))),
     floor: lambert(makePixelTexture('floor', bricks('#55525f', '#33303d'))),
     dirt: lambert(makePixelTexture('dirt', dirtPainter)),
@@ -237,7 +237,7 @@ export function getVoxelMaterials(): Record<VoxelMaterialKey, Material> {
     fungus: lambert(makePixelTexture('fungus', fungusPainter)),
     fungusGlow: new MeshBasicMaterial({ color: '#59ffc0' }),
     gold: lambert(makePixelTexture('gold', goldPainter)),
-    torchStone: lambert(makePixelTexture('torchStone', bricks('#7a6a55', '#4a3d2c'))),
+    torchRock: lambert(makePixelTexture('torchRock', bricks('#7a6a55', '#4a3d2c'))),
     runes: new MeshBasicMaterial({ map: makePixelTexture('runes', runesPainter) }),
     crystal: new MeshBasicMaterial({ color: '#7fe7ff' }),
     leaf: lambert(makePixelTexture('leaf', (x, y, rng) =>

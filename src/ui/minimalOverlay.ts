@@ -1,9 +1,10 @@
 /**
  * Minimal flat-page overlay: ONE tiny translucent bottom bar.
  *
- * Joseph's redesign edits the dungeon from inside the dungeon — tools,
- * stats, narrative, and toasts are in-world 3D (see
- * src/scene/inWorldControls.ts and the labels in dungeonScene.ts). The
+ * Joseph's redesign edits the dungeon from inside the dungeon — tools are
+ * keyboard-first (KEYMAP in src/scene/keymap.ts, carved on the one rune
+ * tablet by the Core), and stats, narrative, and toasts are in-world 3D
+ * (see src/scene/inWorldControls.ts and the labels in dungeonScene.ts). The
  * only things that must live on the flat page are the Enter VR button
  * (a headset user needs a way in), a freeform whisper input (no VR
  * keyboard), and a few session toggles. No panels, menus, or stats.
@@ -12,6 +13,7 @@
  * desktop HUD). Returns a cleanup function.
  */
 import type { GameEngine } from '../game/types.js';
+import { KEY_HINT } from '../scene/keymap.js';
 
 export interface MinimalOverlayOptions {
   onEnterXR: () => void;
@@ -171,8 +173,7 @@ export function mountMinimalOverlay(
 
   const keys = document.createElement('div');
   keys.className = 'dc-min-keys';
-  keys.textContent =
-    'In-world rune stones do the editing · keys 1–9 stones · Q/E cycle · F fire · Space pause · WASD pan · wheel zoom · hold C crouch · V jump';
+  keys.textContent = KEY_HINT;
 
   bar.append(enterVr, input, say, voice, mute, pause, ai, reset, keys);
   root.appendChild(bar);

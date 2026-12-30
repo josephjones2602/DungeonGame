@@ -164,6 +164,8 @@ function factValue(
   switch (key) {
     case 'turn': return state.turn;
     case 'mana': return state.mana;
+    case 'mana_emission': return Math.round((state.manaEmission ?? 0) * 10) / 10;
+    case 'discovered_elements': return state.discoveredElements?.join(', ') || 'none';
     case 'dp': case 'dungeon_points': return state.dp;
     case 'threat': return state.threat;
     case 'infamy': return state.infamy;

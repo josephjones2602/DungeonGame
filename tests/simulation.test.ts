@@ -10,12 +10,29 @@ describe('full desktop loop simulation', () => {
   });
 
   it('plays absorb -> delve -> spawn -> combine -> real time -> dialogue', async () => {
-    const engine = createGameEngine({ seed: 42 });
+    // The real game starts bare (covered in tests/redesign.test.ts);
+    // this full-loop fixture grants starting inventory/resources and
+    // the two elements it combines, so it can exercise every verb.
+    const engine = createGameEngine({
+      seed: 42,
+      initialOverrides: {
+        mana: 60,
+        dp: 25,
+        threat: 30,
+        discoveredElements: ['explosive_spore', 'gold_coin_pile'],
+        inventory: [
+          { id: 'sticks', name: 'Bundle of Sticks', tags: ['wood', 'mundane'], manaValue: 4, dpValue: 1, count: 3 },
+          { id: 'mushrooms', name: 'Cave Mushrooms', tags: ['mushroom', 'organic'], manaValue: 6, dpValue: 2, count: 2 },
+          { id: 'scrap_iron', name: 'Scrap Iron', tags: ['iron', 'metal'], manaValue: 6, dpValue: 3, count: 2 },
+          { id: 'gold_coins', name: 'Gold Coins', tags: ['gold', 'greed'], manaValue: 8, dpValue: 4, count: 1 },
+        ],
+      },
+    });
     const start = engine.getState();
     expect(start.rooms.map((r) => r.kind)).toEqual(['core_chamber', 'starter_tunnel', 'entrance']);
     expect(start.mana).toBeGreaterThan(0);
 
-    // Absorb everything we start with.
+    // Absorb everything the fixture granted.
     for (const item of [...start.inventory]) {
       const res = engine.absorbItem(item.id);
       expect(res.ok).toBe(true);
@@ -59,7 +76,9 @@ describe('full desktop loop simulation', () => {
 
     // Let real time run: intruders arrive through the entrance, walk the
     // dungeon, fight, and storylets fire — no turns anywhere.
-    for (let i = 0; i < 48 && !engine.getState().gameOver; i++) {
+    // Arrivals are emission-driven: building/spawning/hoarding below
+    // brightens the dungeon until parties are drawn in.
+    for (let i = 0; i < 160 && !engine.getState().gameOver; i++) {
       engine.tick(5);
       // Keep delving/spawning when affordable to exercise the economy.
       const s = engine.getState();

@@ -462,11 +462,23 @@ export const SUGGESTED_EMERGENT_COMBO = ['explosive_spore', 'iron', 'slime_core'
  * mutations) from raw vector values. Verb unlocks and mutations are
  * permanent once earned, even if the value later decays.
  */
-export function refreshResonanceDerived(res: ResonanceState): void {
+export function refreshResonanceDerived(
+  res: ResonanceState,
+  /**
+   * Element ids discovered in play (state.discoveredElements). The
+   * emergent suggested combo is only surfaced once every element in it
+   * has been discovered; with no discoveries known it stays null.
+   */
+  discoveredElements: readonly string[] = [],
+): void {
   const top = topResonance(res, 3);
   res.topIds = top.map((t) => t.id);
   res.habits = top.slice(0, 2).map((t) => t.habit);
-  res.suggestedCombo = emergentComboActive(res) ? [...SUGGESTED_EMERGENT_COMBO] : null;
+  res.suggestedCombo =
+    emergentComboActive(res)
+    && SUGGESTED_EMERGENT_COMBO.every((id) => discoveredElements.includes(id))
+      ? [...SUGGESTED_EMERGENT_COMBO]
+      : null;
   for (const [verbId, verb] of Object.entries(RESONANCE_VERBS)) {
     if (
       !res.unlockedVerbs.includes(verbId)

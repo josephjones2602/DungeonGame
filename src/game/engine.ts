@@ -14,6 +14,16 @@
  * adjacent to a ready room, and completing excavation reveals whatever the
  * rock hid there (see delving.ts). Once an intruder enters a room it is
  * edit-locked forever; the entrance is locked from the start.
+ *
+ * The dungeon starts with nothing but an empty core chamber, a starter
+ * tunnel, and the path up to the surface: no inventory, monsters, traps,
+ * treasure, blueprints, combinations, or discovered elements, 0 DP and a
+ * 12-mana seed (enough to dig the first corridor immediately). There is
+ * no arrival countdown: each substep rolls a seeded Bernoulli trial
+ * whose rate lambda grows with the dungeon's mana emission (see
+ * emission.ts), so a bare hole is almost never visited and a glowing,
+ * hoarding dungeon draws parties often. Combinations may only use
+ * elements discovered in play (see discovery.ts).
  */
 import { mockNarrativeTurn, renderTurn, validateNarrativeTurn } from './ai';
 import {
@@ -31,6 +41,28 @@ import {
   discoveryForCell,
   hintForCell,
 } from './delving';
+import {
+  ABSORB_DISCOVERIES,
+  DELVING_DISCOVERIES,
+  INTRUDER_ROLE_DISCOVERIES,
+  KILL_INTRUDER_DISCOVERIES,
+  MONSTER_DISCOVERIES,
+  RESONANCE_DISCOVERIES,
+  ROOM_DISCOVERIES,
+  STORYLET_CATEGORY_DISCOVERIES,
+  VERB_DISCOVERIES,
+  discoverElements,
+  discoveriesForMemoryTags,
+} from './discovery';
+import {
+  EMISSION_CONFIG,
+  arrivalLambda,
+  computeManaEmission,
+  dpRegenRate,
+  emissionBand,
+  emissionBandWhisper,
+  manaRegenRate,
+} from './emission';
 import {
   RESONANCE_BY_ID,
   RESONANCE_CONFIG,
@@ -80,6 +112,23 @@ import type {
 
 export { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from './types';
 export { discoveryForCell, hintForCell } from './delving';
+export {
+  EMISSION_CONFIG,
+  arrivalLambda,
+  computeManaEmission,
+  dpRegenRate,
+  emissionBand,
+  manaRegenRate,
+} from './emission';
+export {
+  ELEMENT_DISCOVERY_SOURCES,
+  discoverElement,
+  discoverElements,
+} from './discovery';
+export type {
+  ElementDiscoverySource,
+  ElementDiscoverySourceKind,
+} from './discovery';
 export {
   RESONANCE_CONFIG,
   RESONANCE_VECTORS,
@@ -194,11 +243,6 @@ export function createRng(seed: number): () => number {
   };
 }
 
-function starterItem(id: string, count: number) {
-  const def = ITEM_CATALOG.find((i) => i.id === id)!;
-  return { ...def, tags: [...def.tags], count };
-}
-
 function startingRoom(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z' | 'tags'>): Room {
   return {
     level: 1,
@@ -216,27 +260,37 @@ function startingRoom(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name'
 }
 
 /**
- * The identical start every run begins from. `seed` is the delving seed —
- * it decides what every cell hides — and defaults so initialState() with no
+ * The identical bare start every run begins from: an empty core chamber,
+ * a starter tunnel, and the entrance path to the surface — nothing else.
+ * No inventory, monsters, traps, treasure, blueprints, combinations, or
+ * discovered elements; 0 DP, 0 threat/infamy, and a 12-mana seed.
+ *
+ * Pacing: a corridor costs 10 mana / 0 DP, so the first dig is
+ * immediate (leaving 2 mana). Ambient regen at the bare start is
+ * 0.35 mana/s and 0.15 DP/s, growing with ready rooms, so a second
+ * room (15 mana / 4-5 DP) or a slime (10 mana / 3 DP) is affordable
+ * roughly 25-40 sim seconds in. `seed` is the delving seed — it decides
+ * what every cell hides — and defaults so initialState() with no
  * argument is stable; the engine passes its own seed through.
  */
+export const STARTING_MANA = 12;
+export const OPENING_MESSAGE =
+  'The core wakes in bare stone: an empty chamber, a short tunnel, and a path up to daylight. Nothing else. Yet.';
+
 export function initialState(seed = 1337): GameState {
-  return {
-    mana: 60,
-    dp: 25,
+  const state: GameState = {
+    mana: STARTING_MANA,
+    dp: 0,
     turn: 1,
     time: 0,
     paused: false,
     seed,
-    nextArrivalIn: 12,
+    discoveredElements: [],
+    manaEmission: 0, // recomputed below, once the state is whole
     recentEvents: [
-      {
-        time: 0,
-        type: 'system',
-        message: 'The core wakes. Somewhere above, boots are already descending.',
-      },
+      { time: 0, type: 'system', message: OPENING_MESSAGE },
     ],
-    threat: 1,
+    threat: 0,
     infamy: 0,
     coreHp: 100,
     coreMaxHp: 100,
@@ -266,19 +320,10 @@ export function initialState(seed = 1337): GameState {
     ],
     monsters: [],
     intruders: [],
-    inventory: [
-      starterItem('sticks', 3),
-      starterItem('mushrooms', 2),
-      starterItem('scrap_iron', 2),
-      starterItem('gold_coins', 1),
-    ],
+    inventory: [],
     blueprints: [],
     memoryTags: [],
-    eventLog: [{
-      turn: 1, time: 0,
-      text: 'The core wakes. Somewhere above, boots are already descending.',
-      kind: 'system',
-    }],
+    eventLog: [{ turn: 1, time: 0, text: OPENING_MESSAGE, kind: 'system' }],
     narrativeFeed: [],
     activeStoryletId: null,
     activeCharacterId: null,
@@ -286,12 +331,15 @@ export function initialState(seed = 1337): GameState {
     stats: {
       kills: 0, spared: 0, absorbed: 0, built: 0, combos: 0,
       bossPromotions: 0, intrudersRepelled: 0, liesTold: 0, discoveries: 0,
+      elementsDiscovered: 0,
     },
     ending: null,
     gameOver: false,
     aiMode: 'mock',
     resonance: initialResonanceState(),
   };
+  state.manaEmission = computeManaEmission(state);
+  return state;
 }
 
 function clone<T>(value: T): T {
@@ -383,6 +431,7 @@ export function applyValidatedDeltas(
     item.count -= 1;
     if (item.count <= 0) state.inventory = state.inventory.filter((i) => i !== item);
     state.stats.absorbed += 1;
+    discoverElements(state, ABSORB_DISCOVERIES[itemId], `absorbing ${item.name}`);
     notes.push(`Absorbed ${item.name}.`);
   }
   return notes;
@@ -434,6 +483,18 @@ export interface EngineOptions {
   seed?: number;
   characters?: CharacterDef[];
   storylets?: Storylet[];
+  /**
+   * Test/fixture hook: grant starting resources, inventory, blueprints,
+   * or already-discovered elements on top of the bare start. The game
+   * itself never passes this; a real run always starts with nothing.
+   */
+  initialOverrides?: Partial<
+    Pick<
+      GameState,
+      | 'mana' | 'dp' | 'threat' | 'infamy' | 'coreLevel'
+      | 'discoveredElements' | 'blueprints' | 'inventory'
+    >
+  >;
 }
 
 const FALLBACK_STORYLET: Storylet = {
@@ -460,6 +521,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const characters = options.characters ?? CHARACTERS;
   const storylets = options.storylets ?? STORYLETS;
   let state = initialState(options.seed ?? 1337);
+  if (options.initialOverrides) {
+    Object.assign(state, clone(options.initialOverrides));
+    state.stats.elementsDiscovered = state.discoveredElements.length;
+    refreshResonanceDerived(state.resonance, state.discoveredElements);
+    state.manaEmission = computeManaEmission(state);
+  }
   let rng = createRng(options.seed ?? 1337);
   let firedAt = new Map<string, number>();
   let currentStorylet: Storylet | null = null;
@@ -477,11 +544,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   // sample for edge detectors, and per-vector continuous-streak seconds.
   let prevBehaviorSample: BehaviorSample | null = null;
   const resonanceStreaks = new Map<string, number>();
+  // Arrival/emission bookkeeping (not authoritative state): the sim time
+  // of the last arriving party (refractory), and the last whispered
+  // emission band plus when it was whispered (hysteresis + cooldown).
+  let lastArrivalAt = -Infinity;
+  let lastEmissionBand = emissionBand(state.manaEmission);
+  let lastEmissionWhisperAt = -Infinity;
   const listeners = new Set<(state: GameState) => void>();
 
   const nextId = (prefix: string) => `${prefix}_${++idCounter}`;
   const notify = () => {
     lastNotifyAt = state.time;
+    // Keep the diegetic emission display fresh after every action too
+    // (it is also recomputed every tick substep).
+    state.manaEmission = computeManaEmission(state);
     for (const listener of listeners) listener(clone(state));
   };
   const fail = (message: string): ActionResult => ({ ok: false, message });
@@ -492,6 +568,54 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (state.recentEvents.length > 50) {
       state.recentEvents.splice(0, state.recentEvents.length - 50);
     }
+  }
+
+  /** Re-derive resonance fields, gating the suggested combo on discovery. */
+  function refreshDerived(): void {
+    refreshResonanceDerived(state.resonance, state.discoveredElements);
+  }
+
+  /** Memory/storylet tags can teach elements (puns, holy light, ...). */
+  function checkTagDiscoveries(): void {
+    discoverElements(
+      state,
+      discoveriesForMemoryTags(state.memoryTags),
+      'a story the dungeon now remembers',
+    );
+  }
+
+  /** A firing storylet's category can teach elements (chaos -> pun). */
+  function checkStoryletDiscovery(storylet: Storylet): void {
+    discoverElements(
+      state,
+      STORYLET_CATEGORY_DISCOVERIES[storylet.category],
+      'the story unfolding in the dark',
+    );
+  }
+
+  /**
+   * Recompute mana emission and whisper when it crosses a band.
+   * Hysteresis (a band is only lost well below its threshold) plus a
+   * cooldown keep this from spamming while emission hovers on an edge;
+   * a crossing during the cooldown is whispered once it elapses, if the
+   * emission is still across the band.
+   */
+  function updateEmission(): void {
+    state.manaEmission = computeManaEmission(state);
+    const thresholds = EMISSION_CONFIG.bandThresholds;
+    let desired = emissionBand(state.manaEmission);
+    if (desired < lastEmissionBand) {
+      const floor = thresholds[lastEmissionBand - 1] * EMISSION_CONFIG.bandHysteresisFactor;
+      if (state.manaEmission >= floor) desired = lastEmissionBand;
+    }
+    if (desired === lastEmissionBand) return;
+    if (state.time - lastEmissionWhisperAt < EMISSION_CONFIG.whisperCooldownSeconds) return;
+    const rising = desired > lastEmissionBand;
+    lastEmissionBand = desired;
+    lastEmissionWhisperAt = state.time;
+    const message = emissionBandWhisper(desired, rising);
+    pushEvent('emission', message, ENTRANCE_ROOM_ID);
+    log(state, message, 'system');
   }
 
 
@@ -537,8 +661,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const trickle = RESONANCE_CONFIG.affinityTrickle[result.newBand] ?? 0;
       if (defn.affinities[0]) gainAffinity(state, defn.affinities[0], trickle);
       if (defn.affinities[1]) gainAffinity(state, defn.affinities[1], 1);
+      // Attuned (or deeper) resonance teaches what the habit is made of.
+      if (result.newBand !== 'noticed') {
+        discoverElements(
+          state,
+          RESONANCE_DISCOVERIES[vectorId],
+          `${defn.label.toLowerCase()} resonance`,
+        );
+      }
     }
-    refreshResonanceDerived(state.resonance);
+    refreshDerived();
     for (const verbId of state.resonance.unlockedVerbs) {
       if (!verbsBefore.has(verbId)) {
         notable = true;
@@ -681,6 +813,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     addToInventory(lootPool[Math.floor(rng() * lootPool.length)]);
     gainAffinity(state, 'Blood_Slaughter', 4);
     addMemoryTag(state, 'blood_in_the_halls');
+    discoverElements(state, KILL_INTRUDER_DISCOVERIES, 'what the dead leave behind');
     log(state, `${intruder.name} died (${cause}). The dungeon absorbs what remains: +8 mana, +5 DP.`, 'combat');
     pushEvent('kill', `${intruder.name} died (${cause}).`, intruder.roomId);
     storyletDue = true;
@@ -702,6 +835,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function killMonster(monster: Monster, cause: string): void {
     monster.alive = false;
     monster.hp = 0;
+    discoverElements(
+      state,
+      MONSTER_DISCOVERIES[monster.species],
+      `the remains of ${monster.name}`,
+    );
     if (monster.faction === 'rival') {
       log(state, `${monster.name} (${cause}) crumbles — the rival core loses a servant.`, 'combat');
       pushEvent('rival_slain', `${monster.name} is destroyed.`, monster.roomId);
@@ -811,6 +949,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (storylet) {
       activateStorylet(storylet);
       ambientFeed(storylet);
+      checkStoryletDiscovery(storylet);
       lastAmbientAt = state.time;
     }
   }
@@ -993,6 +1132,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         room.contested = true;
         if (!room.tags.includes('contested')) room.tags.push('contested');
         spawnRivalMonsters(room);
+        discoverElements(state, MONSTER_DISCOVERIES.skeleton, 'meeting the rival thrall');
+        discoverElements(state, MONSTER_DISCOVERIES.wraith, 'meeting the rival revenant');
         state.threat = clamp(state.threat + 8, 0, 100);
         addMemoryTag(state, 'rival_dungeon_found');
         summary = 'the wall breaks into a rival dungeon! Its servants pour in to claim the room — destroy them to take it.';
@@ -1047,12 +1188,23 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         break;
       }
       case 'empty': {
-        addToInventory(rng() < 0.5 ? 'scrap_iron' : 'sticks');
+        // Scrap and kindling both: absorbing them teaches iron and
+        // torch_flame, so even plain rock bootstraps a combinable pair
+        // (water + torch_flame share the elemental tag).
+        addToInventory('scrap_iron');
+        addToInventory('sticks');
         state.dp += 2;
-        summary = 'plain, honest rock — a little scrap and +2 DP for the trouble.';
+        summary = 'plain, honest rock — scrap iron, kindling sticks, seep-water in the cracks, and +2 DP for the trouble.';
         break;
       }
     }
+    // What the rock hid also teaches what it is made of: every outcome
+    // discovers a combinable pair of elements.
+    discoverElements(
+      state,
+      DELVING_DISCOVERIES[discovery],
+      `delving into ${DISCOVERY_LABELS[discovery].toLowerCase()}`,
+    );
     const message = `${room.name} excavated: ${DISCOVERY_LABELS[discovery]} — ${summary}`;
     log(state, message, 'build');
     pushEvent('discovery', message, room.id);
@@ -1097,19 +1249,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     return CORE_ROOM_ID;
   }
 
-  function spawnParty(): void {
+  /**
+   * Spawn one arriving party at the entrance. Called only when the
+   * emission-driven Bernoulli roll in substep() succeeds; composition,
+   * tolls, and fear modifiers are unchanged from the countdown era.
+   * Returns true when at least one intruder arrived.
+   */
+  function spawnParty(): boolean {
     // Gatekeeper (locked): nobody arrives until the gate reopens.
+    // (arrivalLambda is already 0 then; this is defense in depth.)
     const gate = state.resonance.gatekeeper;
-    if (gate.mode === 'locked' && state.time < gate.until) {
-      state.nextArrivalIn = Math.max(1, gate.until - state.time);
-      return;
-    }
+    if (gate.mode === 'locked' && state.time < gate.until) return false;
     const cap = 2 + Math.floor(state.threat / 30);
     const alive = aliveIntruders().length;
-    if (alive >= cap || characters.length === 0) {
-      state.nextArrivalIn = 5;
-      return;
-    }
+    if (alive >= cap || characters.length === 0) return false;
     const partySize = Math.min(
       1 + (state.threat >= 50 ? 1 : 0) + (state.threat >= 85 ? 1 : 0),
       cap - alive,
@@ -1153,11 +1306,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.intruders.push(intruder);
       spawned += 1;
       log(state, `${character.name} the ${character.role} appears at the dungeon entrance.`, 'event');
+      // Meeting an intruder teaches what they carry: a paladin's holy
+      // water, a bard's pun essence, a thief's shadow silk, ...
+      const role = character.role.toLowerCase();
+      for (const entry of INTRUDER_ROLE_DISCOVERIES) {
+        if (role.includes(entry.match)) {
+          discoverElements(state, entry.elements, `meeting ${character.name} the ${character.role}`);
+        }
+      }
     }
-    if (spawned === 0) {
-      state.nextArrivalIn = 5;
-      return;
-    }
+    if (spawned === 0) return false;
     // Gatekeeper tolls and entrance-obsession income; attuned entrance
     // sometimes shakes arrivals down on its own.
     let tollDp = 0;
@@ -1175,12 +1333,36 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       ENTRANCE_ROOM_ID,
     );
     storyletDue = true;
-    let interval = clamp(42 - state.threat * 0.25, 16, 42);
-    // Attuned entrance: early warning delays the next party a little.
-    if (resAtLeast('threshold_entrance', 30)) interval *= 1.15;
-    // Obsessed jumping: the thumping draws the curious sooner.
-    if (resAtLeast('jumping_repeatedly', 90)) interval *= 0.85;
-    state.nextArrivalIn = interval * (0.8 + rng() * 0.4);
+    return true;
+  }
+
+  /** Concurrent intruder cap, by threat. */
+  function partyCap(): number {
+    return 2 + Math.floor(state.threat / 30);
+  }
+
+  /**
+   * Probabilistic arrivals: a seeded Bernoulli roll per substep with
+   * p = 1 - exp(-lambda * dt), lambda from mana emission. No roll while
+   * the gate is locked (lambda 0), during the post-arrival refractory
+   * period, or while the concurrent party cap is full — so parties can
+   * never flood in, however brightly the dungeon glows.
+   */
+  function arrivalRoll(dt: number): void {
+    if (state.time - lastArrivalAt < EMISSION_CONFIG.refractorySeconds) return;
+    if (aliveIntruders().length >= partyCap()) return;
+    const lambda = arrivalLambda(state);
+    if (lambda <= 0) return;
+    const p = 1 - Math.exp(-lambda * dt);
+    if (rng() >= p) return;
+    if (spawnParty()) {
+      lastArrivalAt = state.time;
+    } else {
+      // Nobody could be picked (e.g. every character already present):
+      // wait a few seconds before rolling again instead of rerolling
+      // every substep.
+      lastArrivalAt = state.time - EMISSION_CONFIG.refractorySeconds + 5;
+    }
   }
 
   /* ------------------------- intruder AI ---------------------------- */
@@ -1466,7 +1648,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Resonance decay toward scar floors; gatekeeper expiry; obsessed
     // fungal resonance keeps mycelial sight permanently lit.
     decayResonance(state.resonance, dt);
-    refreshResonanceDerived(state.resonance);
+    refreshDerived();
     const gate = state.resonance.gatekeeper;
     if (gate.mode !== 'open' && state.time >= gate.until) {
       gate.mode = 'open';
@@ -1478,17 +1660,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.resonance.mycelialSightUntil = Math.max(state.resonance.mycelialSightUntil, state.time + 5);
     }
 
-    // Regeneration (old per-turn rates spread over 20s).
-    const ready = readyRooms();
-    const ecoRooms = ready.filter(
-      (r) =>
-        ['fungal_cavern', 'alchemy_lab', 'mossy_ruins', 'spawner_den'].includes(r.kind)
-        || r.tags.includes('fungal'),
-    ).length;
-    // Attuned fungal resonance: eco rooms fruit harder.
-    const fungalBonus = fungalResonance() >= 30 ? ecoRooms : 0;
-    state.mana += ((4 + ready.length + ecoRooms * 2 + fungalBonus) / 20) * dt;
-    state.dp += ((2 + Math.floor(ready.length / 3)) / 20) * dt;
+    // Regeneration (old per-turn rates spread over 20s). The rates live
+    // in emission.ts so the emission display counts exactly this regen.
+    state.mana += manaRegenRate(state) * dt;
+    state.dp += dpRegenRate(state) * dt;
     // Obsessed rocks: the walls sweat mineral income.
     if (resAtLeast('loose_rocks', 90)) {
       state.mana += 0.05 * dt;
@@ -1536,10 +1711,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
 
-    // Continual arrivals at the entrance.
-    state.nextArrivalIn -= dt;
-    if (state.nextArrivalIn <= 0) spawnParty();
-    state.nextArrivalIn = Math.max(0, state.nextArrivalIn);
+    // Probabilistic arrivals: the brighter the mana emission, the more
+    // likely a party is drawn to the entrance this substep.
+    arrivalRoll(dt);
 
     // Creatures.
     for (const intruder of aliveIntruders()) intruderStep(intruder, dt);
@@ -1572,6 +1746,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     claimContestedRooms();
     storyletBeat();
+    checkTagDiscoveries();
+    // Emission is recomputed every tick; band crossings whisper.
+    updateEmission();
     if (checkEndings(state)) {
       pushEvent('ending', `Ending reached: ${state.ending}.`);
     }
@@ -1618,9 +1795,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         : item.tags.includes('flame') ? 'torch_flame'
         : null;
       if (absorbVector) accrueResonanceAction(absorbVector, 1.2);
+      const discovered = discoverElements(
+        state,
+        ABSORB_DISCOVERIES[item.id],
+        `absorbing ${item.name}`,
+      );
+      const discoveryNote = discovered.length > 0
+        ? ` Discovered: ${discovered.join(', ')} — now combinable.`
+        : '';
       log(state, `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`, 'event');
       notify();
-      return ok(`Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}`);
+      return ok(`Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}${discoveryNote}`);
     },
 
     canBuildAt(optionId, x, z) {
@@ -1655,6 +1840,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // Diminishing affinity for duplicate room kinds, so spamming one
       // room type cannot rush a dominance ending.
       gainAffinity(state, option.affinity, sameKind === 0 ? option.affinityGain : 1);
+      discoverElements(
+        state,
+        ROOM_DISCOVERIES[option.kind],
+        `shaping the ${option.name.toLowerCase()}`,
+      );
       const message = `Excavation begun: ${room.name} at (${x}, ${z}) — you sense ${hint.label} in the rock.`;
       log(state, message, 'build');
       pushEvent('excavation_started', message, room.id);
@@ -1750,6 +1940,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       room.kind = option.kind;
       room.name = sameKind > 0 ? `${option.name} ${sameKind + 1}` : option.name;
       room.tags = [...option.tags];
+      discoverElements(
+        state,
+        ROOM_DISCOVERIES[option.kind],
+        `shaping the ${option.name.toLowerCase()}`,
+      );
       gainAffinity(state, option.affinity, Math.ceil(option.affinityGain / 2));
       const message = `${oldName} is repurposed into ${room.name}.`;
       log(state, message, 'build');
@@ -1817,6 +2012,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         attackCooldown: 0,
       };
       state.monsters.push(monster);
+      discoverElements(
+        state,
+        MONSTER_DISCOVERIES[species],
+        `the birth of ${name} the ${option.name}`,
+      );
       gainAffinity(state, option.affinity, option.affinityGain);
       if (option.affinity !== 'Dungeon_Ecology') gainAffinity(state, 'Dungeon_Ecology', 2);
       log(state, `${name} the ${option.name} is born in ${room.name}. It ${monster.quirk}.`, 'event');
@@ -1857,6 +2057,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           }
         }
         applyOutcomeEffects(outcome, intruder);
+        checkStoryletDiscovery(storylet);
+        checkTagDiscoveries();
       }
 
       state.narrativeFeed.push({
@@ -1935,7 +2137,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const room = roomById(roomId ?? CORE_ROOM_ID);
       const error = editableError(room, 'create a combination');
       if (error || !room) return fail(error ?? 'No such room.');
-      const validation = validateCombination(elementIds);
+      const validation = validateCombination(elementIds, undefined, state.discoveredElements);
       if (!validation.ok) return fail(validation.reason ?? 'Invalid combination.');
       const comboTagAliases: Record<string, string[]> = {
         mushrooms: ['spore', 'organic'], fungal_room: ['spore', 'organic', 'moss'],
@@ -1952,7 +2154,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           ]),
           topIds: state.resonance.topIds,
           emergent: emergentComboActive(state.resonance),
-        }),
+        }, state.discoveredElements),
         roomId: room.id,
       };
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
@@ -2156,6 +2358,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         message = `The loose rocks assemble in ${room.name}: your Gravel Golem scout stands up, pebble by pebble.`;
       }
 
+      discoverElements(state, VERB_DISCOVERIES[verbId], `the ${verb.label.toLowerCase()}`);
       state.mana -= tuning.manaCost;
       state.resonance.verbCooldownUntil[verbId] = state.time + tuning.cooldown;
       pushEvent('resonance_verb', message, eventRoomId);
@@ -2212,6 +2415,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       activeStoryletExpiresAt = null;
       prevBehaviorSample = null;
       resonanceStreaks.clear();
+      lastArrivalAt = -Infinity;
+      lastEmissionBand = emissionBand(state.manaEmission);
+      lastEmissionWhisperAt = -Infinity;
       notify();
     },
   };

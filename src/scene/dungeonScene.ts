@@ -3,12 +3,18 @@
  *
  * Layout: rooms sit on a 4m grid (state.rooms x/z), Core Chamber at (0,0)
  * around the player origin, tunnel extending -Z to the entrance at (0,-2),
- * whose arch opens onto stairs rising to daylight. The Core orb floats on a
+ * whose arch opens onto stairs rising to daylight. The Core glow floats on a
  * pedestal at (0, 1.55, -1.4), in front of the spawn. Inventory items hover
  * in an arc around the pedestal: on desktop, ray-clicking one absorbs it;
- * in VR, distance-grab one (trigger) and carry it into the Core orb to
+ * in VR, distance-grab one (trigger) and carry it into the Core glow to
  * absorb it (ray-press alone does not absorb in VR, so grabbing is never
- * pre-empted by a click).
+ * pre-empted by a click). The start is bare: Core chamber, tunnel, and
+ * entrance only, with no items.
+ *
+ * Mana emission is diegetic: state.manaEmission drives the Core glow and
+ * light, the mana motes, and light spilling at the entrance arch. The
+ * brighter the dungeon glows, the sooner adventurers come; spending mana
+ * visibly dims it. No numeric emission readout anywhere.
  *
  * Continual sim: creatures walk on continuous pos/heading (lerped here
  * between ~10Hz state notifies), rooms excavate over time (earth mound
@@ -74,6 +80,7 @@ import type {
   RoomKind,
 } from '../game/types.js';
 import { DungeonAudio } from './audio.js';
+import { emissionFactor } from './keymap.js';
 import { buildIntruderMesh, buildMonsterMesh, type CreatureParts } from './creatures.js';
 import { makeTextSprite, truncateText, type TextSprite } from './labels.js';
 import {
@@ -268,13 +275,21 @@ export class DungeonScene {
   private bubbles: BubbleVisual[] = [];
 
   private readonly staticEntities: Entity[] = [];
-  private coreOrb: Mesh | null = null;
+  private coreGlow: Mesh | null = null;
+  private coreGlowMat: MeshBasicMaterial | null = null;
   private coreCrystal: Mesh | null = null;
   private coreLight: PointLight | null = null;
   private coreRoomId: string | null = null;
-  private coreOrbBaseScale = 0.62;
+  private coreGlowBaseScale = 0.62;
   private particles: Points | null = null;
+  private particleMat: PointsMaterial | null = null;
   private particleGroup: Group | null = null;
+  private particleAngle = 0;
+  /* Mana emission glow factor (0..1), smoothed so spending visibly dims. */
+  private emission = 0;
+  private emissionTarget = 0;
+  private entranceGlowMat: MeshBasicMaterial | null = null;
+  private entranceSpillMat: MeshBasicMaterial | null = null;
 
   private prevState: GameState | null = null;
   private latestState: GameState | null = null;
@@ -345,6 +360,7 @@ export class DungeonScene {
     this.staticEntities.push(world.createTransformEntity(ambient));
 
     this.buildParticles();
+    this.buildEmissionVisuals();
     this.buildResonanceVisuals();
     this.buildLabels();
     window.addEventListener('pointerdown', this.onFirstGesture);
@@ -411,14 +427,34 @@ export class DungeonScene {
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
 
-    // Core pulse (swells after a shockwave / jumping band transition).
-    if (this.coreOrb && this.coreLight) {
+    // Mana emission: smooth toward the engine value so spending mana
+    // visibly dims the Core and gaining it brightens the dungeon.
+    this.emission += (this.emissionTarget - this.emission) * Math.min(1, dt * 2.4);
+    const glow = this.emission;
+    // Core pulse (swells after a shockwave / jumping band transition),
+    // scaled by emission: a dim dungeon barely breathes.
+    if (this.coreGlow && this.coreLight) {
       const boost = time < this.corePulseUntil
         ? Math.sin(Math.min(1, (this.corePulseUntil - time) / 1.2) * Math.PI) * 0.35
         : 0;
-      const pulse = 1 + Math.sin(time * 2.4) * (0.09 + this.resJumping * 0.05) + boost;
-      this.coreOrb.scale.setScalar(this.coreOrbBaseScale * pulse);
-      this.coreLight.intensity = 14 + Math.sin(time * 2.4) * 3.5 + boost * 22;
+      const pulse =
+        (0.82 + glow * 0.3) *
+        (1 + Math.sin(time * 2.4) * (0.05 + glow * 0.06 + this.resJumping * 0.05) + boost);
+      this.coreGlow.scale.setScalar(this.coreGlowBaseScale * pulse);
+      this.coreLight.intensity =
+        4.5 + glow * 16 + Math.sin(time * 2.4) * (1 + glow * 3) + boost * 22;
+      this.coreLight.distance = 7 + glow * 6;
+    }
+    if (this.coreGlowMat) this.coreGlowMat.opacity = 0.22 + glow * 0.58;
+    // Light spilling at the entrance arch + along the floor toward the
+    // tunnel: the dungeon's signature leaking into the daylight.
+    if (this.entranceGlowMat) {
+      this.entranceGlowMat.opacity =
+        glow * (0.3 + 0.07 * Math.sin(time * 2.1));
+    }
+    if (this.entranceSpillMat) {
+      this.entranceSpillMat.opacity =
+        glow * (0.34 + 0.06 * Math.sin(time * 1.7 + 1.3));
     }
     if (this.coreCrystal) {
       this.coreCrystal.rotation.y = time * 0.9;
@@ -447,10 +483,15 @@ export class DungeonScene {
       bubble.mesh.scale.set(s, s, s);
     }
 
-    // Mana motes drift.
+    // Mana motes drift faster and brighter as emission rises.
     if (this.particleGroup) {
-      this.particleGroup.rotation.y = time * 0.02;
+      this.particleAngle += dt * (0.008 + glow * 0.07);
+      this.particleGroup.rotation.y = this.particleAngle;
       this.particleGroup.position.y = Math.sin(time * 0.35) * 0.12;
+    }
+    if (this.particleMat) {
+      this.particleMat.opacity = 0.16 + glow * 0.72;
+      this.particleMat.size = 0.024 + glow * 0.04;
     }
     this.updateResonance(dt, time);
 
@@ -645,7 +686,8 @@ export class DungeonScene {
     this.syncItems(state);
     this.syncNarrativeLabel(state);
     this.syncResonance(state);
-    this.coreOrbBaseScale = 0.62 + Math.min(0.3, (state.coreLevel - 1) * 0.08);
+    this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
+    this.coreGlowBaseScale = 0.62 + Math.min(0.3, (state.coreLevel - 1) * 0.08);
     this.prevState = state;
   }
 
@@ -717,6 +759,9 @@ export class DungeonScene {
     }
     let cuesPlayed = 0;
     let resonanceToasted = false;
+    // Emission and discovery whispers must surface even when they are
+    // not the newest event in this notify batch.
+    const priorityMessages: string[] = [];
     for (let i = start; i < events.length; i++) {
       const event = events[i];
       const room = event.roomId
@@ -727,8 +772,13 @@ export class DungeonScene {
         : undefined;
       // Engine event types (kill/combination/spawn/ending are covered by
       // the stat diffs above, so they are not re-cued here).
-      const cueForType: Record<string, 'build' | 'hit' | 'death' | 'combo' | undefined> = {
+      if (/emission|discover/.test(event.type) && event.message) {
+        priorityMessages.push(event.message);
+      }
+      const cueForType: Record<string, 'build' | 'hit' | 'death' | 'combo' | 'resonance_band' | undefined> = {
         discovery: 'build', // excavation complete + delving discovery
+        element_discovered: 'combo',
+        emission: 'resonance_band', // soft hum as the glow changes
         room_locked: 'hit',
         arrival: 'death', // ominous descending cue at the entrance
         trap_triggered: 'hit',
@@ -770,9 +820,17 @@ export class DungeonScene {
         this.audio.playCue(cue, at);
         cuesPlayed++;
       }
-      if (i === events.length - 1 && event.message && !resonanceToasted) {
+      if (
+        i === events.length - 1 &&
+        event.message &&
+        !resonanceToasted &&
+        priorityMessages.length === 0
+      ) {
         this.showToast(event.message);
       }
+    }
+    if (priorityMessages.length > 0) {
+      this.showToast(priorityMessages.join(' · '));
     }
     if (events.length > 0) this.lastEvent = events[events.length - 1];
   }
@@ -809,7 +867,8 @@ export class DungeonScene {
     this.bubbles = this.bubbles.filter((b) => b.roomId !== id);
     if (id === this.coreRoomId) {
       this.coreRoomId = null;
-      this.coreOrb = null;
+      this.coreGlow = null;
+      this.coreGlowMat = null;
       this.coreCrystal = null;
       this.coreLight = null;
     }
@@ -1237,6 +1296,7 @@ export class DungeonScene {
       this.resRuneMat.opacity = Math.max(
         this.resThreshold * (0.55 + 0.3 * Math.sin(time * 2.4)),
         gateGlow,
+        this.emission * (0.42 + 0.14 * Math.sin(time * 2.1)),
       );
     }
     if (this.resDust && this.resDustPos && this.resDustMat) {
@@ -1276,6 +1336,45 @@ export class DungeonScene {
   }
 
   /* ---------------------------------------------------------------- */
+  /* Mana emission visuals                                             */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Entrance light spill, built once at the fixed entrance arch (room
+   * centre world (0,-8), arch mouth z ~ -9.8): a soft glow filling the
+   * arch and a floor spill running back through the entrance room toward
+   * the tunnel. Opacity is driven by emission in update(); a dim dungeon
+   * leaks almost nothing, a radiant one advertises itself.
+   */
+  private buildEmissionVisuals(): void {
+    const group = new Group();
+    const owned = (m: MeshBasicMaterial): MeshBasicMaterial => {
+      m.userData.owned = true;
+      return m;
+    };
+    this.entranceGlowMat = owned(new MeshBasicMaterial({
+      color: '#9fe8ff', transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending,
+    }));
+    const archGlow = new Mesh(new PlaneGeometry(2.3, 2.9), this.entranceGlowMat);
+    archGlow.position.set(0, 1.45, -9.78);
+    group.add(archGlow);
+    this.entranceSpillMat = owned(new MeshBasicMaterial({
+      color: '#59d8ff', transparent: true, opacity: 0,
+      depthWrite: false, blending: AdditiveBlending,
+    }));
+    const floorSpill = new Mesh(new PlaneGeometry(2.1, 4.6), this.entranceSpillMat);
+    floorSpill.rotation.x = -Math.PI / 2;
+    floorSpill.position.set(0, 0.06, -7.6);
+    group.add(floorSpill);
+    const tunnelSpill = new Mesh(new PlaneGeometry(1.5, 3.6), this.entranceSpillMat);
+    tunnelSpill.rotation.x = -Math.PI / 2;
+    tunnelSpill.position.set(0, 0.05, -3.9);
+    group.add(tunnelSpill);
+    this.staticEntities.push(this.world.createTransformEntity(group));
+  }
+
+  /* ---------------------------------------------------------------- */
   /* Particles                                                         */
   /* ---------------------------------------------------------------- */
 
@@ -1299,6 +1398,8 @@ export class DungeonScene {
       blending: AdditiveBlending,
       sizeAttenuation: true,
     });
+    material.userData.owned = true;
+    this.particleMat = material;
     this.particles = new Points(geometry, material);
     this.particles.frustumCulled = false;
     this.particleGroup = new Group();
@@ -1338,7 +1439,7 @@ export class DungeonScene {
       for (let iz = 0; iz < 4; iz++) {
         const checker = (ix + iz) % 2 === 0;
         batch.add(
-          checker ? floorMat : mats.stoneDark,
+          checker ? floorMat : mats.rockDark,
           -1.5 + ix,
           -0.25,
           -1.5 + iz,
@@ -1367,7 +1468,7 @@ export class DungeonScene {
         const isDoorCell = side.door && (i === 1 || i === 2);
         for (let level = 0; level < WALL_HEIGHT; level++) {
           if (isDoorCell && (level < 2 || isArchSide)) continue;
-          const mat = rng() < 0.14 ? mats.stoneDark : wallMat;
+          const mat = rng() < 0.14 ? mats.rockDark : wallMat;
           const x = side.dx !== 0 ? side.dx * 1.82 : along;
           const z = side.dz !== 0 ? side.dz * 1.82 : along;
           batch.add(
@@ -1381,7 +1482,7 @@ export class DungeonScene {
           );
         }
       }
-      // Door frame posts (the entrance arch gets stone pillars instead).
+      // Door frame posts (the entrance arch gets rock pillars instead).
       if (side.door && !isArchSide) {
         for (const s of [-1.05, 1.05]) {
           const x = side.dx !== 0 ? side.dx * 1.82 : s;
@@ -1464,7 +1565,7 @@ export class DungeonScene {
       [-1.55, 1.55],
       [1.55, 1.55],
     ] as const) {
-      group.add(voxelBox(mats.stoneDark, 0.34, 0.72, 0.34, x, 0.36, z));
+      group.add(voxelBox(mats.rockDark, 0.34, 0.72, 0.34, x, 0.36, z));
       group.add(voxelBox(mats.iron, 0.4, 0.16, 0.4, x, 0.8, z));
       group.add(
         voxelBox(
@@ -1504,7 +1605,7 @@ export class DungeonScene {
     const count = Math.min(room.traps, spots.length);
     for (let i = 0; i < count; i++) {
       const [x, z] = spots[i];
-      group.add(voxelBox(mats.stoneDark, 0.8, 0.09, 0.8, x, 0.05, z));
+      group.add(voxelBox(mats.rockDark, 0.8, 0.09, 0.8, x, 0.05, z));
       group.add(
         voxelBox(
           colorMaterial('#d93b4d', { basic: true }),
@@ -1552,12 +1653,12 @@ export class DungeonScene {
     const mats = getVoxelMaterials();
     const earthGroup = new Group();
     earthGroup.add(voxelBox(mats.dirt, 3.55, 2.4, 3.55, 0, 1.2, 0));
-    earthGroup.add(voxelBox(mats.stoneDark, 3.2, 0.5, 3.2, 0, 2.55, 0));
+    earthGroup.add(voxelBox(mats.rockDark, 3.2, 0.5, 3.2, 0, 2.55, 0));
     for (let i = 0; i < 16; i++) {
       const s = 0.18 + rng() * 0.34;
       earthGroup.add(
         voxelBox(
-          rng() < 0.5 ? mats.dirt : mats.stone,
+          rng() < 0.5 ? mats.dirt : mats.rock,
           s,
           s * 0.75,
           s,
@@ -1620,15 +1721,15 @@ export class DungeonScene {
   ): void {
     const mats = getVoxelMaterials();
 
-    // Gate arch: stone pillars + lintel + keystone over the open mouth.
+    // Gate arch: rock pillars + lintel + key block over the open mouth.
     for (const x of [-1.12, 1.12]) {
-      group.add(voxelBox(mats.stone, 0.44, 3.1, 0.5, x, 1.55, -1.82));
-      group.add(voxelBox(mats.stoneDark, 0.58, 0.3, 0.62, x, 0.15, -1.82));
-      group.add(voxelBox(mats.stoneDark, 0.58, 0.28, 0.62, x, 3.0, -1.82));
+      group.add(voxelBox(mats.rock, 0.44, 3.1, 0.5, x, 1.55, -1.82));
+      group.add(voxelBox(mats.rockDark, 0.58, 0.3, 0.62, x, 0.15, -1.82));
+      group.add(voxelBox(mats.rockDark, 0.58, 0.28, 0.62, x, 3.0, -1.82));
       group.add(voxelBox(mats.runes, 0.2, 0.5, 0.06, x, 2.2, -1.55));
     }
-    group.add(voxelBox(mats.stone, 2.9, 0.5, 0.55, 0, 3.32, -1.82));
-    group.add(voxelBox(mats.stoneDark, 0.5, 0.72, 0.6, 0, 3.28, -1.82));
+    group.add(voxelBox(mats.rock, 2.9, 0.5, 0.55, 0, 3.32, -1.82));
+    group.add(voxelBox(mats.rockDark, 0.5, 0.72, 0.6, 0, 3.28, -1.82));
     group.add(
       voxelBox(colorMaterial('#7fe7ff', { basic: true }), 0.2, 0.2, 0.1, 0, 3.28, -1.5, Math.PI / 4),
     );
@@ -1641,7 +1742,7 @@ export class DungeonScene {
     for (let i = 0; i < steps; i++) {
       const topY = 0.22 * (i + 1);
       const z = -2.2 - i * 0.42;
-      group.add(voxelBox(i % 2 ? mats.stone : mats.stoneDark, 2.1, topY, 0.46, 0, topY / 2, z));
+      group.add(voxelBox(i % 2 ? mats.rock : mats.rockDark, 2.1, topY, 0.46, 0, topY / 2, z));
       // Dirt/grass retaining banks flanking the stair cut.
       for (const x of [-1.55, 1.55]) {
         group.add(voxelBox(mats.dirt, 1.0, topY + 0.5, 0.46, x, (topY + 0.5) / 2, z));
@@ -1681,7 +1782,7 @@ export class DungeonScene {
       [1.8, -5.9, 0.65],
       [-3.1, -7.6, 0.8],
     ] as const) {
-      group.add(voxelBox(mats.stone, s, s * 0.7, s, x, topY + s * 0.3, z, rng()));
+      group.add(voxelBox(mats.rock, s, s * 0.7, s, x, topY + s * 0.3, z, rng()));
     }
 
     // Daylight backdrop: painted sky plane (fog-exempt so it stays bright).
@@ -1730,7 +1831,7 @@ export class DungeonScene {
         const s = 0.14 + rng() * 0.3;
         group.add(
           voxelBox(
-            rng() < 0.5 ? mats.stone : mats.stoneDark,
+            rng() < 0.5 ? mats.rock : mats.rockDark,
             s,
             s * 0.7,
             s,
@@ -1750,7 +1851,7 @@ export class DungeonScene {
     switch (discovery) {
       case 'minerals': {
         const cluster = (x: number, z: number, color: string, s: number): void => {
-          group.add(voxelBox(mats.stoneDark, 0.7 * s, 0.3 * s, 0.7 * s, x, 0.15 * s, z));
+          group.add(voxelBox(mats.rockDark, 0.7 * s, 0.3 * s, 0.7 * s, x, 0.15 * s, z));
           for (const [dx, dz, h] of [
             [0, 0, 1.05],
             [0.24, 0.14, 0.7],
@@ -1785,9 +1886,9 @@ export class DungeonScene {
       }
       case 'ancient_ruins': {
         const column = (x: number, z: number, h: number): void => {
-          group.add(voxelBox(mats.stone, 0.56, 0.24, 0.56, x, 0.12, z));
+          group.add(voxelBox(mats.rock, 0.56, 0.24, 0.56, x, 0.12, z));
           group.add(voxelBox(mats.mossy, 0.44, h, 0.44, x, 0.24 + h / 2, z));
-          group.add(voxelBox(mats.stone, 0.56, 0.2, 0.56, x, 0.34 + h, z));
+          group.add(voxelBox(mats.rock, 0.56, 0.2, 0.56, x, 0.34 + h, z));
         };
         column(-1.35, -1.35, 1.7);
         column(1.35, -1.35, 0.75);
@@ -1802,7 +1903,7 @@ export class DungeonScene {
         const tablet = voxelBox(mats.runes, 0.8, 1.25, 0.14, 1.5, 0.62, 0.3);
         tablet.rotation.z = -0.16;
         group.add(tablet);
-        group.add(voxelBox(mats.stoneDark, 0.95, 0.18, 0.4, 1.45, 0.09, 0.3));
+        group.add(voxelBox(mats.rockDark, 0.95, 0.18, 0.4, 1.45, 0.09, 0.3));
         rubble(8);
         break;
       }
@@ -1810,7 +1911,7 @@ export class DungeonScene {
         banner(-1.05, -1.58, '#8a1622');
         banner(1.05, -1.58, '#8a1622');
         // Rival core shard hovering over a cracked pedestal.
-        group.add(voxelBox(mats.stoneDark, 0.85, 0.55, 0.85, 0, 0.28, -1.15));
+        group.add(voxelBox(mats.rockDark, 0.85, 0.55, 0.85, 0, 0.28, -1.15));
         group.add(
           voxelBox(
             colorMaterial('#ff2233', { basic: true, transparent: true, opacity: 0.5 }),
@@ -1928,8 +2029,8 @@ export class DungeonScene {
         break;
       }
       case 'buried_relic': {
-        group.add(voxelBox(mats.stoneDark, 0.9, 0.24, 0.9, 0, 0.12, -1.2));
-        group.add(voxelBox(mats.stone, 0.58, 0.72, 0.58, 0, 0.6, -1.2));
+        group.add(voxelBox(mats.rockDark, 0.9, 0.24, 0.9, 0, 0.12, -1.2));
+        group.add(voxelBox(mats.rock, 0.58, 0.72, 0.58, 0, 0.6, -1.2));
         group.add(
           voxelBox(
             colorMaterial('#ffe98a', { basic: true, transparent: true, opacity: 0.45 }),
@@ -2018,7 +2119,7 @@ export class DungeonScene {
         const s = 0.14 + rng() * 0.3;
         group.add(
           voxelBox(
-            rng() < 0.5 ? mats.stone : mats.stoneDark,
+            rng() < 0.5 ? mats.rock : mats.rockDark,
             s,
             s * 0.7,
             s,
@@ -2030,7 +2131,7 @@ export class DungeonScene {
         );
       }
     };
-    const pillars = (matKey: VoxelMaterialKey = 'stone'): void => {
+    const pillars = (matKey: VoxelMaterialKey = 'rock'): void => {
       for (const [x, z] of [
         [-1.45, -1.45],
         [1.45, -1.45],
@@ -2038,7 +2139,7 @@ export class DungeonScene {
         [1.45, 1.45],
       ] as const) {
         group.add(voxelBox(mats[matKey], 0.42, WALL_HEIGHT, 0.42, x, WALL_HEIGHT / 2, z));
-        group.add(voxelBox(mats.stoneDark, 0.56, 0.22, 0.56, x, WALL_HEIGHT - 0.1, z));
+        group.add(voxelBox(mats.rockDark, 0.56, 0.22, 0.56, x, WALL_HEIGHT - 0.1, z));
       }
     };
 
@@ -2050,34 +2151,34 @@ export class DungeonScene {
       case 'core_chamber': {
         pillars('runes');
         // Pedestal + steps at local (0,-1.4) == world CORE_POS xz.
-        group.add(voxelBox(mats.stoneDark, 1.5, 0.22, 1.5, 0, 0.11, -1.4));
-        group.add(voxelBox(mats.stone, 1.05, 0.5, 1.05, 0, 0.47, -1.4));
+        group.add(voxelBox(mats.rockDark, 1.5, 0.22, 1.5, 0, 0.11, -1.4));
+        group.add(voxelBox(mats.rock, 1.05, 0.5, 1.05, 0, 0.47, -1.4));
         group.add(voxelBox(mats.runes, 0.72, 0.42, 0.72, 0, 0.93, -1.4));
-        const orbGroup = new Group();
-        orbGroup.position.set(0, CORE_POS.y, -1.4);
-        const orb = voxelSphere(
-          colorMaterial('#7fe7ff', { basic: true, transparent: true, opacity: 0.5 }),
-          0.31,
-          0,
-          0,
-          0,
-        );
-        orbGroup.add(orb);
+        const glowGroup = new Group();
+        glowGroup.position.set(0, CORE_POS.y, -1.4);
+        // Dedicated material: emission drives its opacity in update().
+        const glowMat = new MeshBasicMaterial({
+          color: '#7fe7ff', transparent: true, opacity: 0.5, depthWrite: false,
+        });
+        glowMat.userData.owned = true;
+        const glowMesh = voxelSphere(glowMat, 0.31, 0, 0, 0);
+        glowGroup.add(glowMesh);
         const crystal = new Mesh(
           new IcosahedronGeometry(0.2, 0),
           colorMaterial('#d8fbff', { basic: true }),
         );
-        orbGroup.add(crystal);
-        this.coreOrb = orb;
+        glowGroup.add(crystal);
+        this.coreGlow = glowMesh;
+        this.coreGlowMat = glowMat;
         this.coreRoomId = room.id;
         this.coreCrystal = crystal;
         if (wantLight()) {
           lights++;
           this.coreLight = new PointLight('#59d8ff', 14, 11, 1.7);
           this.coreLight.castShadow = false;
-          orbGroup.add(this.coreLight);
+          glowGroup.add(this.coreLight);
         }
-        group.add(orbGroup);
+        group.add(glowGroup);
         // Rotating rune ring around the pedestal.
         const ring = new Group();
         ring.position.set(0, 0.06, -1.4);
@@ -2227,7 +2328,7 @@ export class DungeonScene {
         break;
       }
       case 'torchlit_hall': {
-        pillars('torchStone');
+        pillars('torchRock');
         // Red carpet down the middle.
         for (let i = 0; i < 4; i++) {
           group.add(voxelBox(colorMaterial('#7a2436'), 1.1, 0.05, 0.96, 0, 0.03, -1.5 + i));
@@ -2276,7 +2377,7 @@ export class DungeonScene {
           [-0.2, 1.0],
           [1.0, -1.1],
         ] as const) {
-          group.add(voxelBox(mats.stoneDark, 0.85, 0.09, 0.85, x, 0.05, z));
+          group.add(voxelBox(mats.rockDark, 0.85, 0.09, 0.85, x, 0.05, z));
           group.add(voxelBox(colorMaterial('#d93b4d', { basic: true }), 0.3, 0.11, 0.3, x, 0.06, z, Math.PI / 4));
         }
         // Spike strips (some sprung).
@@ -2419,7 +2520,7 @@ export class DungeonScene {
       }
       case 'runic_chamber': {
         pillars('runes');
-        // Floor rune ring + orbiting rune stones.
+        // Floor rune ring (flat trim only — no floating rune blocks).
         const ring = new Group();
         ring.position.set(0, 0.05, 0);
         for (let i = 0; i < 16; i++) {
@@ -2428,20 +2529,12 @@ export class DungeonScene {
         }
         group.add(ring);
         this.spinners.push({ roomId: room.id, obj: ring, speed: -0.18 });
-        const orbit = new Group();
-        orbit.position.set(0, 1.7, 0);
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2;
-          orbit.add(voxelBox(mats.runes, 0.24, 0.36, 0.12, Math.cos(a) * 1.05, Math.sin(a * 3) * 0.18, Math.sin(a) * 1.05, -a));
-        }
-        group.add(orbit);
-        this.spinners.push({ roomId: room.id, obj: orbit, speed: 0.45 });
         // Obelisks.
         for (const [x, z] of [
           [-1.35, 0],
           [1.35, 0],
         ] as const) {
-          group.add(voxelBox(mats.stoneDark, 0.4, 1.5, 0.4, x, 0.75, z));
+          group.add(voxelBox(mats.rockDark, 0.4, 1.5, 0.4, x, 0.75, z));
           const tip = voxelCone(mats.runes, 0.3, 0.5, x, 1.75, z);
           group.add(tip);
         }
@@ -2532,10 +2625,10 @@ function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Materia
       return mats.fungus;
     case 'torchlit_hall':
     case 'treasure_vault':
-      return mats.torchStone;
+      return mats.torchRock;
     case 'runic_chamber':
     case 'core_chamber':
-      return mats.stoneDark;
+      return mats.rockDark;
     default:
       return mats.floor;
   }
@@ -2549,15 +2642,15 @@ function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material
       return mats.fungus;
     case 'torchlit_hall':
     case 'treasure_vault':
-      return mats.torchStone;
+      return mats.torchRock;
     case 'starter_tunnel':
     case 'corridor':
     case 'spawner_den':
-      return mats.stoneDark;
+      return mats.rockDark;
     case 'runic_chamber':
       return mats.runes;
     default:
-      return mats.stone;
+      return mats.rock;
   }
 }
 

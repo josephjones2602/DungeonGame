@@ -367,7 +367,7 @@ describe('attuned passives', () => {
 
 describe('resonant verbs', () => {
   it('vertical awareness unlocks at Resonant, works, and cools down', () => {
-    const engine = createGameEngine({ seed: 7 });
+    const engine = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     expect(engine.useResonanceVerb('vertical_awareness').ok).toBe(false);
     feed(engine, ceilingGaze, 140);
     const state = engine.getState();
@@ -384,7 +384,7 @@ describe('resonant verbs', () => {
   });
 
   it('gatekeeper cycles open -> tolled -> locked -> open with expiry', () => {
-    const engine = createGameEngine({ seed: 7 });
+    const engine = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     feed(engine, { roomKind: 'entrance', pos: { x: 0, z: -2 } }, 220);
     expect(engine.getState().resonance.unlockedVerbs).toContain('gatekeeper');
     expect(engine.useResonanceVerb('gatekeeper').ok).toBe(true);
@@ -407,19 +407,19 @@ describe('resonant verbs', () => {
   });
 
   it('mycelial sight sets the sight window; rock kinship raises a golem; shockwave thumps', () => {
-    const fungal = createGameEngine({ seed: 7 });
+    const fungal = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     feed(fungal, { interactedTags: ['mushrooms'] }, 45, 0.5);
     expect(fungal.getState().resonance.unlockedVerbs).toContain('mycelial_sight');
     expect(fungal.useResonanceVerb('mycelial_sight').ok).toBe(true);
     expect(fungal.getState().resonance.mycelialSightUntil)
       .toBeGreaterThan(fungal.getState().time + 30);
 
-    const rocky = createGameEngine({ seed: 7 });
+    const rocky = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     feed(rocky, { interactedTags: ['loose_rocks'] }, 45, 0.5);
     expect(rocky.useResonanceVerb('rock_kinship').ok).toBe(true);
     expect(rocky.getState().monsters.some((m) => m.name === 'Gravel Golem' && m.alive)).toBe(true);
 
-    const bouncy = createGameEngine({ seed: 7 });
+    const bouncy = createGameEngine({ seed: 7, initialOverrides: { mana: 200 } });
     feed(bouncy, { events: ['jump'], height: 2 }, 50, 0.5);
     expect(bouncy.getState().resonance.unlockedVerbs).toContain('kinetic_shockwave');
     const thump = bouncy.useResonanceVerb('kinetic_shockwave');
@@ -448,7 +448,16 @@ describe('obsessed mutations and emergent combo', () => {
   });
 
   it('jumping + fungal + rocks surfaces and yields Bouncing Spore-Boulders', () => {
-    const engine = createGameEngine({ seed: 7 });
+    // Fixture grants the combo's elements as already discovered; the
+    // discovery gating itself is covered in tests/redesign.test.ts.
+    const engine = createGameEngine({
+      seed: 7,
+      initialOverrides: {
+        mana: 200,
+        dp: 100,
+        discoveredElements: ['explosive_spore', 'iron', 'slime_core'],
+      },
+    });
     feed(engine, { events: ['jump'], height: 2 }, 8, 0.5);
     feed(engine, { interactedTags: ['mushrooms'] }, 8, 0.5);
     feed(engine, { interactedTags: ['loose_rocks'] }, 8, 0.5);
