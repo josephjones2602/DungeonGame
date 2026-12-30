@@ -413,7 +413,9 @@ describe('guild inspector', () => {
     state = engine.getState();
     expect(state.guild.enforcementActive).toBe(true);
     const team = state.intruders.filter((i) => i.isEnforcement && i.alive);
-    expect(team).toHaveLength(5);
+    // Reputation-scaled severity: envoy-harm craters standing, so the
+    // team is bigger than the 5-enforcer baseline.
+    expect(team.length).toBeGreaterThanOrEqual(5);
     expect(team[0].hp).toBeGreaterThan(80); // boss-tier
 
     // She leaves; she never comes again.
@@ -468,9 +470,12 @@ describe('guild rule enforcement', () => {
     // Defenders ready before the Concord comes: skeletons in the tunnel
     // and core, traps in the tunnel. The gate is locked so no random
     // party joins the fight (enforcement carries brass keys).
-    for (let i = 0; i < 8; i++)
+    // Enforcement has roles now (tank taunt, rogue disarm, armor), so
+    // the old 14-skeleton defense no longer suffices — bring more.
+    for (let i = 0; i < 12; i++)
       expect(engine.spawnMonster('skeleton', TUNNEL_ROOM_ID).ok).toBe(true);
-    for (let i = 0; i < 6; i++) expect(engine.spawnMonster('skeleton', CORE_ROOM_ID).ok).toBe(true);
+    for (let i = 0; i < 10; i++)
+      expect(engine.spawnMonster('skeleton', CORE_ROOM_ID).ok).toBe(true);
     for (let i = 0; i < 3; i++) expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
     expect(engine.manipulate({ kind: 'gate', action: 'locked' }).ok).toBe(true);
     expect(engine.absorbItem('corpse').ok).toBe(true);
@@ -549,6 +554,10 @@ describe('guild rule enforcement', () => {
       mana: 200,
       dp: 50,
       dungeonDiscovered: true,
+      // The guaranteed first party now arrives during the 190s toll;
+      // keep the core alive so the test stays about the toll rule.
+      coreHp: 100000,
+      coreMaxHp: 100000,
       guild: { inspectorVisited: true, rulesKnown: true },
     });
     expect(engine.manipulate({ kind: 'entrance', action: 'tolled' }).ok).toBe(true);
@@ -705,6 +714,7 @@ describe('stat screen model', () => {
       'Discovered',
       'Lore',
       'Story & Guild Rules',
+      'Guild & Standing',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.

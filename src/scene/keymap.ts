@@ -216,6 +216,62 @@ export const KEYMAP: readonly KeyBinding[] = [
     kind: 'action',
   },
   {
+    id: 'save-game',
+    codes: ['KeyP'],
+    display: 'P',
+    label: 'Save',
+    detail: 'the dungeon remembers (autosaves too)',
+    kind: 'action',
+  },
+  {
+    id: 'comfort',
+    codes: ['KeyO'],
+    display: 'O',
+    label: 'Comfort',
+    detail: 'cycle snap turn · vignette · height · labels',
+    kind: 'action',
+  },
+  {
+    id: 'guild-accept',
+    codes: ['KeyH'],
+    display: 'H',
+    label: 'Accept contract',
+    detail: 'take the first guild contract offered',
+    kind: 'action',
+  },
+  {
+    id: 'guild-bribe',
+    codes: ['KeyJ'],
+    display: 'J',
+    label: 'Bribe guild',
+    detail: 'offer 50 DP to make a problem vanish',
+    kind: 'action',
+  },
+  {
+    id: 'guild-impress',
+    codes: ['KeyK'],
+    display: 'K',
+    label: 'Impress guild',
+    detail: 'invite inspection of your standards',
+    kind: 'action',
+  },
+  {
+    id: 'merchant-buy',
+    codes: ['KeyL'],
+    display: 'L',
+    label: 'Buy merchant',
+    detail: 'buy the first merchant offer',
+    kind: 'action',
+  },
+  {
+    id: 'continue-ending',
+    codes: ['KeyY'],
+    display: 'Y',
+    label: 'Dig on',
+    detail: 'continue past the epilogue',
+    kind: 'action',
+  },
+  {
     id: 'pan',
     codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'],
     display: 'WASD / Arrows',
@@ -305,6 +361,7 @@ export const KEY_HINT: string = [
   '[ ] focus floor',
   `${bindingById('designate-boss')?.display} boss room`,
   `${bindingById('build-stair')?.display} stair down`,
+  'P save · O comfort · H/J/K/L guild+merchant · Y dig on past epilogue',
   'click anything to manipulate it',
   'the carved tablet by the Core lists them all',
 ].join(' · ');
@@ -350,7 +407,7 @@ function lineFor(binding: KeyBinding, activeTool?: ToolId): IllustrationLine {
 export function illustrationLines(activeTool?: ToolId): Illustration {
   return {
     title: 'THE CORE REMEMBERS',
-    subtitle: 'Keyboard runes — click anything to manipulate it · Tab/G stat screen',
+    subtitle: 'Keyboard runes · VR: flick stick = tool, hold grip = wheel · Tab/G ledger',
     left: [
       { heading: true, key: '', text: 'TOOLS' },
       ...TOOL_BINDINGS.map((b) => lineFor(b, activeTool)),
@@ -364,7 +421,7 @@ export function illustrationLines(activeTool?: ToolId): Illustration {
       ...KEYMAP.filter((b) => b.kind === 'move').map((b) => lineFor(b, activeTool)),
     ],
     footer:
-      'M whole dungeon · [ ] floors · R shape · B boss room · N stair down · brighter Core, sooner they come',
+      'M whole dungeon · [ ] floors · R shape · B boss · N stair · P save · O comfort · brighter Core, sooner they come',
   };
 }
 

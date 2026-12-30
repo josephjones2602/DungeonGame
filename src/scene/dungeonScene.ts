@@ -79,12 +79,14 @@ import {
   PointsMaterial,
   PokeInteractable,
   Pressed,
+  Quaternion,
   RayInteractable,
   SRGBColorSpace,
   Vector3,
   VisibilityState,
   type World,
 } from '@iwsdk/core';
+import { type ComfortSettings, DEFAULT_SETTINGS, normalizeSettings } from '../game/settings.js';
 import { DISCOVERY_MANA_GATE } from '../game/story.js';
 import type {
   DiscoveryKind,
@@ -94,6 +96,7 @@ import type {
   Room,
   RoomKind,
 } from '../game/types.js';
+import { ambienceParams, DungeonAmbience, type StingerKind } from './ambience.js';
 import { DungeonAudio } from './audio.js';
 import {
   baseFloorOf,
@@ -432,7 +435,18 @@ export class DungeonScene {
   private latestState: GameState | null = null;
   private elapsed = 0;
   private readonly tmpVec = new Vector3();
-  private readonly onFirstGesture = (): void => this.audio.resume();
+  private readonly tmpQuat = new Quaternion();
+  private settings: ComfortSettings = DEFAULT_SETTINGS;
+  private readonly ambience = new DungeonAmbience();
+  private ambienceTimer = 0;
+  private vignetteMesh: Mesh | null = null;
+  private vignetteMat: MeshBasicMaterial | null = null;
+  private vignetteOpacity = 0;
+  private lastPlayerPos: Vector3 | null = null;
+  private readonly onFirstGesture = (): void => {
+    this.audio.resume();
+    this.ambience.start();
+  };
 
   // Floating in-world labels (no external screen).
   private statusLabel: TextSprite | null = null;
@@ -481,7 +495,7 @@ export class DungeonScene {
    * own and cues world events (build/spawn/absorb/death/combo/ending/lock)
    * by diffing state.
    */
-  constructor(world: World, engine: GameEngine, audio?: DungeonAudio) {
+  constructor(world: World, engine: GameEngine, audio?: DungeonAudio, settings?: ComfortSettings) {
     this.world = world;
     this.engine = engine;
     this.audio = audio ?? new DungeonAudio();
@@ -500,11 +514,14 @@ export class DungeonScene {
     ambient.add(dir);
     this.staticEntities.push(world.createTransformEntity(ambient));
 
+    this.settings = normalizeSettings(settings ?? DEFAULT_SETTINGS);
     this.buildParticles();
     this.buildCoreAssembly();
     this.buildEmissionVisuals();
     this.buildResonanceVisuals();
     this.buildLabels();
+    this.buildVignette();
+    this.applySettings(this.settings);
     window.addEventListener('pointerdown', this.onFirstGesture);
 
     this.sync(engine.getState(), false);
@@ -524,6 +541,119 @@ export class DungeonScene {
     this.toastLabel.setText(truncateText(message, 240));
     this.toastLabel.setOpacity(1);
     this.toastUntil = this.elapsed + 4.5;
+  }
+
+  /** Apply comfort settings live: audio, ambience, labels, vignette. */
+  applySettings(settings: ComfortSettings): void {
+    this.settings = normalizeSettings(settings);
+    this.audio.setMuted(this.settings.muted);
+    this.audio.setVolume(this.settings.masterVolume);
+    this.ambience.setMuted(this.settings.muted);
+    this.ambience.setVolume(this.settings.masterVolume);
+    for (const label of [this.statusLabel, this.narrativeLabel, this.toastLabel]) {
+      label?.setScaleFactor(this.settings.labelScale);
+    }
+    if (this.vignetteMesh) this.vignetteMesh.visible = this.settings.vignette;
+  }
+
+  /** Start procedural ambience; call only from a user gesture. */
+  startAmbience(): void {
+    this.audio.resume();
+    this.ambience.start();
+  }
+
+  /** Musical punctuation (arrival horn, boss, inspector, event, save...). */
+  playStinger(kind: StingerKind): void {
+    this.ambience.stinger(kind);
+  }
+
+  /** Head-locked comfort vignette: darkened edges, clear centre. */
+  private buildVignette(): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const grad = ctx.createRadialGradient(128, 128, 52, 128, 128, 150);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.65, 'rgba(0,0,0,0.12)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.92)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    const material = new MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    });
+    material.userData.owned = true;
+    const mesh = new Mesh(new PlaneGeometry(1.15, 0.85), material);
+    mesh.renderOrder = 90;
+    mesh.visible = this.settings.vignette;
+    this.vignetteMesh = mesh;
+    this.vignetteMat = material;
+    this.staticEntities.push(this.world.createTransformEntity(mesh));
+  }
+
+  private updateComfort(dt: number): void {
+    const state = this.latestState;
+    // Ambience parameters at ~4Hz; drip scheduling advances with dt.
+    this.ambienceTimer -= dt;
+    if (state && this.ambienceTimer <= 0) {
+      this.ambienceTimer = 0.25;
+      const coreRoom = state.rooms.find((r) => r.id === state.coreRoomId);
+      const eventActive = state.guild.inspectorPresent
+        ? 'inspector'
+        : state.guild.enforcementActive
+          ? 'enforcement'
+          : state.worldEvents.activeKind;
+      this.ambience.update(
+        ambienceParams({
+          emission: this.emission,
+          dungeonLevel: state.dungeonLevel,
+          intrudersInside: state.intruders.filter((i) => i.alive && !i.isVisitor).length,
+          bossAlive: state.monsters.some((m) => m.alive && (m.boss || m.isFloorBoss)),
+          eventActive,
+          roomTheme: state.bossGate.bossTheme ?? coreRoom?.kind ?? null,
+        }),
+        0.25,
+      );
+    }
+    // Vignette follows the head/camera; opacity rises while the rig moves.
+    if (this.vignetteMesh && this.vignetteMat) {
+      const worldAny = this.world as unknown as {
+        player: {
+          position: Vector3;
+          head?: {
+            getWorldPosition(v: Vector3): Vector3;
+            getWorldQuaternion(q: Quaternion): Quaternion;
+          };
+        };
+        camera?: {
+          getWorldPosition(v: Vector3): Vector3;
+          getWorldQuaternion(q: Quaternion): Quaternion;
+        };
+      };
+      const head = worldAny.player.head ?? worldAny.camera;
+      const pos = this.world.player.position;
+      const speed = this.lastPlayerPos && dt > 0 ? pos.distanceTo(this.lastPlayerPos) / dt : 0;
+      if (!this.lastPlayerPos) this.lastPlayerPos = pos.clone();
+      else this.lastPlayerPos.copy(pos);
+      const target = this.settings.vignette ? (speed > 0.25 ? 0.72 : 0.18) : 0;
+      this.vignetteOpacity += (target - this.vignetteOpacity) * Math.min(1, dt * 6);
+      this.vignetteMat.opacity = this.vignetteOpacity;
+      this.vignetteMesh.visible = this.settings.vignette && this.vignetteOpacity > 0.01;
+      if (head && this.vignetteMesh.visible) {
+        head.getWorldPosition(this.tmpVec);
+        head.getWorldQuaternion(this.tmpQuat);
+        const forward = new Vector3(0, 0, -1).applyQuaternion(this.tmpQuat);
+        this.vignetteMesh.position.copy(this.tmpVec).addScaledVector(forward, 0.55);
+        this.vignetteMesh.quaternion.copy(this.tmpQuat);
+      }
+    }
   }
 
   /** Animated Core room centre (world). Controls anchor tablet/stat UI here. */
@@ -592,6 +722,8 @@ export class DungeonScene {
     if (this.disposed) return;
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
+    this.updateComfort(dt);
+    const flashDamp = this.settings.reducedFlashing ? 0.25 : 1;
 
     // Core migration: arc from the old room to the new back room over
     // ~2.2s with a fading mote trail. The player never moves with it.
@@ -658,14 +790,16 @@ export class DungeonScene {
     if (this.coreGlow && this.coreLight) {
       const boost =
         time < this.corePulseUntil
-          ? Math.sin(Math.min(1, (this.corePulseUntil - time) / 1.2) * Math.PI) * 0.35
+          ? Math.sin(Math.min(1, (this.corePulseUntil - time) / 1.2) * Math.PI) * 0.35 * flashDamp
           : 0;
       const pulse =
         (0.82 + glow * 0.3) *
-        (1 + Math.sin(time * 2.4) * (0.05 + glow * 0.06 + this.resJumping * 0.05) + boost);
+        (1 +
+          Math.sin(time * 2.4) * (0.05 + glow * 0.06 + this.resJumping * 0.05) * flashDamp +
+          boost);
       this.coreGlow.scale.setScalar(this.coreGlowBaseScale * pulse);
       this.coreLight.intensity =
-        4.5 + glow * 16 + Math.sin(time * 2.4) * (1 + glow * 3) + boost * 22;
+        4.5 + glow * 16 + Math.sin(time * 2.4) * (1 + glow * 3) * flashDamp + boost * 22;
       this.coreLight.distance = 10 + glow * 9;
     }
     if (this.coreGlowMat) this.coreGlowMat.opacity = 0.22 + glow * 0.58;
@@ -674,9 +808,12 @@ export class DungeonScene {
     if (this.entranceGlowMat) {
       const flash =
         time < this.entranceFlashUntil
-          ? 0.75 * Math.max(0, (this.entranceFlashUntil - time) / 2.5)
+          ? 0.75 * Math.max(0, (this.entranceFlashUntil - time) / 2.5) * flashDamp
           : 0;
-      this.entranceGlowMat.opacity = Math.max(glow * (0.3 + 0.07 * Math.sin(time * 2.1)), flash);
+      this.entranceGlowMat.opacity = Math.max(
+        glow * (0.3 + 0.07 * Math.sin(time * 2.1) * flashDamp),
+        flash,
+      );
     }
     if (this.entranceSpillMat) {
       this.entranceSpillMat.opacity = glow * (0.34 + 0.06 * Math.sin(time * 1.7 + 1.3));
@@ -689,7 +826,11 @@ export class DungeonScene {
     // Torch / brazier flames.
     for (const flame of this.flames) {
       const flicker =
-        0.82 + 0.28 * Math.sin(time * 11 + flame.phase) * Math.sin(time * 5.3 + flame.phase * 2);
+        0.82 +
+        0.28 *
+          flashDamp *
+          Math.sin(time * 11 + flame.phase) *
+          Math.sin(time * 5.3 + flame.phase * 2);
       const grow = 1 + this.resTorch * 0.45;
       flame.mesh.scale.y = flame.baseScaleY * flicker * grow;
       flame.mesh.scale.x = flame.mesh.scale.z =
@@ -780,7 +921,7 @@ export class DungeonScene {
     // Sealed / contested trim pulse.
     for (const room of this.rooms.values()) {
       if (room.pulseMat) {
-        room.pulseMat.opacity = room.pulseBase * (0.72 + 0.28 * Math.sin(time * 3.4));
+        room.pulseMat.opacity = room.pulseBase * (0.72 + 0.28 * flashDamp * Math.sin(time * 3.4));
       }
     }
 
@@ -891,7 +1032,7 @@ export class DungeonScene {
             );
           }
         }
-        const pulse = 1 + Math.sin(time * 4 + marker.group.position.x) * 0.12;
+        const pulse = 1 + Math.sin(time * 4 + marker.group.position.x) * 0.12 * flashDamp;
         marker.group.scale.set(pulse, 1, pulse);
       }
     }
@@ -922,6 +1063,7 @@ export class DungeonScene {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribe();
+    this.ambience.stop();
     window.removeEventListener('pointerdown', this.onFirstGesture);
     for (const room of this.rooms.values()) this.destroyVisual(room.entity, room.group);
     for (const c of this.creatures.values()) this.destroyVisual(c.entity, c.group);
@@ -999,6 +1141,7 @@ export class DungeonScene {
         y: this.corePos.y,
         z: this.corePos.z,
       });
+      this.ambience.stinger('levelup');
       this.showToast(
         `⬆ Dungeon level ${level} — the deep places stir, and stronger parties will come.`,
       );
@@ -1075,21 +1218,27 @@ export class DungeonScene {
     if (next.stats.kills > prev.stats.kills) this.audio.playCue('death');
     if (next.coreHp < prev.coreHp)
       this.audio.playCue('hit', { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
-    if (next.ending && !prev.ending) this.audio.playCue('ending');
+    if (next.ending && !prev.ending) {
+      this.audio.playCue('ending');
+      this.ambience.stinger('event');
+    }
     // Contract beats: discovery moment, inspector, enforcement, chapter.
     const prevC = contractOf(prev);
     const nextC = contractOf(next);
     if (nextC.dungeonDiscovered && !prevC.dungeonDiscovered) {
       this.entranceFlashUntil = this.elapsed + 2.5;
       this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.ambience.stinger('horn');
       this.showToast('A distant horn. Light spills from your entrance — you have been discovered.');
     }
     if (nextC.guild?.inspectorPresent && !prevC.guild?.inspectorPresent) {
       this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.ambience.stinger('inspector');
       this.showToast('⚖ The Guild Inspector has come to lay out the rules.');
     }
     if (nextC.guild?.enforcementActive && !prevC.guild?.enforcementActive) {
       this.audio.playCue('horn', { x: 0, y: 3, z: -2 * CELL_SIZE });
+      this.ambience.stinger('boss');
       this.showToast('⚔ Guild enforcement: an elite party comes to destroy the dungeon.');
     }
     if (
@@ -1195,6 +1344,13 @@ export class DungeonScene {
         if (/lock|seal/.test(kind)) cue = 'hit';
         else if (/arriv/.test(kind)) cue = 'death';
       }
+      if (/arrival|party_arrived/.test(event.type)) this.ambience.stinger('horn');
+      else if (/boss/.test(event.type)) this.ambience.stinger('boss');
+      else if (
+        /world_event|merchant|festival|earthquake|mana_storm|pilgrim|rival_raid/.test(event.type)
+      )
+        this.ambience.stinger('event');
+      else if (/save_loaded/.test(event.type)) this.ambience.stinger('save');
       if (cue && cuesPlayed < 3) {
         this.audio.playCue(cue, at);
         cuesPlayed++;

@@ -192,6 +192,7 @@ export class DungeonAudio {
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
+  private volume = 0.8;
   private unavailable = false;
 
   // Intentionally lazy: creating an AudioContext before a user gesture
@@ -207,8 +208,22 @@ export class DungeonAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.applyMasterGain();
+  }
+
+  /** Master volume 0..1 (comfort setting), independent of mute. */
+  setVolume(volume: number): void {
+    this.volume = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0.8));
+    this.applyMasterGain();
+  }
+
+  private applyMasterGain(): void {
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(
+        this.muted ? 0 : 0.55 * (this.volume / 0.8),
+        this.ctx.currentTime,
+        0.03,
+      );
     }
   }
 
@@ -297,7 +312,7 @@ export class DungeonAudio {
       return null;
     }
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.55;
+    this.master.gain.value = this.muted ? 0 : 0.55 * (this.volume / 0.8);
     // Gentle limiter-ish safety so stacked cues don't clip harshly.
     const compressor = this.ctx.createDynamicsCompressor();
     compressor.threshold.value = -18;

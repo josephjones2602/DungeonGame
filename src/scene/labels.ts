@@ -30,6 +30,8 @@ export interface TextSpriteOptions {
    */
   depthTest?: boolean;
   opacity?: number;
+  /** Comfort label-size multiplier; can be changed live. */
+  scaleFactor?: number;
 }
 
 const FONT_PX = 46;
@@ -87,6 +89,7 @@ export class TextSprite {
   > &
     TextSpriteOptions;
   private currentText: string | null = null;
+  private scaleFactor = 1;
   private disposed = false;
 
   constructor(text: string, options: TextSpriteOptions = {}) {
@@ -114,6 +117,7 @@ export class TextSprite {
       depthTest: options.depthTest ?? true,
       depthWrite: false,
     });
+    this.scaleFactor = Math.min(2, Math.max(0.5, options.scaleFactor ?? 1));
     this.sprite = new Sprite(this.material);
     if (options.depthTest === false) this.sprite.renderOrder = 50;
     // Lets generic scene teardown dispose labels without knowing the class.
@@ -163,15 +167,27 @@ export class TextSprite {
     this.texture.needsUpdate = true;
 
     // Scale: one canvas line == lineHeight metres, shrink if too wide.
-    let scaleY = (height / LINE_PX) * this.opts.lineHeight;
+    // Comfort scaleFactor multiplies both line height and width cap.
+    let scaleY = (height / LINE_PX) * this.opts.lineHeight * this.scaleFactor;
     let scaleX = scaleY * (width / height);
-    if (scaleX > this.opts.maxWorldWidth) {
-      const shrink = this.opts.maxWorldWidth / scaleX;
+    const maxWidth = this.opts.maxWorldWidth * this.scaleFactor;
+    if (scaleX > maxWidth) {
+      const shrink = maxWidth / scaleX;
       scaleX *= shrink;
       scaleY *= shrink;
     }
     this.sprite.scale.set(scaleX, scaleY, 1);
     return true;
+  }
+
+  /** Live comfort label-size change; redraws current text at new scale. */
+  setScaleFactor(factor: number): void {
+    const next = Math.min(2, Math.max(0.5, Number.isFinite(factor) ? factor : 1));
+    if (next === this.scaleFactor) return;
+    this.scaleFactor = next;
+    const text = this.currentText;
+    this.currentText = null;
+    if (text !== null) this.setText(text);
   }
 
   setOpacity(opacity: number): void {

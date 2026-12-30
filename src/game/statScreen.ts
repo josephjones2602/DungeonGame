@@ -15,7 +15,9 @@
 import { COMBINE_ELEMENTS } from './catalog';
 import { CHARACTERS } from './data';
 import { DISCOVERY_LABELS } from './delving';
+import { reputationLabel } from './reputation';
 import { RESONANCE_BY_ID, RESONANCE_VERBS } from './resonance';
+import type { ComfortSettings } from './settings';
 import { DISCOVERY_MANA_GATE, GUILD_NAME, GUILD_RULES } from './story';
 import type { GameState } from './types';
 import { AFFINITIES, AFFINITY_LABELS, AFFINITY_THRESHOLD } from './types';
@@ -81,7 +83,9 @@ function namesSection(state: GameState): StatScreenSection {
     lines.push(
       `  ${m.name} the ${titleCase(m.species)}${m.boss ? ' (boss)' : ''}` +
         `${m.faction === 'rival' ? ' [rival]' : ''} — ${Math.ceil(m.hp)}/${m.maxHp} HP, ` +
-        `${m.command ?? 'guard'}, in ${room?.name ?? 'the dark'}, ${m.deeds} deed(s)`,
+        `lvl ${m.level ?? 1}${m.evolutionTitle ? ` ${m.evolutionTitle}` : ''}, ` +
+        `hunger ${Math.round(m.hunger ?? 0)}, ${m.command ?? 'guard'}, ` +
+        `in ${room?.name ?? 'the dark'}, ${m.deeds} deed(s)`,
     );
   }
 
@@ -112,7 +116,7 @@ function namesSection(state: GameState): StatScreenSection {
     for (const m of members) {
       const room = state.rooms.find((r) => r.id === m.roomId);
       lines.push(
-        `    ${m.name} (${m.role}) — ${Math.ceil(m.hp)}/${m.maxHp} HP, ${m.goal}, ` +
+        `    ${m.name} (${m.role}${m.partyRole ? `/${m.partyRole}` : ''}) — ${Math.ceil(m.hp)}/${m.maxHp} HP, ${m.goal}, ` +
           `in ${room?.name ?? 'the dark'}${m.marked ? ', MARKED' : ''}`,
       );
     }
@@ -346,8 +350,74 @@ function storySection(state: GameState): StatScreenSection {
   return { heading: 'Story & Guild Rules', lines };
 }
 
+function guildSection(state: GameState, settings?: ComfortSettings): StatScreenSection {
+  const lines: string[] = [];
+  const rep = state.reputation ?? 0;
+  lines.push(`Guild reputation: ${rep} — ${reputationLabel(rep)}`);
+  lines.push(
+    `Toll income on the books: ${Math.floor(state.tollIncomeTotal ?? 0)} DP · ` +
+      `tourists hosted: ${state.touristsHosted ?? 0} · contracts fulfilled: ${state.contractsCompleted ?? 0}`,
+  );
+  const contracts = (state.contracts ?? []).filter(
+    (c) => c.status === 'offered' || c.status === 'active',
+  );
+  if (contracts.length === 0) {
+    lines.push('Contracts: none on the board (standing and discovery bring offers).');
+  } else {
+    for (const c of contracts) {
+      lines.push(`  [${c.status}] ${c.title} — ${c.progress}/${c.target}, reward ${c.rewardDp} DP`);
+    }
+    lines.push('  Accept/bribe/impress/buy via the flat-page bar or VR wheel (Guild page).');
+  }
+  const memory = state.guildMemory;
+  if (memory && memory.reports > 0) {
+    const known = [
+      ...Object.entries(memory.trapKills).map(([k, v]) => `${k} x${v.toFixed(1)}`),
+      ...Object.entries(memory.monsterKills).map(([k, v]) => `${k} x${v.toFixed(1)}`),
+    ];
+    lines.push(
+      `Guild memory (survivor reports): ${known.length > 0 ? known.join(', ') : 'fading'}` +
+        ' — expect countermeasures.',
+    );
+  }
+  if (state.merchantOffers?.length > 0 && state.time <= state.merchantUntil) {
+    lines.push('Wandering merchant at the entrance:');
+    for (const offer of state.merchantOffers) {
+      lines.push(`  ${offer.label} — ${offer.costDp} DP / ${offer.costMana} mana`);
+    }
+  }
+  if (state.worldEvents?.omenKind) {
+    lines.push(`Omen: something is coming (${state.worldEvents.omenKind.replace(/_/g, ' ')}).`);
+  }
+  if ((state.memorials ?? []).length > 0) {
+    lines.push('Memorials:');
+    for (const line of state.memorials.slice(-5)) lines.push(`  ${line}`);
+  }
+  if (state.legacy) {
+    lines.push(`Legacy: ${state.legacy.label} — ${state.legacy.description}`);
+  }
+  if (state.ending) {
+    lines.push(
+      `Ending reached: ${state.ending}. ${state.epilogue ?? ''} ` +
+        (state.continueAfterEnding
+          ? 'The dungeon digs on past its epilogue.'
+          : 'Continue past the epilogue, or start New Game+ with its legacy.'),
+    );
+  }
+  if (settings) {
+    lines.push(
+      `Comfort: snap turn ${settings.snapTurnDegrees}°, vignette ${settings.vignette ? 'on' : 'off'}, ` +
+        `height ${settings.heightOffsetM.toFixed(2)}m, label scale ${settings.labelScale.toFixed(2)}, ` +
+        `${settings.leftHanded ? 'left' : 'right'}-handed, reduced flashing ${settings.reducedFlashing ? 'on' : 'off'}, ` +
+        `volume ${Math.round(settings.masterVolume * 100)}%${settings.muted ? ' (muted)' : ''}. ` +
+        'Adjust with the Comfort button (flat bar) or VR wheel Comfort page.',
+    );
+  }
+  return { heading: 'Guild & Standing', lines };
+}
+
 /** Build the read-only pull-up stat screen model from authoritative state. */
-export function buildStatScreen(state: GameState): StatScreen {
+export function buildStatScreen(state: GameState, settings?: ComfortSettings): StatScreen {
   return {
     title: 'Dungeon Ledger',
     sections: [
@@ -357,6 +427,7 @@ export function buildStatScreen(state: GameState): StatScreen {
       discoveredSection(state),
       loreSection(state),
       storySection(state),
+      guildSection(state, settings),
     ],
   };
 }

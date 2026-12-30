@@ -584,18 +584,32 @@ describe('validated deltas and endings', () => {
     expect(state.gameOver).toBe(true);
   });
 
-  it('turn 60 and threat 100 produce emergent endings from dominant affinity', () => {
-    const byTurn = initialState();
-    byTurn.turn = 60;
-    byTurn.affinities.Alchemy_Spores = 50;
-    expect(checkEndings(byTurn)).toBe(true);
-    expect(byTurn.ending).toBe('Fungal Hive-Mind');
+  it('endings come from deeds, not the clock: slaughter, institution, ascension', () => {
+    // Old turn/threat triggers are gone (they ended runs at 20 minutes,
+    // before floors/NG+ could matter). Endings now evaluate the run.
+    const quiet = initialState();
+    quiet.turn = 60;
+    quiet.threat = 100;
+    expect(checkEndings(quiet)).toBe(false);
 
-    const byThreat = initialState();
-    byThreat.threat = 100;
-    byThreat.affinities.Dungeon_Ecology = 40;
-    expect(checkEndings(byThreat)).toBe(true);
-    expect(byThreat.ending).toBe('Monster Commonwealth');
+    const bloody = initialState();
+    bloody.killCount = 100;
+    expect(checkEndings(bloody)).toBe(true);
+    expect(bloody.endingId).toBe('slaughterhouse');
+    expect(bloody.gameOver).toBe(false); // epilogue, play may continue
+    expect(bloody.epilogue).toBeTruthy();
+
+    const respectable = initialState();
+    respectable.reputation = 75;
+    respectable.contractsCompleted = 3;
+    expect(checkEndings(respectable)).toBe(true);
+    expect(respectable.endingId).toBe('respectable_institution');
+
+    const ascended = initialState();
+    ascended.floorsUnlocked = 2;
+    ascended.dungeonLevel = 12;
+    expect(checkEndings(ascended)).toBe(true);
+    expect(ascended.endingId).toBe('core_ascension');
   });
 });
 

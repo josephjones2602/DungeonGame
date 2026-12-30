@@ -15,7 +15,8 @@ Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, locomotion
 and grabbing — targeting **Meta Quest 2** in the Quest Browser, with **IWER
 desktop emulation** so the same build plays with mouse and keyboard. There
 is no external control screen and there are no clickable tool widgets: you
-edit the dungeon from inside it, keyboard-first, and **pointing manipulates
+edit the dungeon from inside it — keyboard-first on desktop, full
+controller controls in VR (no keyboard needed) — and **pointing manipulates
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, ghost cells, and
 the rune tablet beside the Core (which lists the keyboard controls; a
@@ -74,26 +75,35 @@ npm install
 npm run dev        # IWSDK dev server (HTTPS) + IWER emulator, opens a browser
 ```
 
-Desktop: open the printed URL. You start inside the bare Core Chamber,
-looking at the Core, the tunnel, and the sunlit entrance beyond, with the
-carved rune tablet beside the pedestal listing every key and a tutorial
-practice alcove to learn in. The world runs continually. Edit from inside,
-keyboard-first (full map below): `1–9` pick a tool, `Q`/`E` cycle its
-selection, click ghost cells to excavate where you choose, and click
-*anything else* to manipulate it (matrix below). `Tab`/`G` pulls up the
-read-only stat screen. A minimal bottom bar holds only Enter VR, a whisper
-text box, voice, mute, pause, AI mode, and reset.
+Desktop: open the printed URL. If a save exists, the dungeon waits paused
+behind a **Continue / New Dungeon** choice in the bottom bar (an autosave
+never overwrites your save before you choose). Otherwise you start inside
+the bare Core Chamber, looking at the Core, the tunnel, and the sunlit
+entrance beyond, with the carved rune tablet beside the pedestal listing
+every key and a tutorial practice alcove to learn in. The world runs
+continually. Edit from inside, keyboard-first (full map below): `1–9` pick
+a tool, `Q`/`E` cycle its selection, click ghost cells to excavate where
+you choose, and click *anything else* to manipulate it (matrix below).
+`Tab`/`G` pulls up the read-only stat screen. The minimal bottom bar holds
+Enter VR, Continue/New Dungeon, whisper text, voice, mute, pause, AI mode,
+Save, Export/Import (save JSON), Comfort, guild actions (Contract, Bribe,
+Impress, Merchant), and — once an ending is reached — Dig On / New Game+.
 
 Quest 2: open the live URL above in Quest Browser and press **Enter VR**
 (or serve the dev server on your LAN — `npm run dev` prints network URLs).
-Quest has no keyboard, so in VR pointing still works with whichever tool
-was last selected on desktop — controller ray (or poke) manipulates
-everything in the matrix below, teleport locomotion, snap turning, and
-grabbable item props you can drag into the Core to absorb them. The stat
-screen pulls up by clicking the rune tablet, or with the **A (right) / X
-(left) controller buttons**; clicking the panel puts it away. Tool
-switching, selection cycling, combine picking, phrase choice, and resonant
-verbs still need a keyboard. There are no VR menus.
+**No keyboard needed in VR.** Flick the dominant thumbstick left/right to
+cycle tools; hold the off-hand grip (≥250ms) to summon the wrist wheel in
+front of you — point + trigger selects, flicking the stick while it is
+open changes page (tools/verbs, discovered elements, phrases, guild,
+comfort), releasing grip closes it. Grip combos: grip+B/Y designate boss
+room, grip+A/X build stair down, grip+thumbstick-click re-roll shape,
+grip+stick up/down shift focus floor. A/X pulls up the stat screen (stick
+up/down pages it while open), B/Y or thumbstick click toggles the
+overview, double-click thumbstick pauses, off-hand stick flick snap-turns
+(comfort setting), tap grip cancels. Pointing/poke still manipulates
+everything in the matrix below, and item props can be grabbed and dragged
+into the Core to absorb them. The one desktop-only path is save-file
+export/import; in VR, autosave + wheel Save cover persistence.
 
 Production build / checks:
 
@@ -101,7 +111,7 @@ Production build / checks:
 npm run build      # vite build -> dist/
 npm run preview    # serve the production build locally
 npm run typecheck  # tsc --noEmit
-npm test           # vitest suite in tests/ (201 tests, 10 files)
+npm test           # vitest suite in tests/
 npm run validate   # data counts/fields: 10 characters, 100 storylets
 npm run lint       # Biome lint (no writes)
 npm run format     # Biome format, writes in place
@@ -158,13 +168,22 @@ and a plain click always does something meaningful.
 | `[` / `PgUp`, `]` / `PgDn` | Shift focus floor up/down (ghosts and digging target the focus floor) |
 | `B` | Designate the pointed room as the boss room (needed before descending) |
 | `N` | Build the stair down from the boss room (once the boss gate is satisfied) |
+| `P` | Save now ("the dungeon remembers"; autosave also runs every ~20s) |
+| `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume |
+| `H` | Accept the first guild contract offered |
+| `J` | Bribe the guild 50 DP |
+| `K` | Impress the guild (invite inspection) |
+| `L` | Buy the first merchant offer |
+| `Y` | Dig on: continue past the epilogue after an ending |
 
 Pressing the current tool's number key again cycles its selection (or
 toggles voice / promotes the best monster). Locked or resting resonant
-verbs answer with a whispered rejection. In VR, pointing/clicking
-everything and grabbing work with the last-selected tool, and the stat
-screen opens from the tablet or A/X; the rest of the table needs a
-keyboard.
+verbs answer with a whispered rejection. In VR the whole table has a
+controller equivalent (see the VR scheme above): tool cycling, the wrist
+wheel for tools/verbs/elements/phrases/guild/comfort, grip combos for
+boss/stair/shape/floor, stick paging on the stat screen, double-click
+pause. Left-handed mode swaps which hand points/flicks and which holds
+the wheel.
 
 ### Click matrix — everything answers a click
 
@@ -198,12 +217,18 @@ It shows the engine's `buildStatScreen(state)` sections — **Combinations**
 (monsters, adventurers by party, characters met), **Abilities**
 (affinities, resonance, verbs), **Discovered** (elements, rooms, delving
 finds, blueprints), **Lore** (plot items dropped by the dead, with the
-party that carried them), and **Story & Guild Rules** (dungeon level,
+party that carried them), **Story & Guild Rules** (dungeon level,
 floors, boss gate, chapter, rules once known, kill count, the 67-mana
-gate). There are **no action buttons**:
-`Q`/`E` pages, `Tab`/`G`/`Esc`/clicking the panel closes it, and all
-actions stay in the dungeon, by clicking things. Opening it checks off
-the tutorial's stat-screen station.
+gate), and **Guild & Standing** (reputation and band, toll income,
+tourists hosted, contracts offered/active/fulfilled, what survivors
+reported to the guild, merchant offers, world-event omens, monster
+memorials, legacy, ending/epilogue, comfort settings). Monster lines
+carry level, evolution title, and hunger; adventurer lines carry party
+role. There are **no action buttons**:
+`Q`/`E` pages (VR: stick up/down), `Tab`/`G`/`Esc`/clicking the panel
+closes it, and all actions stay in the dungeon, by clicking things or
+using the wheel/keys. Opening it checks off the tutorial's stat-screen
+station.
 
 ## How to play
 
@@ -340,9 +365,8 @@ the tutorial's stat-screen station.
   compatibility, cost, and stability; unstable creations can backfire.
 - **Evolve**: seven affinity meters track your focus. Crossing 30 awakens a
   path (new verbs/options); crossing 70 dominates and locks the opposing
-  path. Endings emerge from your affinities, threat, and memory tags —
-  Dread Citadel, Fungal Hive-Mind, Puppet-Master Empire, Ascendant Anomaly,
-  Infamous Trickster's Maze, or a Shattered Core if they break you.
+  path. Endings are deed-based (see Endings + New Game+ below), not a
+  timer: what you killed, spared, hosted, and became decides the epilogue.
 - **Resonate**: the dungeon is watching *you*. Attention is a progression
   currency — where you linger (the entrance, the fungal room, a dark
   corner), what your body does (staring at the ceiling, jumping, crouching
@@ -364,6 +388,87 @@ the tutorial's stat-screen station.
   slowly, leaving permanent scars: you can change who you are mid-run,
   but the dungeon remembers who you were. On desktop, your pan position,
   mouse gaze, crouch (`C`), and jump (`V`) feed the same watching.
+
+- **Save, continue, export**: the full dungeon autosaves to
+  `localStorage` every ~20s and when the tab hides/closes (versioned
+  schema, migration-tolerant: old or hand-edited saves hydrate with
+  defaults; a corrupt save falls back to a fresh dungeon with a notice
+  and the raw payload is backed up, never silently deleted). On load, a
+  saved dungeon waits **paused** behind Continue / New Dungeon. `P`,
+  the VR wheel, or the overlay Save button saves manually ("the dungeon
+  remembers"). Desktop Export downloads the save as JSON and Import
+  loads one back; VR persistence is autosave + wheel Save. Rooms/floors/
+  shapes, Core position, resources, discoveries, monsters (names,
+  levels, hunger), resonance vectors + scars, affinities, story, lore,
+  guild standing/rules, boss gates, party memory, reputation, legacy,
+  and comfort settings all round-trip. RNG reseeds deterministically
+  from `seed + floor(time)` on load, so the same save replays the same
+  future rolls.
+- **First ten minutes**: whisper-guidance beats point at your first dig,
+  first trap/monster, spending toward discovery, and preparing once
+  discovered — dismissible, never blocking. The first party is
+  **guaranteed within 75s of discovery** even if the emission roll is
+  cold; after discovery an ambient beat (delving hint, visitor, omen,
+  monster moment, mana surge, guild rumor) lands at least every ~90
+  quiet seconds, and an emission floor rises the longer no party comes.
+  If you near discovery defenseless and too poor for a trap (8 mana /
+  3 DP), the dungeon grants exactly the shortfall, once.
+- **Smarter parties**: every party has roles — **leader** (morale aura),
+  **tank** (armor, taunt), **rogue** (detects/disarms traps), **healer**
+  (heals allies), **mage** (ranged, anti-fungal/anti-undead), **fighter**
+  — composed by threat level. Survivors and fleers **report what hurt
+  them** (trap types, monster species, elements, the boss); later parties
+  bring countermeasures (trap kits, iron-shod boots, fire oil, holy
+  water, spore masks, antidote, boss-bane), announced on arrival and
+  listed in the ledger. Guild memory decays with a 30-minute half-life,
+  so yesterday's trick stops being countered if you stop using it.
+- **Monster ecology**: monsters have procedural species-flavored names,
+  gain XP from kills and survival (100 XP/level), and **evolve** at
+  levels 3 and 6 with titles/abilities flavored by your dominant
+  affinity and resonance. They get hungry (kills, absorbing, and nests —
+  spawner dens, fungal caverns, the Core chamber — feed them); hungry
+  monsters weaken and wander, but starvation never deletes your
+  investment. Named monsters that die get a memorial line in the ledger.
+- **The legal dungeon**: guild **reputation** (−100..100: condemned,
+  suspect, tolerated, licensed, respectable, institution) moves with how
+  you play — fair tolls, happy tourists, hosted pilgrims/festivals,
+  fulfilled contracts, and an impressed inspector raise it; breaches,
+  fleeing kills, harmed tourists/envoys, and accepted bribes lower it.
+  Reputation gates **contracts** (deliver, host inspection, cull a rival,
+  escort tourists, toll quota — `H` accepts), tourist visits and toll
+  income, and how hard enforcement hits when it comes. `J` bribes Maud's
+  office (50 DP; insulting offers cost standing, institutions are
+  refused with horror), `K` invites inspection to impress. The five
+  rules, warning, and enforcement are unchanged — reputation interacts,
+  it does not replace them.
+- **World events**: after discovery, a seeded scheduler (240–600s gaps,
+  tighter as you level, per-kind cooldowns, 45s omen whispers) brings
+  rival-dungeon raids through delving breaches, earthquakes (reshape a
+  room, reveal minerals — never the Core or boss room), surface
+  festivals (tourist flood + tolls), a wandering merchant (`L` buys:
+  elements, blueprints, core healing, trap kits, lore), pilgrims, and
+  mana storms (emission surge). Events scale with dungeon level and feed
+  the storylet/AI context.
+- **Procedural ambience**: synthesized WebAudio, no files — a Core hum
+  whose pitch/level/pulse track emission, level, and tension; drips and
+  wind by room theme; arrival horns, boss/inspector/event/level-up/save
+  stingers from deterministic motifs. Starts only after a user gesture,
+  node-capped, mute/volume respected.
+- **Comfort**: snap turn (0/15/30/45°), movement vignette, seated/
+  standing height offset (±0.5m), label size (0.5–2×), left-handed
+  controller swap, reduced flashing, master volume/mute. Adjust via `O`,
+  the VR wheel comfort page, or the overlay Comfort button; persisted
+  separately from the save so they survive a new dungeon.
+- **Endings + New Game+**: six deed-based endings — Slaughterhouse
+  Throne (60+ kills as Blood_Slaughter, or 100 kills), A Respectable
+  Institution (reputation ≥70 + 3 contracts), Ally of the Open Threshold
+  (reputation ≥40, spared > half your kills, never repelled
+  enforcement), The Habit That Ate the Dungeon (2 obsessed resonance
+  vectors), Ascension of the Core (2+ floors, level 12+), and Condemned
+  (core shattered). Non-fatal endings show an epilogue and let you
+  **dig on** (`Y`) or start **New Game+**: resonance scars plus a legacy
+  trait (starting mana/DP, affinity seed, scar-floor bonus) carry into
+  the next dungeon and show in the ledger.
 
 ## Architecture: storylet skeleton, AI skin
 
@@ -420,8 +525,13 @@ The LLM never mutates game state directly.
   Mana emission drives the Core glow, motes, and entrance light spill
   diegetically. No external screen and no clickable tool widgets;
   `src/ui/minimalOverlay.ts` is only a tiny flat-page bar (Enter VR,
-  whisper text, voice, mute, pause, AI mode, reset). Headline state is
-  mirrored into an ECS component (`DungeonCoreState`) for IWSDK tooling.
+  Continue/New Dungeon, whisper text, voice, mute, pause, AI mode, Save,
+  Export/Import, Comfort, guild actions, Dig On/New Game+). VR input is a
+  pure state machine (`src/scene/vrControls.ts`) fed by defensive
+  xr-standard gamepad snapshots; the wrist wheel is diegetic labels in
+  front of the player. Procedural ambience is `src/scene/ambience.ts`.
+  Headline state is mirrored into an ECS component (`DungeonCoreState`)
+  for IWSDK tooling.
 - **Real-time engine**: `engine.tick(dt)` fixed-steps at 0.1s (seeded RNG,
   no wall clock), so the sim is deterministic and testable; rendering feeds
   it frame deltas. Adventurer/monster positions are continuous; rooms lock by depth against adventurers inside; excavation reveals seeded delving discoveries
@@ -431,11 +541,17 @@ The LLM never mutates game state directly.
   rules), `emission.ts` (mana emission driving party arrivals),
   `discovery.ts` (element/blueprint discovery gating combinations),
   `shapes.ts` (random room footprints), `plotDrops.ts` (the 30% lore
-  drops), and `statScreen.ts` (the read-only stat-screen model). Dungeon
-  levels (200 mana spent each), threat-matched parties, floors, and boss
-  rooms live in the engine; `src/scene/overview.ts` is the zoom-out view
-  and `src/scene/contract.ts` the scene layer's defensive view of engine
-  state.
+  drops), `statScreen.ts` (the read-only stat-screen model), `save.ts` +
+  `settings.ts` (versioned save/settings/legacy persistence, comfort),
+  `pacing.ts` (guidance, first-party guarantee, ambient beats, early
+  economy), `partyRoles.ts` (roles, guild memory, countermeasures),
+  `ecology.ts` (monster names/XP/evolution/hunger/nests/memorials),
+  `reputation.ts` (standing, contracts, bribe/impress, tourists),
+  `events.ts` (world-event scheduler + merchant), and `endings.ts` (six
+  endings + legacy traits). Dungeon levels (200 mana spent each),
+  threat-matched parties, floors, and boss rooms live in the engine;
+  `src/scene/overview.ts` is the zoom-out view and `src/scene/contract.ts`
+  the scene layer's defensive view of engine state.
 - **Behavioral resonance** (`src/game/resonance.ts`): 26 hidden vectors
   across spatial, physical, object, and social families, fed by a pose
   sampler in the controls layer (head/camera position, gaze, height,
@@ -455,22 +571,25 @@ The LLM never mutates game state directly.
   rate, controller feel, tablet/label readability, and head-pose resonance
   sampling (real crouch/jump/gaze) need an on-headset pass. Desktop
   resonance gaze is a mouse-position proxy.
-- **Quest has no keyboard**: in VR, pointing/clicking everything works
-  with the last-selected tool, items can be grabbed, and the stat screen
-  opens from the tablet or A/X buttons (click panel to close; paging is
-  keyboard `Q`/`E` only), but tool switching (`1–9`), selection cycling,
-  combine picking, phrase choice, pause, and resonant verbs (`Shift+1..5`)
-  need a desktop keyboard. There are no VR menus. Voice input depends on
-  the browser's Web Speech API support; freeform typing is the desktop
-  whisper box. The A/X stat-screen buttons and all new scale/click feel
-  are **not yet verified on physical Quest hardware**.
+- **VR controls are implemented but not yet verified on physical Quest
+  hardware**: thumbstick flick tool cycling, grip-hold wrist wheel, grip
+  combos, stat-screen stick paging, snap turn, and the comfort vignette
+  are unit-tested as a pure input state machine and wired defensively,
+  but wheel reach/readability, grip-combo feel, and A/X/B/Y/thumbstick
+  behavior need an on-headset pass. Voice input depends on the browser's
+  Web Speech API support; freeform typing is the desktop whisper box;
+  save-file export/import is desktop-only (VR uses autosave + wheel
+  Save).
 - Live AI needs you to run the proxy with your own key; there is no hosted
   backend. Mock mode is the always-available default.
 - Desktop pan/zoom moves the player rig directly and may fight IWSDK
   locomotion/IWER on some setups; VR locomotion defaults do the heavy
   lifting in-headset.
-- Balance is tuned for a forgiving ~20-minute arc, not competitive play;
-  party pacing, threat scaling, boss and enforcement balance are
-  simulation-tuned, not playtested; lower floors stack beneath upper
-  ones in the overview, so through-wall beacons and the focus-floor view
-  do the readability work.
+- Balance is simulation-tuned, not playtested: role-based parties and
+  reputation-scaled enforcement hit harder than the old parties (the
+  enforcement-repel test needed a bigger garrison), and pacing, ecology,
+  reputation, events, and endings numbers are first-pass. Lower floors
+  stack beneath upper ones in the overview, so through-wall beacons and
+  the focus-floor view do the readability work. Boss designation/stair
+  are free and a boss room can be prepared before level 5 (the stair
+  stays gated).

@@ -1,3 +1,9 @@
+import type { EndingId, LegacyTrait } from './endings';
+import type { EventSchedulerState, MerchantOffer } from './events';
+import type { PacingState } from './pacing';
+import type { Countermeasure, GuildMemory, PartyRole } from './partyRoles';
+import type { GuildContract } from './reputation';
+
 /**
  * Shared contracts for the Dungeon Core game.
  *
@@ -190,6 +196,13 @@ export interface Monster {
   attackCooldown: number;
   /** Click-manipulate command: guard home, follow the core, or hunt intruders. */
   command?: MonsterCommand;
+  /** Ecology (ecology.ts): experience from kills/survival; level derives. */
+  xp?: number;
+  level?: number;
+  /** 0 fed .. 100 starving. Starving weakens/wanders; never deletes. */
+  hunger?: number;
+  evolutionTitle?: string;
+  evolutionAbility?: string;
 }
 
 export type MonsterCommand = 'guard' | 'follow' | 'hunt';
@@ -245,6 +258,12 @@ export interface Intruder {
   isEnforcement?: boolean;
   /** Marked by the core: monsters prioritize this intruder. */
   marked?: boolean;
+  /** Party role with real mechanics (partyRoles.ts). */
+  partyRole?: PartyRole;
+  /** Guild countermeasures this party carries (from survivor reports). */
+  countermeasures?: Countermeasure[];
+  /** Tourist/pilgrim visitor: harmless, pays tolls, leaves happy. */
+  isVisitor?: boolean;
 }
 
 /** A plot fragment dropped by a dead adventurer (30% chance per death). */
@@ -543,6 +562,32 @@ export interface GameState {
   bossGate: BossGate;
   aiMode: 'mock' | 'live';
   resonance: ResonanceState;
+  /* --- Ten-improvements systems (all plain JSON, save-safe) --- */
+  /** Guild reputation -100..100 (reputation.ts); guild.standing mirrors it. */
+  reputation: number;
+  contracts: GuildContract[];
+  contractsCompleted: number;
+  /** What survivors reported; drives party countermeasures (partyRoles.ts). */
+  guildMemory: GuildMemory;
+  /** First-ten-minutes guidance/first-party/ambient pacing (pacing.ts). */
+  pacing: PacingState;
+  /** World-event scheduler (events.ts). */
+  worldEvents: EventSchedulerState;
+  merchantOffers: MerchantOffer[];
+  merchantUntil: number;
+  festivalUntil: number;
+  manaStormUntil: number;
+  tollIncomeTotal: number;
+  touristsHosted: number;
+  eventsSeen: string[];
+  /** Named-monster memorial lines (ecology.ts). */
+  memorials: string[];
+  /** Ending reached (endings.ts); epilogue shown, play may continue. */
+  endingId: EndingId | null;
+  epilogue: string | null;
+  continueAfterEnding: boolean;
+  /** New Game+ legacy trait carried into this dungeon, if any. */
+  legacy: LegacyTrait | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -860,7 +905,15 @@ export interface GameEngine {
    */
   tutorialAction(stationId: string): ActionResult;
   setPaused(paused: boolean): void;
+  /** Replace state with a loaded save (hydrated by save.ts). */
+  loadState(state: GameState): ActionResult;
+  /** Acknowledge the epilogue and keep playing this dungeon. */
+  continueAfterEnding(): ActionResult;
+  /** Legal-dungeon actions: bribe/impress the guild, contracts, merchant. */
+  guildAction(kind: 'bribe' | 'impress', amount?: number): ActionResult;
+  acceptContract(contractId: string): ActionResult;
+  merchantBuy(offerId: string): ActionResult;
   /** Advance the continual simulation by dt sim seconds (clamped to 5). */
   tick(dtSeconds: number): void;
-  reset(seed?: number): void;
+  reset(seed?: number, legacy?: { trait: LegacyTrait; scars: Record<string, number> }): void;
 }

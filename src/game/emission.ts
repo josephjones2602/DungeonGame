@@ -201,7 +201,7 @@ export function computeManaEmission(state: GameState): number {
  * attuned entrance resonance. The engine rolls p = 1 - exp(-lambda*dt)
  * per substep, subject to the refractory period and party cap.
  */
-export function arrivalLambda(state: GameState): number {
+export function arrivalLambda(state: GameState, emissionOverride?: number): number {
   const cfg = EMISSION_CONFIG;
   // The 67-mana gate: undiscovered dungeons draw nobody, at any emission.
   if (!state.dungeonDiscovered || (state.manaSpentTotal ?? 0) < DISCOVERY_MANA_GATE) {
@@ -210,7 +210,7 @@ export function arrivalLambda(state: GameState): number {
   const gate = state.resonance?.gatekeeper;
   if (gate && gate.mode === 'locked' && state.time < gate.until) return 0;
 
-  const emission = computeManaEmission(state);
+  const emission = emissionOverride ?? computeManaEmission(state);
   const saturating =
     (cfg.lambdaMaxPerSecond * (emission * emission)) /
     (emission * emission + cfg.lambdaHalfEmission * cfg.lambdaHalfEmission);

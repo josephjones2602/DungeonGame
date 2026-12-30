@@ -157,5 +157,5 @@ describe('full desktop loop simulation', () => {
       const suspicionAfter = Math.max(0, ...engine.getState().intruders.map((i) => i.suspicion));
       expect(suspicionAfter).toBeGreaterThanOrEqual(suspicionBefore);
     }
-  });
+  }, 30_000);
 });

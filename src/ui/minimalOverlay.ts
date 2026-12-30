@@ -7,7 +7,10 @@
  * (see src/scene/inWorldControls.ts and the labels in dungeonScene.ts). The
  * only things that must live on the flat page are the Enter VR button
  * (a headset user needs a way in), a freeform whisper input (no VR
- * keyboard), and a few session toggles. No panels, menus, or stats.
+ * keyboard), session toggles, and the desktop-only save-file actions
+ * (Continue/New, export/import) that have no in-world equivalent.
+ * Guild/comfort/ending buttons mirror the VR wheel + keyboard for
+ * flat-page players. No panels, menus, or stats.
  *
  * Styles are injected by this module (styles.css is gone with the old
  * desktop HUD). Returns a cleanup function.
@@ -21,6 +24,20 @@ export interface MinimalOverlayOptions {
   onCue?: (cue: 'ui' | 'mute' | 'unmute') => void;
   /** Behavior-sampler hook: the player spoke (whisper box / voice). */
   onSpeak?: () => void;
+  /** A save exists: show Continue / New Dungeon choice. */
+  hasSave?: boolean;
+  saveSummary?: string;
+  initialMuted?: boolean;
+  isMuted?: () => boolean;
+  onContinueSave?: () => void;
+  onNewDungeon?: () => void;
+  onSave?: () => void;
+  onExport?: () => void;
+  onImport?: (file: File) => void;
+  onComfort?: () => void;
+  onGuild?: (action: 'contract' | 'bribe' | 'impress' | 'merchant') => void;
+  onContinueEnding?: () => void;
+  onNewGamePlus?: () => void;
 }
 
 interface SpeechRecognitionLike {
@@ -143,8 +160,8 @@ export function mountMinimalOverlay(
     }
   });
 
-  let muted = false;
-  const mute = button('Mute', 'Toggle dungeon audio');
+  let muted = options.initialMuted ?? false;
+  const mute = button(muted ? 'Unmute' : 'Mute', 'Toggle dungeon audio');
   mute.addEventListener('click', () => {
     muted = !muted;
     mute.textContent = muted ? 'Unmute' : 'Mute';
@@ -163,11 +180,96 @@ export function mountMinimalOverlay(
     engine.setAiMode(engine.getState().aiMode === 'mock' ? 'live' : 'mock');
   });
 
-  const reset = button('Reset', 'Abandon this dungeon and start over');
+  const reset = button('New Dungeon', 'Abandon this dungeon and start over (clears the save)');
   reset.addEventListener('click', () => {
-    if (window.confirm('Abandon this dungeon and start over?')) {
+    if (
+      window.confirm(
+        'Abandon this dungeon and start over? This clears the saved game. Export first if you want to keep it.',
+      )
+    ) {
       options.onCue?.('ui');
-      engine.reset();
+      if (options.onNewDungeon) options.onNewDungeon();
+      else engine.reset();
+    }
+  });
+
+  const continueSave = button(
+    'Continue',
+    options.saveSummary
+      ? `Continue saved dungeon — ${options.saveSummary}`
+      : 'Continue saved dungeon',
+    true,
+  );
+  continueSave.style.display = options.hasSave ? '' : 'none';
+  continueSave.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onContinueSave?.();
+    continueSave.style.display = 'none';
+  });
+
+  const save = button('Save', 'Save now (P) — autosave also runs');
+  save.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onSave?.();
+  });
+
+  const exportSave = button('Export', 'Download the save as a JSON file');
+  exportSave.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onExport?.();
+  });
+
+  const importSave = button('Import', 'Load a save JSON file (replaces current dungeon)');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'application/json,.json';
+  fileInput.style.display = 'none';
+  fileInput.setAttribute('aria-label', 'Import save file');
+  importSave.addEventListener('click', () => {
+    options.onCue?.('ui');
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (file) options.onImport?.(file);
+  });
+
+  const comfort = button('Comfort', 'Cycle comfort settings (O): snap, vignette, height, labels…');
+  comfort.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onComfort?.();
+  });
+
+  const guildButton = (
+    label: string,
+    title: string,
+    action: 'contract' | 'bribe' | 'impress' | 'merchant',
+  ): HTMLButtonElement => {
+    const b = button(label, title);
+    b.addEventListener('click', () => {
+      options.onCue?.('ui');
+      options.onGuild?.(action);
+    });
+    return b;
+  };
+  const contract = guildButton('Contract', 'Accept first guild contract (H)', 'contract');
+  const bribe = guildButton('Bribe 50', 'Bribe the guild 50 DP (J)', 'bribe');
+  const impress = guildButton('Impress', 'Invite guild inspection (K)', 'impress');
+  const merchant = guildButton('Merchant', 'Buy first merchant offer (L)', 'merchant');
+
+  const digOn = button('Dig On', 'Continue past the epilogue (Y)', true);
+  digOn.style.display = 'none';
+  digOn.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onContinueEnding?.();
+  });
+  const newGamePlus = button('New Game+', 'Start a new dungeon carrying legacy + scars', true);
+  newGamePlus.style.display = 'none';
+  newGamePlus.addEventListener('click', () => {
+    if (window.confirm('Begin New Game+? The legacy trait and resonance scars carry over.')) {
+      options.onCue?.('ui');
+      options.onNewGamePlus?.();
     }
   });
 
@@ -175,13 +277,42 @@ export function mountMinimalOverlay(
   keys.className = 'dc-min-keys';
   keys.textContent = KEY_HINT;
 
-  bar.append(enterVr, input, say, voice, mute, pause, ai, reset, keys);
+  bar.append(
+    enterVr,
+    continueSave,
+    digOn,
+    newGamePlus,
+    input,
+    say,
+    voice,
+    mute,
+    pause,
+    ai,
+    save,
+    exportSave,
+    importSave,
+    fileInput,
+    comfort,
+    contract,
+    bribe,
+    impress,
+    merchant,
+    reset,
+    keys,
+  );
   root.appendChild(bar);
 
   const syncLabels = (): void => {
     const state = engine.getState();
     pause.textContent = state.paused ? 'Resume' : 'Pause';
     ai.textContent = state.aiMode === 'mock' ? 'AI: Mock' : 'AI: Live';
+    if (options.isMuted) {
+      muted = options.isMuted();
+      mute.textContent = muted ? 'Unmute' : 'Mute';
+    }
+    digOn.style.display =
+      state.ending && !state.continueAfterEnding && !state.gameOver ? '' : 'none';
+    newGamePlus.style.display = state.ending ? '' : 'none';
   };
   syncLabels();
   const unsubscribe = engine.subscribe(syncLabels);

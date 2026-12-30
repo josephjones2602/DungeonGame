@@ -69,6 +69,14 @@ import {
 import { BUILD_OPTIONS, COMBINE_ELEMENTS, MONSTER_OPTIONS } from '../game/catalog.js';
 import { STORYLETS } from '../game/data.js';
 import { TRAP_DP_COST, TRAP_MANA_COST } from '../game/engine.js';
+import {
+  adjustHeight,
+  adjustLabelScale,
+  adjustVolume,
+  type ComfortSettings,
+  cycleSnapTurn,
+  DEFAULT_SETTINGS,
+} from '../game/settings.js';
 import { buildStatScreen } from '../game/statScreen.js';
 import * as storyModule from '../game/story.js';
 import {
@@ -148,6 +156,18 @@ import {
   voxelBox,
   voxelCone,
 } from './voxel.js';
+import {
+  elementWheelItems,
+  initialVrInputState,
+  phraseWheelItems,
+  toolWheelItems,
+  type VrAction,
+  type VrInputState,
+  type VrPadSnapshot,
+  vrInputStep,
+  type WheelItem,
+  wheelItemPositions,
+} from './vrControls.js';
 
 const TOOL_NAMES: Record<ToolId, string> = {
   dig: 'DIG',
@@ -310,6 +330,11 @@ export interface InWorldControlsOptions {
   getCoreAnchor?: () => { x: number; y: number; z: number };
   /** Overview cutaway toggled (scene clips ceilings, lights beacons). */
   onOverviewChange?: (on: boolean) => void;
+  /** Comfort settings (persisted by the host via save.ts). */
+  settings?: ComfortSettings;
+  onSettingsChange?: (settings: ComfortSettings) => void;
+  /** Manual save request (P key / VR wheel). Host writes localStorage. */
+  onSaveRequest?: () => void;
 }
 
 interface ProxyVisual {
@@ -328,6 +353,13 @@ export class InWorldControls {
   private elapsed = 0;
 
   private tool: ToolId = 'dig';
+  private settings: ComfortSettings = DEFAULT_SETTINGS;
+  private vrInput: VrInputState = initialVrInputState();
+  private wheelPage: 'tools' | 'elements' | 'phrases' | 'guild' | 'comfort' = 'tools';
+  private wheelGroup: Group | null = null;
+  private wheelEntities: Entity[] = [];
+  private comfortCycleIndex = 0;
+  private lastSnapAt = 0;
   private buildIndex = 0;
   private monsterIndex = 0;
   private trapMode: 'add' | 'remove' = 'add';
@@ -440,6 +472,7 @@ export class InWorldControls {
     this.world = world;
     this.engine = engine;
     this.opts = opts;
+    this.settings = opts.settings ?? DEFAULT_SETTINGS;
 
     this.buildRuneTablet();
     this.buildStatPanel();
@@ -615,7 +648,8 @@ export class InWorldControls {
         posture = (this.crouchHeld ? -0.55 : 0) + hop;
       }
       this.appliedPostureOffset = posture;
-      const desiredRigY = this.baseRigY + this.floorRigY + this.wheelLift + posture;
+      const desiredRigY =
+        this.baseRigY + this.floorRigY + this.wheelLift + posture + this.settings.heightOffsetM;
       this.world.player.position.y += desiredRigY - this.appliedRigY;
       this.appliedRigY = desiredRigY;
     }
@@ -1031,7 +1065,7 @@ export class InWorldControls {
     this.statRefreshAt = this.elapsed;
     const state = this.engine.getState();
     try {
-      const data = buildStatScreen(state);
+      const data = buildStatScreen(state, this.settings);
       if (data && Array.isArray(data.sections)) {
         this.statData = data;
         this.statModel.setPageCount(paginateStatScreen(data, 19).length);
@@ -1275,22 +1309,412 @@ export class InWorldControls {
     this.refreshToolLabel(this.engine.getState());
   }
 
+  /* ---------------------------------------------------------------- */
+  /* Full VR controls (vrControls.ts) + wrist wheel + comfort          */
+  /* ---------------------------------------------------------------- */
+
+  private applySettings(next: ComfortSettings, announce: string): void {
+    this.settings = next;
+    this.opts.onSettingsChange?.(next);
+    this.opts.audio?.setMuted(next.muted);
+    this.toast(announce);
+    this.refreshToolLabel(this.engine.getState());
+  }
+
+  /** Host-driven settings sync (overlay mute, imported save); no callback. */
+  setSettings(next: ComfortSettings): void {
+    this.settings = next;
+    this.refreshToolLabel(this.engine.getState());
+  }
+
+  /** O key: cycle through comfort adjustments one press at a time. */
+  cycleComfort(): void {
+    const steps = [
+      () => {
+        const next = cycleSnapTurn(this.settings);
+        this.applySettings(next, `Comfort: snap turn ${next.snapTurnDegrees}°.`);
+      },
+      () =>
+        this.applySettings(
+          { ...this.settings, vignette: !this.settings.vignette },
+          `Comfort: movement vignette ${this.settings.vignette ? 'off' : 'on'}.`,
+        ),
+      () => {
+        const next = adjustHeight(this.settings, 0.1);
+        this.applySettings(next, `Comfort: height offset ${next.heightOffsetM.toFixed(2)}m.`);
+      },
+      () => {
+        const next = adjustLabelScale(this.settings, 0.25);
+        this.applySettings(next, `Comfort: label scale ${next.labelScale.toFixed(2)}.`);
+      },
+      () =>
+        this.applySettings(
+          { ...this.settings, leftHanded: !this.settings.leftHanded },
+          `Comfort: ${this.settings.leftHanded ? 'right' : 'left'}-handed controls.`,
+        ),
+      () =>
+        this.applySettings(
+          { ...this.settings, reducedFlashing: !this.settings.reducedFlashing },
+          `Comfort: reduced flashing ${this.settings.reducedFlashing ? 'off' : 'on'}.`,
+        ),
+      () => {
+        const next = adjustVolume(this.settings, 0.2);
+        this.applySettings(next, `Comfort: volume ${Math.round(next.masterVolume * 100)}%.`);
+      },
+    ];
+    steps[this.comfortCycleIndex % steps.length]();
+    this.comfortCycleIndex += 1;
+  }
+
+  private wheelItems(): WheelItem[] {
+    const state = this.engine.getState();
+    switch (this.wheelPage) {
+      case 'elements':
+        return elementWheelItems(
+          discoveredElementsOf(state).map((id) => ({
+            id,
+            label: COMBINE_ELEMENTS.find((e) => e.id === id)?.name ?? id,
+          })),
+        );
+      case 'phrases':
+        return phraseWheelItems(PHRASES.map((p) => p.label));
+      case 'guild':
+        return [
+          { id: 'accept_contract', label: 'Accept Contract', kind: 'action' },
+          { id: 'bribe', label: 'Bribe 50 DP', kind: 'action' },
+          { id: 'impress', label: 'Impress Guild', kind: 'action' },
+          { id: 'merchant_buy', label: 'Buy Merchant', kind: 'action' },
+          { id: 'save', label: 'Save', kind: 'action' },
+          { id: 'continue_ending', label: 'Dig On (past epilogue)', kind: 'action' },
+        ];
+      case 'comfort':
+        return [
+          { id: 'snap', label: `Snap ${this.settings.snapTurnDegrees}°`, kind: 'action' },
+          {
+            id: 'vignette',
+            label: `Vignette ${this.settings.vignette ? 'on' : 'off'}`,
+            kind: 'action',
+          },
+          { id: 'height_up', label: 'Height +', kind: 'action' },
+          { id: 'height_down', label: 'Height −', kind: 'action' },
+          { id: 'labels_up', label: 'Labels +', kind: 'action' },
+          { id: 'labels_down', label: 'Labels −', kind: 'action' },
+          {
+            id: 'handed',
+            label: this.settings.leftHanded ? 'Left-handed' : 'Right-handed',
+            kind: 'action',
+          },
+          {
+            id: 'flashing',
+            label: `Flashing ${this.settings.reducedFlashing ? 'reduced' : 'full'}`,
+            kind: 'action',
+          },
+          {
+            id: 'volume',
+            label: `Volume ${Math.round(this.settings.masterVolume * 100)}%`,
+            kind: 'action',
+          },
+          { id: 'mute', label: this.settings.muted ? 'Unmute' : 'Mute', kind: 'action' },
+        ];
+      default:
+        return toolWheelItems(
+          (Object.keys(TOOL_NAMES) as ToolId[]).map((id) => ({ id, label: TOOL_NAMES[id] })),
+          VERB_DEFS.map((v) => ({ id: v.id, label: v.name })),
+        );
+    }
+  }
+
+  private openWheel(): void {
+    this.closeWheel();
+    const items = this.wheelItems();
+    const group = new Group();
+    // Anchor in front of the head (or rig on desktop), facing the player.
+    const worldAny = this.world as unknown as {
+      player: {
+        position: Vector3;
+        head?: {
+          getWorldPosition(v: Vector3): Vector3;
+          getWorldQuaternion(q: Quaternion): Quaternion;
+        };
+      };
+      camera?: {
+        getWorldPosition(v: Vector3): Vector3;
+        getWorldQuaternion(q: Quaternion): Quaternion;
+      };
+    };
+    const head = worldAny.player.head ?? worldAny.camera;
+    const origin = new Vector3(
+      this.world.player.position.x,
+      this.world.player.position.y + 1.4,
+      this.world.player.position.z,
+    );
+    const forward = new Vector3(0, 0, -1);
+    if (head) {
+      head.getWorldPosition(origin);
+      head.getWorldQuaternion(this.tmpQuat);
+      forward.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+      forward.y = 0;
+      if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
+      forward.normalize();
+    }
+    group.position.copy(origin).addScaledVector(forward, 1.1);
+    group.lookAt(origin.x, group.position.y, origin.z);
+    const title = makeTextSprite(
+      `✦ ${this.wheelPage.toUpperCase()} — flick stick for page, point + trigger ✦`,
+      { lineHeight: 0.09 * this.settings.labelScale, maxWorldWidth: 1.6 },
+    );
+    title.sprite.position.set(0, 0.72, 0);
+    group.add(title.sprite);
+    const positions = wheelItemPositions(items.length, 0.52);
+    items.forEach((item, i) => {
+      const label = makeTextSprite(item.label, {
+        lineHeight: 0.07 * this.settings.labelScale,
+        maxWorldWidth: 0.5,
+      });
+      label.sprite.position.set(positions[i].x, positions[i].y, 0);
+      const holder = new Group();
+      holder.add(label.sprite);
+      const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+      hitMat.userData.owned = true;
+      holder.add(voxelBox(hitMat, 0.34, 0.2, 0.05, 0, 0, 0));
+      holder.position.set(positions[i].x, positions[i].y, 0);
+      label.sprite.position.set(0, 0, 0.03);
+      group.add(holder);
+      const entity = this.makeClickable(holder, () => this.selectWheelItem(item));
+      this.wheelEntities.push(entity);
+    });
+    this.wheelGroup = group;
+    const anchor = this.world.createTransformEntity(group);
+    this.wheelEntities.push(anchor);
+    this.toast(`Wheel: ${this.wheelPage}. Flick stick to change page; release grip to close.`);
+  }
+
+  private closeWheel(): void {
+    if (this.wheelGroup) {
+      for (const entity of this.wheelEntities) {
+        const index = this.clickables.findIndex((c) => c.entity === entity);
+        if (index >= 0) this.clickables.splice(index, 1);
+        entity.dispose({ disposeResources: false });
+      }
+      disposeObject(this.wheelGroup);
+      this.wheelGroup = null;
+      this.wheelEntities = [];
+    }
+  }
+
+  private selectWheelItem(item: WheelItem): void {
+    this.cue();
+    const state = this.engine.getState();
+    if (item.kind === 'tool') {
+      this.pressToolKey(item.id as ToolId);
+    } else if (item.kind === 'verb') {
+      this.useVerb(item.id as VerbId);
+    } else if (item.kind === 'element') {
+      this.setTool('combine');
+      const discovered = discoveredElementsOf(state);
+      const cursor = discovered.indexOf(item.id);
+      if (cursor >= 0) this.elementCursor = cursor;
+      this.addHighlightedElement();
+    } else if (item.kind === 'phrase') {
+      const index = PHRASES.findIndex((p) => p.label === item.label);
+      if (index >= 0) {
+        this.phraseIndex = index;
+        this.speakPhrase(index);
+      }
+    } else if (this.wheelPage === 'guild') {
+      if (item.id === 'accept_contract') {
+        const offered = state.contracts.find((c) => c.status === 'offered');
+        this.toast(
+          offered ? this.engine.acceptContract(offered.id).message : 'No contract on the board.',
+        );
+      } else if (item.id === 'bribe') this.toast(this.engine.guildAction('bribe', 50).message);
+      else if (item.id === 'impress') this.toast(this.engine.guildAction('impress').message);
+      else if (item.id === 'merchant_buy') {
+        const offer = state.merchantOffers[0];
+        this.toast(offer ? this.engine.merchantBuy(offer.id).message : 'No merchant here.');
+      } else if (item.id === 'save') {
+        this.opts.onSaveRequest?.();
+        this.toast('The dungeon remembers. (Saved)');
+      } else if (item.id === 'continue_ending') {
+        this.toast(this.engine.continueAfterEnding().message);
+      }
+    } else if (this.wheelPage === 'comfort') {
+      if (item.id === 'snap') {
+        const next = cycleSnapTurn(this.settings);
+        this.applySettings(next, `Snap turn ${next.snapTurnDegrees}°.`);
+      } else if (item.id === 'vignette') {
+        this.applySettings(
+          { ...this.settings, vignette: !this.settings.vignette },
+          `Vignette ${this.settings.vignette ? 'off' : 'on'}.`,
+        );
+      } else if (item.id === 'height_up' || item.id === 'height_down') {
+        const next = adjustHeight(this.settings, item.id === 'height_up' ? 0.1 : -0.1);
+        this.applySettings(next, `Height offset ${next.heightOffsetM.toFixed(2)}m.`);
+      } else if (item.id === 'labels_up' || item.id === 'labels_down') {
+        const next = adjustLabelScale(this.settings, item.id === 'labels_up' ? 0.25 : -0.25);
+        this.applySettings(next, `Label scale ${next.labelScale.toFixed(2)}.`);
+      } else if (item.id === 'handed') {
+        this.applySettings(
+          { ...this.settings, leftHanded: !this.settings.leftHanded },
+          `${this.settings.leftHanded ? 'Right' : 'Left'}-handed controls.`,
+        );
+      } else if (item.id === 'flashing') {
+        this.applySettings(
+          { ...this.settings, reducedFlashing: !this.settings.reducedFlashing },
+          `Reduced flashing ${this.settings.reducedFlashing ? 'off' : 'on'}.`,
+        );
+      } else if (item.id === 'volume') {
+        const next = adjustVolume(this.settings, 0.2);
+        this.applySettings(next, `Volume ${Math.round(next.masterVolume * 100)}%.`);
+      } else if (item.id === 'mute') {
+        this.applySettings(
+          { ...this.settings, muted: !this.settings.muted },
+          this.settings.muted ? 'Sound on.' : 'Muted.',
+        );
+      }
+      if (this.wheelGroup) this.openWheel(); // refresh labels
+    }
+  }
+
+  private dispatchVrAction(action: VrAction): void {
+    const pages: Array<typeof this.wheelPage> = [
+      'tools',
+      'elements',
+      'phrases',
+      'guild',
+      'comfort',
+    ];
+    switch (action.type) {
+      case 'cycle_tool':
+        if (this.wheelGroup) {
+          const index = pages.indexOf(this.wheelPage);
+          this.wheelPage = pages[(index + action.dir + pages.length) % pages.length];
+          this.openWheel();
+        } else {
+          const tools = Object.keys(TOOL_NAMES) as ToolId[];
+          const next = tools[(tools.indexOf(this.tool) + action.dir + tools.length) % tools.length];
+          this.pressToolKey(next);
+        }
+        break;
+      case 'open_wheel':
+        this.cue();
+        this.openWheel();
+        break;
+      case 'close_wheel':
+        this.closeWheel();
+        break;
+      case 'wheel_select': {
+        const item = this.wheelItems()[action.index];
+        if (item) this.selectWheelItem(item);
+        break;
+      }
+      case 'speak_phrase':
+        this.phraseIndex = action.index % PHRASES.length;
+        this.speakPhrase(this.phraseIndex);
+        break;
+      case 'stat_page':
+        if (this.statModel.open) {
+          this.statModel.turnPage(action.dir);
+          this.drawStatPanel();
+        }
+        break;
+      case 'toggle_pause':
+        this.cue();
+        this.togglePause();
+        break;
+      case 'boss_designate':
+        this.designateBoss();
+        break;
+      case 'stair_down':
+        this.buildStair();
+        break;
+      case 'reroll_shape':
+        this.rerollShape();
+        break;
+      case 'focus_floor':
+        this.shiftFloor(action.dir === 1 ? -1 : 1);
+        break;
+      case 'confirm':
+        this.confirmTool();
+        break;
+      case 'cancel':
+        if (this.statModel.open) this.toggleStatScreen();
+        else if (this.selectedElements.length > 0) {
+          this.selectedElements = [];
+          this.toast('Combo cleared.');
+          this.refreshToolLabel(this.engine.getState());
+        }
+        break;
+    }
+  }
+
   private pollVrButtons(): void {
-    // IWSDK XR gamepads: A (right) / X (left) toggles the stat screen;
-    // B (right) / Y (left) / thumbstick click toggles overview.
-    // Defensive: any shape mismatch simply means clicks still work.
+    // Full VR controls: build xr-standard snapshots defensively, run
+    // the vrControls state machine, and keep legacy A/X (stat) and
+    // B/Y/thumbstick (overview) gated on the modifier grip being up.
     try {
       const input = (
         this.world as unknown as {
           input?: {
             xr?: {
-              gamepads?: Record<string, { getButtonDown?: (id: string) => boolean } | undefined>;
+              gamepads?: Record<
+                string,
+                | {
+                    getButtonDown?: (id: string) => boolean;
+                    getButtonPressed?: (id: string) => boolean;
+                    getAxesValues?: (id: string) => { x: number; y: number } | number[];
+                  }
+                | undefined
+              >;
             };
           };
         }
       ).input;
       const pads = input?.xr?.gamepads;
       if (!pads) return;
+      const snapshot = (side: 'left' | 'right'): VrPadSnapshot | null => {
+        const pad = pads[side];
+        if (!pad) return null;
+        const pressed = (ids: string[]): boolean =>
+          ids.some((id) => {
+            try {
+              return pad.getButtonPressed?.(id) === true || pad.getButtonDown?.(id) === true;
+            } catch {
+              return false;
+            }
+          });
+        let axes = [0, 0, 0, 0];
+        try {
+          const raw = pad.getAxesValues?.('xr-standard-thumbstick');
+          if (Array.isArray(raw)) axes = [0, 0, raw[0] ?? 0, raw[1] ?? 0];
+          else if (raw) axes = [0, 0, raw.x ?? 0, raw.y ?? 0];
+        } catch {
+          axes = [0, 0, 0, 0];
+        }
+        return {
+          buttons: [
+            pressed(['xr-standard-trigger']),
+            pressed(['xr-standard-squeeze']),
+            false,
+            pressed(['xr-standard-thumbstick']),
+            pressed([side === 'right' ? 'a-button' : 'x-button']),
+            pressed([side === 'right' ? 'b-button' : 'y-button']),
+          ],
+          axes,
+        };
+      };
+      const left = snapshot('left');
+      const right = snapshot('right');
+      const gripHeld = Boolean(left?.buttons[1] || right?.buttons[1]);
+      const step = vrInputStep(this.vrInput, [left, right], {
+        statScreenOpen: this.statModel.open,
+        wheelOpen: this.wheelGroup !== null,
+        leftHanded: this.settings.leftHanded,
+        now: performance.now(),
+      });
+      this.vrInput = step.state;
+      for (const action of step.actions) this.dispatchVrAction(action);
+      if (gripHeld) return; // combos handled above; no legacy toggles
       const down = (pad: string, ids: string[]): boolean =>
         ids.some((id) => {
           try {
@@ -1307,6 +1731,24 @@ export class InWorldControls {
         down('left', ['y-button', 'thumbstick-button', 'thumbstick'])
       ) {
         this.toggleOverview();
+      }
+      // Snap turn: non-dominant stick flick when snap is enabled and
+      // the wheel is closed (dominant stick cycles tools).
+      if (this.settings.snapTurnDegrees > 0 && !this.wheelGroup) {
+        const nonDominant = this.settings.leftHanded ? right : left;
+        const x = nonDominant?.axes[2] ?? 0;
+        if (Math.abs(x) > 0.85 && performance.now() - this.lastSnapAt > 350) {
+          this.lastSnapAt = performance.now();
+          const angle = ((this.settings.snapTurnDegrees * Math.PI) / 180) * (x > 0 ? -1 : 1);
+          const pos = this.world.player.position;
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const dx = pos.x;
+          const dz = pos.z;
+          pos.x = dx * cos - dz * sin;
+          pos.z = dx * sin + dz * cos;
+          this.toast(`Snap turn ${this.settings.snapTurnDegrees}°.`);
+        }
       }
     } catch {
       // No XR input this frame; clicking still works.
@@ -2936,6 +3378,47 @@ export class InWorldControls {
         break;
       case 'designate-boss':
         this.designateBoss();
+        break;
+      case 'save-game':
+        this.cue();
+        this.opts.onSaveRequest?.();
+        this.toast('The dungeon remembers. (Saved)');
+        break;
+      case 'comfort':
+        this.cue();
+        this.cycleComfort();
+        break;
+      case 'guild-accept': {
+        this.cue();
+        const offered = this.engine.getState().contracts.find((c) => c.status === 'offered');
+        this.toast(
+          offered
+            ? this.engine.acceptContract(offered.id).message
+            : 'No contract on the board. Standing and discovery bring offers.',
+        );
+        break;
+      }
+      case 'guild-bribe':
+        this.cue();
+        this.toast(this.engine.guildAction('bribe', 50).message);
+        break;
+      case 'guild-impress':
+        this.cue();
+        this.toast(this.engine.guildAction('impress').message);
+        break;
+      case 'merchant-buy': {
+        this.cue();
+        const offer = this.engine.getState().merchantOffers[0];
+        this.toast(
+          offer
+            ? this.engine.merchantBuy(offer.id).message
+            : 'No merchant at the entrance. Omens warn of visits.',
+        );
+        break;
+      }
+      case 'continue-ending':
+        this.cue();
+        this.toast(this.engine.continueAfterEnding().message);
         break;
       case 'build-stair':
         this.buildStair();

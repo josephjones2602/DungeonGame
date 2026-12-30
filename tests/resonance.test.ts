@@ -482,22 +482,18 @@ describe('resonant verbs', () => {
 });
 
 describe('obsessed mutations and emergent combo', () => {
-  it('obsessed vector renames the ending and can force one', () => {
+  it('two obsessed vectors force the obsession ending; one does not', () => {
     const state = initialState(1);
     state.resonance.vectors.looking_up_ceiling.value = 95;
     refreshResonanceDerived(state.resonance);
     expect(state.resonance.mutations).toContain('looking_up_ceiling');
-    state.threat = 100;
-    expect(checkEndings(state)).toBe(true);
-    expect(state.ending).toContain('The Upward-Gazing Deep');
-    expect(state.memoryTags).toContain('resonance_mutation_looking_up_ceiling');
+    expect(checkEndings(state)).toBe(false);
 
-    const forced = initialState(1);
-    forced.resonance.vectors.loose_rocks.value = 92;
-    refreshResonanceDerived(forced.resonance);
-    forced.turn = 30;
-    expect(checkEndings(forced)).toBe(true);
-    expect(forced.ending).toContain('The Rock-Kin Sovereign');
+    state.resonance.vectors.loose_rocks.value = 92;
+    refreshResonanceDerived(state.resonance);
+    expect(checkEndings(state)).toBe(true);
+    expect(state.endingId).toBe('obsession_mutation');
+    expect(state.gameOver).toBe(false);
   });
 
   it('jumping + fungal + rocks surfaces and yields Bouncing Spore-Boulders', () => {
