@@ -148,7 +148,7 @@ export function manaRegenRate(state: GameState): number {
   // Attuned fungal resonance: eco rooms fruit harder.
   const fungalBonus = fungalResonanceValue(state) >= 30 ? ecoRooms : 0;
   const area = ready.reduce((sum, r) => sum + roomAreaFactor(r), 0);
-  return (4 + area + ecoRooms * 2 + fungalBonus) / 20;
+  return (4 + area + ecoRooms * 2 + fungalBonus) / 40;
 }
 
 /** Dungeon points regenerated per sim second. */
@@ -156,7 +156,7 @@ export function dpRegenRate(state: GameState): number {
   const area = state.rooms
     .filter((r) => r.status === 'ready' && r.kind !== 'tutorial')
     .reduce((sum, r) => sum + roomAreaFactor(r), 0);
-  return (2 + Math.floor(area / 3)) / 20;
+  return (2 + Math.floor(area / 3)) / 34;
 }
 
 /**

@@ -384,9 +384,9 @@ describe('empty start', () => {
     // A pricier room is not affordable at the bare start...
     const fresh = fixtureEngine(42);
     expect(fresh.canBuildAt('build_mossy_ruins', 1, 0).ok).toBe(false);
-    // ...but ambient regen (0.35 mana/s, 0.15 DP/s bare, growing with
-    // rooms) makes some mossy-ruins footprint affordable inside a minute.
-    tickSeconds(fresh, 40);
+    // ...but ambient regen (growing with rooms; retuned slower in the
+    // balance pass) makes some mossy-ruins footprint affordable soon.
+    tickSeconds(fresh, 90);
     const mossyAffordable = fresh
       .candidateCells()
       .some((cell) =>
@@ -398,7 +398,7 @@ describe('empty start', () => {
     expect(mossyAffordable).toBe(true);
 
     const slimeEngine = fixtureEngine(42);
-    tickSeconds(slimeEngine, 30);
+    tickSeconds(slimeEngine, 60);
     expect(slimeEngine.spawnMonster('slime').ok).toBe(true);
   });
 
@@ -475,7 +475,7 @@ describe('mana emission', () => {
 
   it('lambda is zero before the 67 gate, near-zero bare after it, far higher glowing', () => {
     const bare = initialState(1);
-    expect(computeManaEmission(bare)).toBeCloseTo(5.56, 1);
+    expect(computeManaEmission(bare)).toBeCloseTo(4.51, 1);
     // Undiscovered: nobody comes, however the emission looks.
     expect(arrivalLambda(bare)).toBe(0);
     bare.manaSpentTotal = 67;
@@ -550,8 +550,8 @@ describe('mana emission', () => {
     expect(state.manaEmission).toBeCloseTo(computeManaEmission(state), 10);
 
     // Idle hoarding slowly brightens the bare dungeon across the first
-    // emission band (~87s); the whisper fires, but does not spam.
-    tickSeconds(engine, 110);
+    // emission band; the whisper fires, but does not spam.
+    tickSeconds(engine, 260);
     const whispers = engine.getState().recentEvents.filter((e) => e.type === 'emission');
     expect(whispers.length).toBeGreaterThanOrEqual(1);
     expect(whispers.length).toBeLessThanOrEqual(2);

@@ -104,7 +104,7 @@ describe('REPUTATION_DELTAS and applyReputation', () => {
   });
 
   it('applies deltas and clamps to [-100, 100]', () => {
-    expect(applyReputation(0, 'contract_complete')).toBe(8);
+    expect(applyReputation(0, 'contract_complete')).toBe(10);
     expect(applyReputation(0, 'fleeing_killed')).toBe(-12);
     expect(applyReputation(98, 'inspector_impressed')).toBe(100);
     expect(applyReputation(-98, 'envoy_harmed')).toBe(-100);

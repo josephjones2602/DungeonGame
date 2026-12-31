@@ -578,7 +578,7 @@ function hydrate(notes: Notes, partial: unknown): GameState {
   if (!isRecord(raw.bossGate)) notes.changed = true;
 
   const manaSpentTotal = num(notes, raw.manaSpentTotal, 0, 0);
-  const coreMaxHp = num(notes, raw.coreMaxHp, 100, 1);
+  const coreMaxHp = num(notes, raw.coreMaxHp, 150, 1);
 
   out.mana = num(notes, raw.mana, 12, 0);
   out.dp = num(notes, raw.dp, 0, 0);
@@ -644,6 +644,10 @@ function hydrate(notes: Notes, partial: unknown): GameState {
     enforcementActive: bool(notes, guildRaw.enforcementActive, false),
     enforcementRepelled: int(notes, guildRaw.enforcementRepelled, 0, 0),
     standing: num(notes, guildRaw.standing, 0),
+    lastImpressAt:
+      typeof guildRaw.lastImpressAt === 'number' && Number.isFinite(guildRaw.lastImpressAt)
+        ? guildRaw.lastImpressAt
+        : undefined,
   };
   out.story = {
     chapter: str(notes, storyRaw.chapter, 'Chapter I — Bare Stone'),

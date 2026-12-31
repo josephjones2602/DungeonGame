@@ -390,7 +390,11 @@ describe('delving', () => {
       !fixtureEngine(seed).canBuildAt('build_corridor', 1, 0).ok
     )
       seed += 1;
-    const engine = fixtureEngine(seed);
+    const engine = fixtureEngine(seed, {
+      mana: 600,
+      dp: 200,
+      discoveredElements: ['explosive_spore', 'gold_coin_pile'],
+    });
     const dug = engine.buildAt('build_corridor', 1, 0);
     expect(dug.ok).toBe(true);
     tickSeconds(engine, 15);
@@ -403,10 +407,10 @@ describe('delving', () => {
     expect(state.memoryTags).toContain('rival_dungeon_found');
 
     // Raise defenders in the contested room and let them settle it.
-    for (let i = 0; i < 3; i++) engine.spawnMonster('skeleton', room.id);
+    for (let i = 0; i < 5; i++) engine.spawnMonster('skeleton', room.id);
     for (
       let i = 0;
-      i < 90 && engine.getState().rooms.find((r) => r.id === room.id)!.contested;
+      i < 180 && engine.getState().rooms.find((r) => r.id === room.id)!.contested;
       i++
     ) {
       engine.tick(1);

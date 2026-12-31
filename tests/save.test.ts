@@ -261,7 +261,7 @@ describe('migration / hydration', () => {
     expect(state.coreRoomId).toBe(state.rooms[0].id);
     expect(state.dungeonLevel).toBe(1);
     expect(hydrateState(null).rooms).toHaveLength(1);
-    expect(hydrateState('junk').coreHp).toBe(100);
+    expect(hydrateState('junk').coreHp).toBe(150);
   });
 });
 

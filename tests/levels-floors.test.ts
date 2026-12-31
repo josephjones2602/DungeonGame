@@ -359,7 +359,7 @@ describe('dungeon level and threat', () => {
       expect(next.fearReduction).toBeGreaterThanOrEqual(prev.fearReduction);
       expect(next.fleeHpFraction).toBeLessThanOrEqual(prev.fleeHpFraction);
       expect(next.rewardMana).toBeGreaterThan(prev.rewardMana);
-      expect(next.rewardDp).toBeGreaterThan(prev.rewardDp);
+      expect(next.rewardDp).toBeGreaterThanOrEqual(prev.rewardDp);
       prev = next;
     }
     expect(threatScaling(1).gear).not.toBe(threatScaling(5).gear);

@@ -75,15 +75,15 @@ export function clampReputation(rep: number): number {
  */
 export const REPUTATION_DELTAS: Record<string, number> = {
   // Lawful income and hospitality.
-  toll_fair: 2,
+  toll_fair: 3,
   merchant_fair: 3,
-  tourist_happy: 3,
+  tourist_happy: 4,
   pilgrim_hosted: 4,
   lore_shared: 3,
-  spared_party: 2,
+  spared_party: 3,
   festival_hosted: 6,
   rival_culled: 5,
-  contract_complete: 8,
+  contract_complete: 10,
   inspector_impressed: 10,
   // Refusing corruption, submitting to process.
   bribe_refused: 4,
@@ -125,14 +125,14 @@ export function enforcementSeverity(rep: number): {
   switch (reputationBand(rep)) {
     case 'condemned':
       return {
-        threatBonus: 3,
-        teamSizeBonus: 3,
+        threatBonus: 2,
+        teamSizeBonus: 2,
         label: 'Extermination detail — Brandt brings extras and no paperwork.',
       };
     case 'suspect':
       return {
-        threatBonus: 2,
-        teamSizeBonus: 2,
+        threatBonus: 1,
+        teamSizeBonus: 1,
         label: 'Hard enforcement — the Concord expects a fight and staffs for one.',
       };
     case 'tolerated':

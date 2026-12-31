@@ -280,6 +280,8 @@ export const BOSS_ROOM_MIN_CELLS = 4;
 export const FLOOR_BOSS_RESPAWN_SECONDS = 60;
 export const FLOOR_BOSS_RESPAWN_MANA = 20;
 export const FLOOR_BOSS_RESPAWN_DP = 8;
+/** Minimum sim seconds between formal guild inspections (impress). */
+export const IMPRESS_COOLDOWN_SECONDS = 480;
 /**
  * Depth stride per floor: depth = BFS distance from the entrance +
  * floor * DEPTH_FLOOR_STRIDE, so every room on a lower floor is
@@ -336,14 +338,14 @@ export function threatScaling(threatLevel: number): ThreatScaling {
               ? 'patched leather, honest steel'
               : 'cloth, hope, and a borrowed sword';
   return {
-    leaderHp: 24 + 6 * (t - 1),
-    damageBonus: Math.floor((t - 1) / 2),
+    leaderHp: 24 + 5 * (t - 1),
+    damageBonus: Math.floor((t - 1) / 3),
     speed: 0.45 + Math.min(0.15, (t - 1) * 0.01),
     fearReduction: Math.min(15, (t - 1) * 2),
     fleeHpFraction: Math.max(0.12, 0.3 - (t - 1) * 0.015),
     gear,
-    rewardMana: 8 + 2 * (t - 1),
-    rewardDp: 5 + (t - 1),
+    rewardMana: 6 + (t - 1),
+    rewardDp: 4 + Math.floor((t - 1) / 2),
   };
 }
 
@@ -363,14 +365,14 @@ export function partyStrengthFor(
 }
 
 const MONSTER_HP: Record<MonsterSpecies, number> = {
-  slime: 18,
-  skeleton: 22,
-  spider: 20,
-  goblin: 20,
-  mimic: 30,
-  spore_priest: 26,
-  gargoyle: 44,
-  wraith: 34,
+  slime: 22,
+  skeleton: 26,
+  spider: 24,
+  goblin: 24,
+  mimic: 36,
+  spore_priest: 31,
+  gargoyle: 53,
+  wraith: 41,
 };
 
 /** Every blueprint delving or absorption can teach. */
@@ -484,8 +486,8 @@ export function initialState(seed = 1337): GameState {
     recentEvents: [{ time: 0, type: 'system', message: OPENING_MESSAGE }],
     threat: 0,
     infamy: 0,
-    coreHp: 100,
-    coreMaxHp: 100,
+    coreHp: 150,
+    coreMaxHp: 150,
     coreLevel: 1,
     affinities: {
       Trap_Architecture: 0,
@@ -768,8 +770,9 @@ export function applyValidatedDeltas(
 /** Check end conditions; sets ending/gameOver. Returns true if game ended. */
 export function checkEndings(state: GameState): boolean {
   if (state.gameOver) return true;
-  if (state.ending && state.continueAfterEnding) return false;
-  if (state.ending) return false; // epilogue already reached; awaiting choice
+  if (state.ending && state.coreHp > 0) return false; // epilogue reached; awaiting choice / Dig On
+  // A shattered core ends the game even after another ending was reached
+  // (balance harness found coreHp running negative past an ascension).
   const dominant = dominantAffinity(state) as AffinityKey;
   const obsessedCount = Object.values(state.resonance?.vectors ?? {}).filter(
     (v) => v.value >= 90,
@@ -1386,8 +1389,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (
       state.dungeonDiscovered &&
       state.time >= state.festivalUntil &&
-      stepCount % 1800 === 0 &&
-      state.reputation >= 20
+      stepCount % 1200 === 0 &&
+      state.reputation >= 10
     ) {
       const visit = touristVisit(state.reputation, state.dungeonLevel);
       if (visit.count > 0) {
@@ -1607,8 +1610,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.dp += dp;
     state.tollIncomeTotal += dp;
     progressContracts('toll_quota', dp);
-    if (state.tollIncomeTotal >= 50 && !state.memoryTags.includes('toll_fair_earned')) {
-      addMemoryTag(state, 'toll_fair_earned');
+    // Fair tolling earns standing repeatedly: +toll_fair per 50 DP of
+    // lifetime toll income (was once-ever, which starved the legal path).
+    if (Math.floor(state.tollIncomeTotal / 50) > Math.floor((state.tollIncomeTotal - dp) / 50)) {
       gainReputation('toll_fair');
     }
     noteGateMode();
@@ -1817,11 +1821,44 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     return false;
   }
 
+  /**
+   * Adjacency cache: BFS/depth queries run many times per sim second
+   * (lock refresh, pathing, hunt), and recomputing footprint adjacency
+   * from scratch dominated engine CPU. The graph only changes when a
+   * room is added, finishes excavating, or gains a stair, so cache it
+   * keyed by a topology signature covering exactly those fields.
+   * Behavior is identical; this is purely a speed fix.
+   */
+  let adjacencyCache: { signature: string; byRoomId: Map<string, Room[]> } | null = null;
+  function adjacency(): Map<string, Room[]> {
+    const signature = state.rooms
+      .map(
+        (r) =>
+          `${r.id}:${r.status}:${r.floor}:${r.x},${r.z}:${r.cells?.length ?? 1}:${r.stairToFloor ?? ''}:${r.kind}`,
+      )
+      .join('|');
+    if (adjacencyCache?.signature === signature) return adjacencyCache.byRoomId;
+    const ready = readyRooms().filter((r) => r.kind !== 'tutorial');
+    const byRoomId = new Map<string, Room[]>();
+    // Keys cover every non-tutorial room (even excavating ones, whose
+    // ready neighbours the uncached version would also return);
+    // neighbour lists contain ready rooms only.
+    for (const room of state.rooms) {
+      if (room.kind === 'tutorial') continue;
+      byRoomId.set(
+        room.id,
+        ready.filter((r) => roomsAdjacent(room, r)),
+      );
+    }
+    adjacencyCache = { signature, byRoomId };
+    return byRoomId;
+  }
+
   function adjacentReadyRooms(room: Room): Room[] {
     // The tutorial alcove is off the adventurer graph entirely: nobody
     // paths into, out of, or through it.
     if (room.kind === 'tutorial') return [];
-    return readyRooms().filter((r) => r.kind !== 'tutorial' && roomsAdjacent(room, r));
+    return adjacency().get(room.id) ?? [];
   }
 
   /**
@@ -1850,8 +1887,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * Maud Vellum or Brandt's team stand in your halls, you may only
    * reshape what lies deeper than them. Null when nobody is inside.
    */
-  function deepestAdventurer(): { intruder: Intruder; depth: number } | null {
-    const depths = roomDepths();
+  function deepestAdventurer(
+    precomputedDepths?: Map<string, number>,
+  ): { intruder: Intruder; depth: number } | null {
+    const depths = precomputedDepths ?? roomDepths();
     let best: { intruder: Intruder; depth: number } | null = null;
     for (const intruder of aliveIntruders()) {
       const depth = depths.get(intruder.roomId) ?? 0;
@@ -1865,8 +1904,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * editable iff nobody is in the room and its depth exceeds every
    * adventurer inside. Entrance/tutorial never; excavating not yet.
    */
-  function roomEditableInternal(room: Room): { editable: boolean; reason: string; depth: number } {
-    const depth = roomDepth(room);
+  function roomEditableInternal(
+    room: Room,
+    precomputed?: {
+      depths: Map<string, number>;
+      deepest: { intruder: Intruder; depth: number } | null;
+    },
+  ): { editable: boolean; reason: string; depth: number } {
+    const depth = precomputed ? (precomputed.depths.get(room.id) ?? -1) : roomDepth(room);
     if (room.kind === 'entrance') {
       return {
         editable: false,
@@ -1896,7 +1941,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         reason: `${room.name} is locked: occupied by ${occupants.map((i) => i.name).join(', ')} — adventurers are standing in it.`,
       };
     }
-    const deepest = deepestAdventurer();
+    const deepest = precomputed ? precomputed.deepest : deepestAdventurer();
     if (deepest && depth <= deepest.depth) {
       return {
         editable: false,
@@ -1924,8 +1969,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * Emits room_locked / room_unlocked on transitions.
    */
   function refreshRoomLocks(): void {
+    // One BFS for the whole refresh; per-room depth queries made this
+    // quadratic in room count and it runs on every notify/getState.
+    const depths = roomDepths();
+    const precomputed = { depths, deepest: deepestAdventurer(depths) };
     for (const room of state.rooms) {
-      const { editable, reason } = roomEditableInternal(room);
+      const { editable, reason } = roomEditableInternal(room, precomputed);
       // Excavating rooms are uneditable but not adventurer-locked.
       const locked =
         room.kind === 'entrance' || room.kind === 'tutorial'
@@ -3276,7 +3325,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       'Brother Anselm',
     ];
     for (let i = 0; i < teamSize; i++) {
-      const hp = i === 0 ? 130 : 95 + Math.floor(rng() * 20);
+      const hp = i === 0 ? 100 : 72 + Math.floor(rng() * 16);
       const member = makeIntruder({
         name: names[i],
         role: i === 0 ? 'Enforcement Captain' : roles[i],
@@ -3287,7 +3336,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         threatLevel,
         partyName: 'Concord Enforcement Team',
         partyStrength,
-        hp: hp + 6 * (state.dungeonLevel - 1),
+        hp: hp + 4 * (state.dungeonLevel - 1),
         fear: 5,
         greed: 0,
         suspicion: 80,
@@ -3417,7 +3466,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         (resAtLeast('looking_up_ceiling', 30) ? 4 : 0) +
         (resAtLeast('looking_up_ceiling', 90) ? 4 : 0) +
         (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
-      const dmg = 6 + 3 * room.traps + resonanceTrapBonus + Math.floor(rng() * 5);
+      const dmg =
+        6 + 3 * room.traps + (state.dungeonLevel - 1) + resonanceTrapBonus + Math.floor(rng() * 5);
       intruder.fear = clamp(intruder.fear + 12, 0, 100);
       gainAffinity(state, 'Trap_Architecture', 1);
       log(state, `Traps in ${room.name} bite ${intruder.name} for ${dmg}.`, 'combat');
@@ -3549,7 +3599,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (intruder.attackCooldown <= 0) {
         intruder.attackCooldown = intruder.isEnforcement ? 1.2 : 1.6;
         const dmg =
-          (intruder.isEnforcement ? 6 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 5)) +
+          (intruder.isEnforcement ? 5 + Math.floor(rng() * 5) : 2 + Math.floor(rng() * 4)) +
           threatScaling(intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel)
             .damageBonus;
         log(state, `${intruder.name} hits ${target.name} for ${dmg}.`, 'combat');
@@ -3566,7 +3616,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (intruder.attackCooldown <= 0) {
         intruder.attackCooldown = 2;
         const dmg =
-          (intruder.isEnforcement ? 6 + Math.floor(rng() * 5) : 2 + Math.floor(rng() * 3)) +
+          (intruder.isEnforcement ? 5 + Math.floor(rng() * 4) : 2 + Math.floor(rng() * 3)) +
           threatScaling(intruder.isEnforcement ? state.dungeonLevel : intruder.threatLevel)
             .damageBonus;
         state.coreHp -= dmg;
@@ -3666,11 +3716,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     monster.attackCooldown = 1.4;
     const hungerMult =
       monster.faction === 'dungeon' ? hungerEffects(monster.hunger ?? 0).damageMultiplier : 1;
-    const levelMult = 1 + ((monster.level ?? 1) - 1) * 0.12;
+    const levelMult =
+      (1 + ((monster.level ?? 1) - 1) * 0.12) *
+      (monster.faction === 'dungeon' ? 1 + 0.05 * (state.dungeonLevel - 1) : 1);
     const dmg = Math.max(
       1,
       Math.round(
-        (3 +
+        (4 +
           monster.stage * 3 +
           Math.floor(rng() * 4) +
           (monster.isFloorBoss ? 4 + state.floorsUnlocked * 2 : 0)) *
@@ -3743,7 +3795,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (monster.roomId === state.coreRoomId) {
         if (monster.attackCooldown <= 0) {
           monster.attackCooldown = 2;
-          const dmg = 2 + Math.floor(rng() * 3);
+          const dmg = 1 + Math.floor(rng() * 3);
           state.coreHp -= dmg;
           log(
             state,
@@ -3903,7 +3955,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
     if (!aliveIntruders().some((i) => i.roomId === state.coreRoomId && !i.isInspector)) {
-      state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 0.05 * dt);
+      state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 0.08 * dt);
     }
 
     // Excavation progress and delving discoveries. Each completion
@@ -4900,8 +4952,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         name,
         stage: 1,
         boss: false,
-        hp: MONSTER_HP[species],
-        maxHp: MONSTER_HP[species],
+        // Spawned monsters toughen with the dungeon (+10% HP per level
+        // above 1) so defense keeps pace with threat scaling.
+        hp: Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))),
+        maxHp: Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))),
         loyalty: Math.round(40 + rng() * 40),
         fear: Math.round(10 + rng() * 40),
         quirk: MONSTER_QUIRKS[Math.floor(rng() * MONSTER_QUIRKS.length)],
@@ -5536,7 +5590,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
               pushEvent('trap_triggered', message, room.id);
               return finish(ok(message));
             }
-            const dmg = 6 + 3 * room.traps + Math.floor(rng() * 5);
+            const dmg = 6 + 3 * room.traps + (state.dungeonLevel - 1) + Math.floor(rng() * 5);
             for (const victim of [...victims]) {
               if (victim.alive) {
                 victim.fear = clamp(victim.fear + 12, 0, 100);
@@ -5801,7 +5855,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         notify();
         return outcome.accepted ? ok(outcome.message) : fail(outcome.message);
       }
-      // impress: invite inspection of what you've built
+      // impress: invite inspection of what you've built. One formal
+      // inspection per IMPRESS_COOLDOWN_SECONDS — without this, spamming
+      // impress with a boss room designated maxed reputation for free
+      // (found by the balance harness).
+      if (
+        state.guild.lastImpressAt !== undefined &&
+        state.time - state.guild.lastImpressAt < IMPRESS_COOLDOWN_SECONDS
+      ) {
+        return fail(
+          `The Concord inspected you recently; the next formal inspection is in ${Math.ceil(
+            IMPRESS_COOLDOWN_SECONDS - (state.time - state.guild.lastImpressAt),
+          )}s.`,
+        );
+      }
+      state.guild.lastImpressAt = state.time;
       const outcome = impressOutcome({
         rep: state.reputation,
         bossRoomImposing: state.rooms.some((r) => r.isBossRoom),

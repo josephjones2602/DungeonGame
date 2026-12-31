@@ -152,7 +152,7 @@ describe('initial state', () => {
     expect(fixtureEngine(42, {}).getState()).toEqual(fixtureEngine(42, {}).getState());
     expect(a.mana).toBe(12); // seed: enough to dig the first corridor at once
     expect(a.dp).toBe(0);
-    expect(a.coreHp).toBe(100);
+    expect(a.coreHp).toBe(150);
     expect(a.turn).toBe(1);
     expect(a.time).toBe(0);
     expect(a.paused).toBe(false);

@@ -47,3 +47,6 @@ pids/
 .cursor/
 .codex/
 opencode.json
+
+# Balance simulation raw output (summary lives in BALANCE.md)
+balance-results.json

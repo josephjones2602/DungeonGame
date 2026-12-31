@@ -469,6 +469,8 @@ export interface GuildState {
   enforcementRepelled: number;
   /** Guild standing: 0 neutral, negative is worse. */
   standing: number;
+  /** Sim time of the last formal inspection (impress cooldown). */
+  lastImpressAt?: number;
 }
 
 export interface StoryState {

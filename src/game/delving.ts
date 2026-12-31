@@ -43,7 +43,7 @@ function discoveryWeights(depth: number): Array<[DiscoveryKind, number]> {
     ['hazard', 7 + d * 0.9],
     ['treasure_cache', 6 + d * 0.8],
     ['ancient_ruins', 5 + d * 0.9],
-    ['rival_dungeon', 3 + d * 0.7],
+    ['rival_dungeon', 1.5 + d * 0.7],
     ['buried_relic', 3 + d * 0.6],
   ];
 }
