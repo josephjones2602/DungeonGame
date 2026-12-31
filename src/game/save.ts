@@ -14,6 +14,7 @@
  * module to offer Continue; importing back would be circular). Fresh-
  * game defaults are mirrored manually from engine.initialState.
  */
+import { isRecord } from '../util';
 import { ADVENTURER_CLASS_IDS, emptyAdventurerMeta } from './adventurer';
 import { BIOME_KEYS, initialAvatar, WISP_FORMS, wispFormDef } from './avatar';
 import { emptyPossessionState } from './possession';
@@ -91,10 +92,6 @@ export interface LegacyRecord {
 
 interface Notes {
   changed: boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function num(

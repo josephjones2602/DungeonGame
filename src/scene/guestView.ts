@@ -15,7 +15,7 @@ import { BarrierVisual } from './barrier.js';
 import { FLOOR_DROP } from './contract.js';
 import { buildIntruderMesh, buildMonsterMesh } from './creatures.js';
 import { addExperimentalDressing } from './experimental.js';
-import { makeTextSprite } from './labels.js';
+import { disposeLabelsIn, makeTextSprite } from './labels.js';
 import { computeWorldBounds, type WorldBounds } from './modes.js';
 import { CELL_SIZE, PEOPLE_SCALE, ROOM_SCALE } from './scale.js';
 import { TerrainVisuals } from './terrainVisuals.js';
@@ -152,12 +152,7 @@ export class GuestView {
   private snapshotTime = 0;
 
   private rebuildRooms(snapshot: SnapshotMessage): void {
-    const disposers: Array<() => void> = [];
-    this.roomsGroup.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) disposers.push(dispose);
-    });
-    for (const dispose of disposers) dispose();
+    disposeLabelsIn(this.roomsGroup);
     disposeObject(this.roomsGroup);
     this.roomsGroup.clear();
     this.coreGroup = null;

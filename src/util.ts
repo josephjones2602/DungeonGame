@@ -31,3 +31,24 @@ export function mulberry32(seed: number): () => number {
 export function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
+
+/** True for a plain (non-array) object — the untrusted-JSON record guard. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Deterministic [0, 1) hash of (seed, salt); splitmix-style finalizer. */
+export function hash01(seed: number, salt: number): number {
+  let h = (seed | 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (salt | 0), 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Pick one element of `pool` with a seeded rng in [0, 1). */
+export function pickRandom<T>(rng: () => number, pool: readonly T[]): T {
+  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
+  return pool[index];
+}

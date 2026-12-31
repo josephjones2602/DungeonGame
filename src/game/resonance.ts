@@ -89,6 +89,23 @@ export function bandForValue(v: number): ResonanceBand {
 }
 
 const BAND_ORDER: ResonanceBand[] = ['latent', 'noticed', 'attuned', 'resonant', 'obsessed'];
+
+/**
+ * Named band thresholds, derived from RESONANCE_CONFIG.bandThresholds.
+ * All band comparisons go through bandAtLeast / BAND_THRESHOLD so
+ * retuning the config can never desync passives, verbs, or endings.
+ */
+export const BAND_THRESHOLD: Record<Exclude<ResonanceBand, 'latent'>, number> = {
+  noticed: RESONANCE_CONFIG.bandThresholds[0],
+  attuned: RESONANCE_CONFIG.bandThresholds[1],
+  resonant: RESONANCE_CONFIG.bandThresholds[2],
+  obsessed: RESONANCE_CONFIG.bandThresholds[3],
+};
+
+/** True when a vector value has reached at least the named band. */
+export function bandAtLeast(value: number, band: Exclude<ResonanceBand, 'latent'>): boolean {
+  return value >= BAND_THRESHOLD[band];
+}
 export function bandIndex(band: ResonanceBand): number {
   return BAND_ORDER.indexOf(band);
 }
@@ -466,7 +483,7 @@ export const RESONANCE_BY_ID: Record<string, ResonanceVectorDef> = Object.fromEn
   RESONANCE_VECTORS.map((v) => [v.id, v]),
 );
 
-/** Verbs unlocked at Resonant (>=60) on any of their source vectors. */
+/** Verbs unlocked at Resonant on any of their source vectors. */
 export const RESONANCE_VERBS: Record<
   string,
   { label: string; vectorIds: string[]; description: string }
@@ -543,7 +560,6 @@ export interface TopResonanceEntry {
 /** Top vectors at Noticed or above, highest first (max 3 by default). */
 export function topResonance(input: ResonanceLike, limit = 3): TopResonanceEntry[] {
   const res = asResonanceState(input);
-  if (!res?.vectors) return [];
   return Object.entries(res.vectors)
     .filter(([, v]) => v.value >= RESONANCE_CONFIG.bandThresholds[0])
     .sort((a, b) => b[1].value - a[1].value || a[0].localeCompare(b[0]))
@@ -558,7 +574,7 @@ export function topResonance(input: ResonanceLike, limit = 3): TopResonanceEntry
 }
 
 export function resonanceValue(input: ResonanceLike, vectorId: string): number {
-  return asResonanceState(input)?.vectors?.[vectorId]?.value ?? 0;
+  return asResonanceState(input).vectors[vectorId]?.value ?? 0;
 }
 
 /** Emergent recipe condition: jumping + fungal + rocks, noticed or combined. */
@@ -567,7 +583,9 @@ export function emergentComboActive(res: ResonanceState): boolean {
   const fungal = Math.max(res.vectors.fungal_room?.value ?? 0, res.vectors.mushrooms?.value ?? 0);
   const rocks = res.vectors.loose_rocks?.value ?? 0;
   return (
-    (jumping >= 10 && fungal >= 10 && rocks >= 10) ||
+    (bandAtLeast(jumping, 'noticed') &&
+      bandAtLeast(fungal, 'noticed') &&
+      bandAtLeast(rocks, 'noticed')) ||
     (jumping >= 5 && fungal >= 5 && rocks >= 5 && jumping + fungal + rocks >= 75)
   );
 }
@@ -599,13 +617,13 @@ export function refreshResonanceDerived(
   for (const [verbId, verb] of Object.entries(RESONANCE_VERBS)) {
     if (
       !res.unlockedVerbs.includes(verbId) &&
-      verb.vectorIds.some((id) => (res.vectors[id]?.value ?? 0) >= 60)
+      verb.vectorIds.some((id) => bandAtLeast(res.vectors[id]?.value ?? 0, 'resonant'))
     ) {
       res.unlockedVerbs.push(verbId);
     }
   }
   for (const v of RESONANCE_VECTORS) {
-    if ((res.vectors[v.id]?.value ?? 0) >= 90 && !res.mutations.includes(v.id)) {
+    if (bandAtLeast(res.vectors[v.id]?.value ?? 0, 'obsessed') && !res.mutations.includes(v.id)) {
       res.mutations.push(v.id);
     }
   }
@@ -978,7 +996,7 @@ export function storyletResonanceMultiplier(storylet: Storylet, res: ResonanceSt
   if (storylet.category === 'playstyle_mutation' && res.topIds.length > 0) mult *= 1.25;
   // Attuned entrance: merchants and toll-talk find you more often.
   if (
-    resonanceValue(res, 'threshold_entrance') >= 30 &&
+    bandAtLeast(resonanceValue(res, 'threshold_entrance'), 'attuned') &&
     (tags.has('merchant') || tags.has('toll'))
   ) {
     mult *= 1.3;
@@ -1003,8 +1021,8 @@ export function delvingBiasFor(res: ResonanceState): DelvingBias {
     }
   }
   let strengthBonus = 0;
-  if (resonanceValue(res, 'looking_up_ceiling') >= 30) strengthBonus += 0.25;
-  if (resonanceValue(res, 'loose_rocks') >= 30) strengthBonus += 0.15;
+  if (bandAtLeast(resonanceValue(res, 'looking_up_ceiling'), 'attuned')) strengthBonus += 0.25;
+  if (bandAtLeast(resonanceValue(res, 'loose_rocks'), 'attuned')) strengthBonus += 0.15;
   return { weights, strengthBonus: Math.min(0.35, strengthBonus) };
 }
 

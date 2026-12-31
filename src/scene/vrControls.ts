@@ -358,14 +358,6 @@ export function actionForWheelItem(item: WheelItem, index: number): VrAction {
   return item.kind === 'phrase' ? { type: 'speak_phrase', index } : { type: 'wheel_select', index };
 }
 
-export function wheelSelectAction(index: number): VrAction {
-  return { type: 'wheel_select', index };
-}
-
-export function speakPhraseAction(index: number): VrAction {
-  return { type: 'speak_phrase', index };
-}
-
 /**
  * Sector geometry, shared by wheelIndexFromAngle and
  * wheelItemPositions so pointing and drawing can never disagree:

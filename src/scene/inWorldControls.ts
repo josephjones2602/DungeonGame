@@ -35,13 +35,13 @@
  * and ghost cells (markers are visual only, never clickable).
  * Toggling M again restores the exact saved rig pose and focus floor.
  *
- * VR honesty: Quest has no keyboard. Pointing/clicking everything still
- * works with the last-selected tool (items can be grabbed, the tablet and
- * A/X buttons pull up the stat screen, clicking the panel puts it away,
- * B/Y or thumbstick click toggles overview), but tool switching,
- * selection cycling, combine picking, phrase choice, floor focus,
- * shape re-roll, boss/stair keys, and resonant verbs need a keyboard.
- * No VR menus are added back.
+ * VR needs no keyboard: thumbstick flicks cycle tools, holding the
+ * off-hand grip summons the diegetic wrist wheel (tools/verbs,
+ * discovered elements, phrases, guild, comfort), grip combos cover
+ * boss/stair/shape/floor, A/X pulls up the stat screen (stick pages
+ * it), B/Y or thumbstick click toggles overview, and comfort
+ * locomotion (teleport/blink + snap turn) is the default. See
+ * vrControls.ts for the pure input state machine.
  *
  * Total Behavioral Resonance (scene/controls half): this module also runs
  * the behavior sampler — it reads the player pose every frame, aggregates
@@ -50,18 +50,15 @@
  * small tool label near the Core; no numeric resonance/emission readout.
  */
 import {
-  CanvasTexture,
   type Entity,
   Group,
   Hovered,
-  Mesh,
+  type Mesh,
   MeshBasicMaterial,
-  PlaneGeometry,
   PokeInteractable,
   Pressed,
   Quaternion,
   RayInteractable,
-  SRGBColorSpace,
   Vector3,
   VisibilityState,
   type World,
@@ -77,17 +74,9 @@ import {
   cycleSnapTurn,
   DEFAULT_SETTINGS,
 } from '../game/settings.js';
-import { buildStatScreen } from '../game/statScreen.js';
-import * as storyModule from '../game/story.js';
-import {
-  CORE_ROOM_ID,
-  type DigHint,
-  type GameEngine,
-  type GameState,
-  type ResonanceState,
-  type Room,
-} from '../game/types.js';
+import { CORE_ROOM_ID, type GameEngine, type GameState, type Room } from '../game/types.js';
 import type { DungeonAudio } from './audio.js';
+import { BehaviorSampler } from './behaviorSampler.js';
 import {
   baseFloorOf,
   bossGateOf,
@@ -109,22 +98,31 @@ import {
   roomFloor,
 } from './contract.js';
 import {
+  type Clickable,
+  discoveredElementsOf,
+  type GhostVisual,
+  HINT_COLORS,
+  PHRASES,
+  type PlateVisual,
+  type ProxyVisual,
+  TOOL_NAMES,
+  VERB_DEFS,
+} from './controlsData.js';
+import { headObject } from './headPose.js';
+import {
   bindingForKey,
   cycleDiscoveredCursor,
   cycleIndex,
-  discoveredOnly,
   emissionFactor,
   emissionWord,
   highlightedDiscovered,
-  illustrationLines,
   prunePending,
   type ToolId,
   togglePendingElement,
   toolBinding,
-  VERB_BINDINGS,
   type VerbId,
 } from './keymap.js';
-import { makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
 import {
   type ClickKind,
   clickActionFor,
@@ -135,11 +133,8 @@ import {
 import {
   clampToBounds,
   computeWorldBounds,
-  MENU_SCALE,
   SEATED_DROP_M,
   STAT_PANEL_DISTANCE,
-  STAT_PANEL_SIZE,
-  TABLET_SCALE,
   VILLAGE_OVERVIEW_CELLS,
   WHEEL_RADIUS,
   type WorldBounds,
@@ -154,21 +149,9 @@ import {
   PAN_SPEED_FAST,
   ROOM_SCALE,
 } from './scale.js';
-import {
-  fallbackStatScreen,
-  paginateStatScreen,
-  type StatScreenData,
-  StatScreenModel,
-} from './statScreen.js';
+import { TabletVisuals } from './tabletVisuals.js';
 import { VoiceInput } from './voice.js';
-import {
-  colorMaterial,
-  disposeObject,
-  getVoxelMaterials,
-  phaseFor,
-  voxelBox,
-  voxelCone,
-} from './voxel.js';
+import { colorMaterial, disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
 import {
   elementWheelItems,
   initialVrInputState,
@@ -181,149 +164,6 @@ import {
   type WheelItem,
   wheelItemPositions,
 } from './vrControls.js';
-
-const TOOL_NAMES: Record<ToolId, string> = {
-  dig: 'DIG',
-  trap: 'TRAP',
-  spawn: 'SPAWN',
-  reshape: 'RESHAPE',
-  combine: 'COMBINE',
-  speak: 'SPEAK',
-  voice: 'VOICE',
-  pause: 'PAUSE',
-  promote: 'PROMOTE',
-};
-
-const PHRASES: Array<{ id: string; label: string; text: string }> = [
-  {
-    id: 'bluff',
-    label: 'BLUFF',
-    text: 'I am ancient and terrible, older than your guild, older than your gods. Kneel.',
-  },
-  {
-    id: 'threaten',
-    label: 'THREATEN',
-    text: 'Leave now, or be devoured. The walls are already hungry.',
-  },
-  {
-    id: 'bribe',
-    label: 'BRIBE',
-    text: 'Gold for the merciful. Riches beyond your little dreams, if you walk away.',
-  },
-  {
-    id: 'spare',
-    label: 'SPARE',
-    text: 'Go. Live. Tell them what waits in the dark — tell them of me.',
-  },
-];
-
-const HINT_COLORS: Record<DigHint['kind'], string> = {
-  glint: '#ffd94d',
-  echo: '#c44dff',
-  damp: '#2fd8c8',
-  danger: '#ff4455',
-  quiet: '#9aa3b2',
-};
-
-export function resonanceOf(state: GameState): ResonanceState | null {
-  const r = (state as GameState & { resonance?: ResonanceState }).resonance;
-  return r && typeof r === 'object' ? r : null;
-}
-
-/** Discovered combine element ids that exist, in discovery order. */
-export function discoveredElementsOf(state: GameState): string[] {
-  return discoveredOnly(
-    COMBINE_ELEMENTS.map((e) => e.id),
-    state.discoveredElements,
-  );
-}
-
-const VERB_HINTS: Record<VerbId, string> = {
-  mycelial_sight: 'See intruder footsteps through the walls.',
-  gatekeeper: 'Toll or bar the entrance threshold.',
-  vertical_awareness:
-    'The ceiling remembers. (Targets the last room you pointed at, else the Core chamber.)',
-  kinetic_shockwave:
-    'All that bouncing, released at once. (Targets the last room you pointed at, else the Core chamber.)',
-  rock_kinship: 'The loose rocks answer their kin.',
-};
-
-const VERB_DEFS: Array<{ id: VerbId; name: string; display: string; hint: string }> =
-  VERB_BINDINGS.map((b) => ({
-    id: b.verb as VerbId,
-    name: b.label.toUpperCase(),
-    display: b.display,
-    hint: VERB_HINTS[b.verb as VerbId],
-  }));
-
-/** Room kind / discovery -> resonance nearTags sensed while lingering there. */
-const ROOM_NEAR_TAGS: Record<string, string[]> = {
-  fungal_cavern: ['mushrooms', 'fungal', 'spores'],
-  torchlit_hall: ['torch_flame', 'torch'],
-  library: ['books', 'library'],
-  prison: ['rusty_hinges', 'bones', 'prison'],
-  treasure_vault: ['gold_coins', 'treasure'],
-  entrance: ['threshold', 'entrance'],
-  core_chamber: ['core', 'crystal'],
-  starter_tunnel: ['tunnel'],
-  corridor: ['corridor'],
-  mossy_ruins: ['moss', 'ruins'],
-  trap_room: ['traps', 'mechanisms'],
-  spawner_den: ['monsters', 'den'],
-  locked_gate: ['gate', 'threshold', 'iron'],
-  alchemy_lab: ['alchemy', 'potions'],
-  runic_chamber: ['runes', 'arcane'],
-  minerals: ['loose_rocks', 'minerals', 'crystal'],
-  ancient_ruins: ['ruins', 'loose_rocks'],
-  rival_dungeon: ['rival', 'danger'],
-  fungal_grotto: ['mushrooms', 'fungal', 'spores'],
-  treasure_cache: ['gold_coins', 'treasure'],
-  hazard: ['dripping_water', 'hazard'],
-  buried_relic: ['relic', 'loose_rocks'],
-  empty: ['loose_rocks'],
-};
-
-interface Clickable {
-  entity: Entity;
-  group: Group;
-  wasPressed: boolean;
-  wasHovered: boolean;
-  onClick: () => void;
-  onHover?: (hovered: boolean) => void;
-}
-
-interface GhostVisual {
-  entity: Entity;
-  group: Group;
-  material: MeshBasicMaterial;
-  crystal: Mesh;
-  label: TextSprite;
-  x: number;
-  z: number;
-  floor: number;
-  hint: DigHint;
-  ok: boolean;
-  message: string;
-  hovered: boolean;
-  phase: number;
-  /** Multi-cell footprint preview subgroup + its rebuild signature. */
-  cellsGroup: Group;
-  footprintKey: string;
-  cellCount: number;
-  shapeId?: string;
-  manaCost?: number;
-  dpCost?: number;
-}
-
-interface PlateVisual {
-  entity: Entity;
-  group: Group;
-  material: MeshBasicMaterial;
-  room: Room;
-  flashUntil: number;
-  /** Footprint/floor signature; plate boxes rebuild when it changes. */
-  signature: string;
-}
 
 export interface InWorldControlsOptions {
   onToast?: (message: string) => void;
@@ -349,13 +189,6 @@ export interface InWorldControlsOptions {
   onVoiceToggle?: () => void;
   /** World bounds (dungeon + village) for barrier-clamped locomotion. */
   getBounds?: () => WorldBounds;
-}
-
-interface ProxyVisual {
-  entity: Entity;
-  group: Group;
-  material: MeshBasicMaterial;
-  flashUntil: number;
 }
 
 export class InWorldControls {
@@ -394,24 +227,10 @@ export class InWorldControls {
   /** Last room clicked or pointed at (combine/verb target). */
   private lastRoomId: string | null = null;
   private hoveredGhostKey: string | null = null;
-  private toolLabel: TextSprite | null = null;
-  /* Rune tablet canvas (redrawn on tool change, throttled in update). */
-  private tabletCanvas: HTMLCanvasElement | null = null;
-  private tabletTexture: CanvasTexture | null = null;
-  private tabletDrawnTool: ToolId | null = null;
-  private tabletDrawAt = -1;
   private latestState: GameState | null = null;
   private lastSuggestedKey = '';
   /* Click-manipulate proxies + stat screen + core-follow anchors. */
   private readonly proxies = new Map<string, ProxyVisual>();
-  private tabletGroup: Group | null = null;
-  private tutorialTabletGroup: Group | null = null;
-  private readonly statModel = new StatScreenModel();
-  private statGroup: Group | null = null;
-  private statCanvas: HTMLCanvasElement | null = null;
-  private statTexture: CanvasTexture | null = null;
-  private statData: StatScreenData | null = null;
-  private statRefreshAt = -1;
   private lastCoreRoomId: string | null = null;
   private panTarget: { x: number; z: number } | null = null;
   /* Floors / shapes / overview. */
@@ -439,60 +258,44 @@ export class InWorldControls {
   private appliedRigY = 0;
   private readonly tmpFwd2 = new Vector3();
 
-  /* Behavior sampler state (aggregated per frame, sent ~4Hz). */
-  private sampleAccum = 0;
-  private pendingEvents: string[] = [];
-  private pendingActionTags: string[] = [];
-  private pendingInteractedTags: string[] = [];
-  private poseGridX = 0;
-  private poseGridZ = 0.9;
-  private poseHeight = 1.6;
-  private posePitch = 0;
-  private poseYaw = 0;
-  private poseSpeed = 0;
-  private poseYawRate = 0;
-  private prevGridX: number | null = null;
-  private prevGridZ: number | null = null;
-  private prevYaw: number | null = null;
-  private prevPitch: number | null = null;
-  private headMoveWindow = 0;
-  private interactionsWindow = 0;
-  private subSpotWindow = 0;
-  private lastSubSpot = '';
-  private stillTime = 0;
-  private prevIntruderDist: number | null = null;
-  private lastWalkAwayAt = -10;
-  private crouchHeld = false;
-  private hopT = -1;
-  private appliedPostureOffset = 0;
-  private mousePitch = 0;
-  private mouseYaw = 0;
-  private lastMouseAt = -10;
+  private readonly sampler: BehaviorSampler;
+  private readonly tablet: TabletVisuals;
   private prevStats: { absorbed: number; kills: number; spared: number } | null = null;
   private readonly tmpPos = new Vector3();
   private readonly tmpQuat = new Quaternion();
-  private readonly tmpFwd = new Vector3();
-  private readonly onPointerMove = (event: PointerEvent): void => {
-    if (window.innerWidth > 0 && window.innerHeight > 0) {
-      this.mouseYaw = (event.clientX / window.innerWidth - 0.5) * 1.7;
-      this.mousePitch = (0.5 - event.clientY / window.innerHeight) * 1.5;
-      this.lastMouseAt = this.elapsed;
-    }
-  };
-
+  private crouchHeld = false;
+  private hopT = -1;
+  private appliedPostureOffset = 0;
   private readonly onKeyDown = (event: KeyboardEvent): void => this.handleKey(event, true);
   private readonly onKeyUp = (event: KeyboardEvent): void => this.handleKey(event, false);
   private readonly onWheel = (event: WheelEvent): void => this.handleWheel(event);
 
   constructor(world: World, engine: GameEngine, opts: InWorldControlsOptions = {}) {
     this.world = world;
+    this.sampler = new BehaviorSampler({
+      world,
+      engine,
+      overviewActive: () => this.overviewOn || this.overviewAnim !== null,
+      postureOffset: () => this.appliedPostureOffset,
+      elapsed: () => this.elapsed,
+    });
+    this.tablet = new TabletVisuals({
+      world,
+      engine,
+      staticEntities: this.staticEntities,
+      tool: () => this.tool,
+      elapsed: () => this.elapsed,
+      settings: () => this.settings,
+      makeClickable: (group, onClick) => this.makeClickable(group, onClick),
+      toggleStatScreen: () => this.toggleStatScreen(),
+    });
     this.engine = engine;
     this.opts = opts;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
 
-    this.buildRuneTablet();
-    this.buildStatPanel();
-    this.buildToolLabel();
+    this.tablet.buildRuneTablet();
+    this.tablet.buildStatPanel();
+    this.tablet.buildToolLabel();
     if (!opts.onToast) this.buildToastLabel();
 
     const state = engine.getState();
@@ -558,7 +361,7 @@ export class InWorldControls {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('wheel', this.onWheel, { passive: false });
-    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointermove', this.sampler.onPointerMove);
   }
 
   /* ---------------------------------------------------------------- */
@@ -608,8 +411,8 @@ export class InWorldControls {
     }
 
     // Rune tablet: highlight follows the active tool (redraw throttled).
-    if (this.tabletDrawnTool !== this.tool && time - this.tabletDrawAt >= 0.12) {
-      this.drawTablet();
+    if (this.tablet.tabletDrawnTool !== this.tool && time - this.tablet.tabletDrawAt >= 0.12) {
+      this.tablet.drawTablet();
     }
 
     // Desktop pan (non-immersive only; VR uses locomotion). Held in
@@ -703,7 +506,7 @@ export class InWorldControls {
       }
     }
 
-    this.sampleBehavior(dt, time);
+    this.sampler.sample(dt, time);
 
     // Internal toast fade (only when no external onToast was wired).
     if (this.toastLabel && this.toastLabel.opacity > 0 && time > this.toastUntil) {
@@ -718,7 +521,7 @@ export class InWorldControls {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('wheel', this.onWheel);
-    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointermove', this.sampler.onPointerMove);
     this.voice?.abort();
     for (const clickable of this.clickables) {
       this.destroyGroup(clickable.entity, clickable.group);
@@ -736,19 +539,16 @@ export class InWorldControls {
     for (const entity of this.staticEntities) {
       if (entity.object3D) {
         disposeObject(entity.object3D);
-        entity.object3D.traverse((obj) => {
-          const disposeLabel = obj.userData.disposeLabel as (() => void) | undefined;
-          disposeLabel?.();
-        });
+        disposeLabelsIn(entity.object3D);
       }
       entity.dispose({ disposeResources: false });
     }
     this.clickables.length = 0;
     this.ghosts.clear();
     this.plates.clear();
-    this.toolLabel = null;
-    this.tabletCanvas = null;
-    this.tabletTexture = null;
+    this.tablet.toolLabel = null;
+    this.tablet.tabletCanvas = null;
+    this.tablet.tabletTexture = null;
   }
 
   /* ---------------------------------------------------------------- */
@@ -776,194 +576,13 @@ export class InWorldControls {
 
   private destroyGroup(entity: Entity, group: Group): void {
     disposeObject(group);
+    disposeLabelsIn(group);
     group.traverse((obj) => {
-      const disposeLabel = obj.userData.disposeLabel as (() => void) | undefined;
-      disposeLabel?.();
       const mesh = obj as Mesh;
       const material = mesh.isMesh ? (mesh.material as MeshBasicMaterial) : null;
       if (material?.userData.owned) material.dispose();
     });
     entity.dispose({ disposeResources: false });
-  }
-
-  /**
-   * The one rune illustration: a carved tablet on a plinth in the
-   * south-east of the Core pedestal (following it when the Core migrates
-   * to the back room), angled toward the spawn/Core, listing every
-   * keyboard control from KEYMAP, with a duplicate in the tutorial
-   * alcove. Procedural canvas texture, no binary assets. Clicking it
-   * pulls up the read-only stat screen. Face is 3.12m x 2.6m at the new
-   * scale, rotated -0.82 rad so it faces the player start and the Core. The
-   * active tool's row is highlighted; the texture redraws on tool change
-   * (throttled in update()).
-   */
-  private buildRuneTablet(): void {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1680;
-    canvas.height = 1400;
-    this.tabletCanvas = canvas;
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 4;
-    this.tabletTexture = texture;
-    const material = new MeshBasicMaterial({ map: texture });
-    material.userData.owned = true;
-
-    const buildGroup = (): Group => {
-      const mats = getVoxelMaterials();
-      const group = new Group();
-      group.scale.setScalar(TABLET_SCALE); // ~0.7x menu scale
-      group.add(voxelBox(mats.rockDark, 2.2, 0.18, 0.52, 0, 0.09, 0));
-      group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, -0.88, 0.4, -0.04));
-      group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, 0.88, 0.4, -0.04));
-      group.add(voxelBox(mats.rock, 2.52, 2.12, 0.14, 0, 1.42, 0));
-      group.add(voxelBox(mats.runes, 2.56, 0.09, 0.16, 0, 2.5, 0));
-      group.add(voxelBox(mats.runes, 2.56, 0.09, 0.16, 0, 0.34, 0));
-      const face = new Mesh(new PlaneGeometry(2.4, 2.0), material);
-      face.position.set(0, 1.42, 0.085);
-      group.add(face);
-      // Generous invisible hit volume over the whole tablet.
-      const hitMat = new MeshBasicMaterial({
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      });
-      hitMat.userData.owned = true;
-      group.add(voxelBox(hitMat, 2.7, 2.7, 0.7, 0, 1.35, 0));
-      return group;
-    };
-
-    // Main tablet: south-east of the Core pedestal, follows the Core room.
-    // Clicking it (ray/poke/mouse) pulls up the stat screen.
-    this.tabletGroup = buildGroup();
-    this.tabletGroup.position.set(1.62, 0, 1.02);
-    this.tabletGroup.rotation.y = -0.82;
-    this.makeClickable(this.tabletGroup, () => this.toggleStatScreen());
-    // Duplicate in the tutorial alcove (positioned in syncProxies; hidden
-    // when the engine has not placed a tutorial room).
-    this.tutorialTabletGroup = buildGroup();
-    this.tutorialTabletGroup.visible = false;
-    this.makeClickable(this.tutorialTabletGroup, () => this.toggleStatScreen());
-    this.drawTablet();
-  }
-
-  /** Paint the tablet face from KEYMAP (illustrationLines) + active tool. */
-  private drawTablet(): void {
-    const canvas = this.tabletCanvas;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    this.tabletDrawnTool = this.tool;
-    this.tabletDrawAt = this.elapsed;
-    const illo = illustrationLines(this.tool);
-    const W = canvas.width;
-    const H = canvas.height;
-
-    // Carved dark rock with deterministic speckle.
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#2c2742');
-    grad.addColorStop(0.55, '#241f38');
-    grad.addColorStop(1, '#1b172c');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-    let seed = 424243;
-    const rand = (): number => {
-      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(255,244,214,0.05)' : 'rgba(0,0,0,0.16)';
-      ctx.fillRect(rand() * W, rand() * H, 3, 3);
-    }
-    // Double carved border + rune glyphs along the top edge.
-    ctx.strokeStyle = 'rgba(255,217,77,0.55)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(26, 26, W - 52, H - 52);
-    ctx.strokeStyle = 'rgba(127,231,255,0.35)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(44, 44, W - 88, H - 88);
-    ctx.fillStyle = 'rgba(154,107,255,0.8)';
-    ctx.font = '34px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛋ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ', W / 2, 78);
-
-    ctx.fillStyle = '#ffd94d';
-    ctx.font = '700 58px Georgia, "Times New Roman", serif';
-    ctx.fillText(illo.title, W / 2, 138);
-    ctx.fillStyle = 'rgba(244,236,216,0.78)';
-    ctx.font = 'italic 33px Georgia, "Times New Roman", serif';
-    ctx.fillText(illo.subtitle, W / 2, 190);
-
-    const maxLines = Math.max(illo.left.length, illo.right.length);
-    const rowStep = Math.min(56, Math.floor((H - 252 - 120) / Math.max(1, maxLines)));
-    const drawColumn = (lines: typeof illo.left, x: number, width: number): void => {
-      let y = 252;
-      for (const line of lines) {
-        if (line.heading) {
-          y += 16;
-          ctx.fillStyle = '#7fe7ff';
-          ctx.font = '700 34px Georgia, serif';
-          ctx.textAlign = 'left';
-          ctx.fillText(line.text, x, y);
-          ctx.fillStyle = 'rgba(127,231,255,0.35)';
-          ctx.fillRect(x, y + 24, width, 2);
-          y += rowStep + 2;
-          continue;
-        }
-        if (line.active) {
-          ctx.fillStyle = 'rgba(89,255,192,0.16)';
-          ctx.beginPath();
-          ctx.roundRect(x - 14, y - rowStep / 2, width + 28, rowStep - 2, 10);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(89,255,192,0.65)';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-        // Key in gold, label/detail in cream; shrink to fit the column.
-        let size = 35;
-        const setFonts = (): void => {
-          ctx.font = `700 ${size}px system-ui, sans-serif`;
-        };
-        setFonts();
-        const keyWidth = ctx.measureText(`${line.key}  `).width;
-        ctx.font = `${size}px system-ui, sans-serif`;
-        while (size > 22 && keyWidth + ctx.measureText(line.text).width > width) {
-          size -= 2;
-          setFonts();
-          ctx.font = `${size}px system-ui, sans-serif`;
-        }
-        ctx.textAlign = 'left';
-        ctx.fillStyle = line.active ? '#59ffc0' : '#ffd94d';
-        ctx.font = `700 ${size}px system-ui, sans-serif`;
-        ctx.fillText(line.key, x, y);
-        ctx.fillStyle = line.active ? '#ffffff' : 'rgba(244,236,216,0.92)';
-        ctx.font = `${size}px system-ui, sans-serif`;
-        ctx.fillText(line.text, x + keyWidth, y);
-        y += rowStep;
-      }
-    };
-    drawColumn(illo.left, 84, 740);
-    drawColumn(illo.right, 888, 708);
-
-    ctx.fillStyle = 'rgba(244,236,216,0.72)';
-    ctx.font = 'italic 31px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(illo.footer, W / 2, H - 76);
-    if (this.tabletTexture) this.tabletTexture.needsUpdate = true;
-  }
-
-  /** Diegetic tool/selection label floating west of the Core (follows it). */
-  private buildToolLabel(): void {
-    this.toolLabel = makeTextSprite('', {
-      lineHeight: 0.21 * MENU_SCALE,
-      maxWorldWidth: 3.0 * MENU_SCALE,
-      wrapWidthPx: 860,
-      align: 'left',
-      background: 'rgba(10, 8, 20, 0.62)',
-      borderColor: 'rgba(255, 217, 77, 0.45)',
-    });
-    this.toolLabel.sprite.position.set(-1.4, 3.15, -0.5);
-    this.staticEntities.push(this.world.createTransformEntity(this.toolLabel.sprite));
   }
 
   /* ---------------------------------------------------------------- */
@@ -986,11 +605,11 @@ export class InWorldControls {
   /** Tablet, tool label, Core proxy, and stat panel ride with the Core. */
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
-    if (this.tabletGroup) {
-      this.tabletGroup.position.set(anchor.x + 1.62, anchor.y, anchor.z + 1.02);
+    if (this.tablet.tabletGroup) {
+      this.tablet.tabletGroup.position.set(anchor.x + 1.62, anchor.y, anchor.z + 1.02);
     }
-    if (this.toolLabel) {
-      this.toolLabel.sprite.position.set(anchor.x - 1.4, anchor.y + 3.15, anchor.z - 0.5);
+    if (this.tablet.toolLabel) {
+      this.tablet.toolLabel.sprite.position.set(anchor.x - 1.4, anchor.y + 3.15, anchor.z - 0.5);
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(anchor.x, anchor.y + 1.1, anchor.z + 1.4);
@@ -1005,27 +624,14 @@ export class InWorldControls {
     }
     // Stat panel: pulls up in front of the viewer and follows smoothly
     // (lerped, yaw-facing), readable at the new scale, read-only.
-    if (this.statGroup) {
-      const target = this.statModel.open ? 1 : 0;
-      const current = this.statGroup.scale.x;
+    if (this.tablet.statGroup) {
+      const target = this.tablet.statModel.open ? 1 : 0;
+      const current = this.tablet.statGroup.scale.x;
       const next = current + (target - current) * Math.min(1, dt * 7);
-      this.statGroup.scale.setScalar(Math.max(0.001, next));
-      this.statGroup.visible = next > 0.02;
-      if (this.statGroup.visible) {
-        const worldAny = this.world as unknown as {
-          player: {
-            position: Vector3;
-            head?: {
-              getWorldPosition(v: Vector3): Vector3;
-              getWorldQuaternion(q: Quaternion): Quaternion;
-            };
-          };
-          camera?: {
-            getWorldPosition(v: Vector3): Vector3;
-            getWorldQuaternion(q: Quaternion): Quaternion;
-          };
-        };
-        const head = worldAny.player.head ?? worldAny.camera;
+      this.tablet.statGroup.scale.setScalar(Math.max(0.001, next));
+      this.tablet.statGroup.visible = next > 0.02;
+      if (this.tablet.statGroup.visible) {
+        const head = headObject(this.world);
         let hx = this.world.player.position.x;
         let hy = 1.35;
         let hz = this.world.player.position.z + 2.8;
@@ -1046,139 +652,27 @@ export class InWorldControls {
         const tz = hz + this.tmpFwd2.z * dist;
         const ty = Math.min(2.1, Math.max(0.95, hy - 0.08));
         const k = Math.min(1, dt * 5.5);
-        const pos = this.statGroup.position;
+        const pos = this.tablet.statGroup.position;
         pos.x += (tx - pos.x) * k;
         pos.y += (ty - pos.y) * k;
         pos.z += (tz - pos.z) * k;
-        this.statGroup.rotation.y = Math.atan2(hx - pos.x, hz - pos.z);
+        this.tablet.statGroup.rotation.y = Math.atan2(hx - pos.x, hz - pos.z);
         // Refresh content at ~2Hz while open (state keeps moving).
-        if (this.statModel.open && time - this.statRefreshAt > 0.5) {
-          this.refreshStatData();
-          this.drawStatPanel();
+        if (this.tablet.statModel.open && time - this.tablet.statRefreshAt > 0.5) {
+          this.tablet.refreshStatData();
+          this.tablet.drawStatPanel();
         }
       }
     }
-  }
-
-  private buildStatPanel(): void {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 1280;
-    this.statCanvas = canvas;
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 4;
-    this.statTexture = texture;
-    const material = new MeshBasicMaterial({ map: texture, transparent: true });
-    material.userData.owned = true;
-    const group = new Group();
-    const face = new Mesh(new PlaneGeometry(STAT_PANEL_SIZE.w, STAT_PANEL_SIZE.h), material);
-    group.add(face);
-    const mats = getVoxelMaterials();
-    const hw = STAT_PANEL_SIZE.w / 2;
-    const hh = STAT_PANEL_SIZE.h / 2;
-    group.add(voxelBox(mats.runes, STAT_PANEL_SIZE.w + 0.08, 0.05, 0.05, 0, hh + 0.03, -0.02));
-    group.add(voxelBox(mats.runes, STAT_PANEL_SIZE.w + 0.08, 0.05, 0.05, 0, -hh - 0.03, -0.02));
-    group.add(voxelBox(mats.rockDark, 0.05, STAT_PANEL_SIZE.h + 0.08, 0.05, -hw - 0.03, 0, -0.02));
-    group.add(voxelBox(mats.rockDark, 0.05, STAT_PANEL_SIZE.h + 0.08, 0.05, hw + 0.03, 0, -0.02));
-    group.position.set(0, 1.4, 0.6);
-    group.scale.setScalar(0.001);
-    group.visible = false;
-    this.statGroup = group;
-    // Clicking the panel puts it away (the only panel interaction).
-    this.makeClickable(group, () => {
-      if (this.statModel.open) this.toggleStatScreen();
-    });
-  }
-
-  private refreshStatData(): void {
-    this.statRefreshAt = this.elapsed;
-    const state = this.engine.getState();
-    try {
-      const data = buildStatScreen(state, this.settings);
-      if (data && Array.isArray(data.sections)) {
-        this.statData = data;
-        this.statModel.setPageCount(paginateStatScreen(data, 19).length);
-        return;
-      }
-    } catch {
-      // Fall through to the defensive builder.
-    }
-    const rules = (storyModule as { GUILD_RULES?: unknown }).GUILD_RULES;
-    this.statData = fallbackStatScreen(state, rules);
-    this.statModel.setPageCount(paginateStatScreen(this.statData, 19).length);
-  }
-
-  private drawStatPanel(): void {
-    const canvas = this.statCanvas;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx || !this.statData) return;
-    const pages = paginateStatScreen(this.statData, 19);
-    this.statModel.setPageCount(pages.length);
-    const page = pages[this.statModel.page] ?? pages[0];
-    const W = canvas.width;
-    const H = canvas.height;
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#241f38');
-    grad.addColorStop(1, '#17132a');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(255,217,77,0.6)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(22, 22, W - 44, H - 44);
-    ctx.strokeStyle = 'rgba(127,231,255,0.35)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(38, 38, W - 76, H - 76);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd94d';
-    ctx.font = '700 46px Georgia, serif';
-    ctx.fillText(this.statData.title, W / 2, 84);
-    ctx.fillStyle = 'rgba(244,236,216,0.65)';
-    ctx.font = 'italic 27px Georgia, serif';
-    ctx.fillText(`read-only ledger · page ${this.statModel.page + 1}/${pages.length}`, W / 2, 128);
-    let y = 188;
-    for (const section of page) {
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#7fe7ff';
-      ctx.font = '700 33px Georgia, serif';
-      ctx.fillText(section.heading.toUpperCase(), 72, y);
-      ctx.fillStyle = 'rgba(127,231,255,0.35)';
-      ctx.fillRect(72, y + 24, W - 144, 2);
-      y += 52;
-      ctx.font = '29px system-ui, sans-serif';
-      for (const line of section.lines) {
-        ctx.fillStyle = 'rgba(244,236,216,0.94)';
-        // Shrink long lines to fit rather than clipping them.
-        let size = 29;
-        ctx.font = `${size}px system-ui, sans-serif`;
-        while (size > 19 && ctx.measureText(line).width > W - 144) {
-          size -= 2;
-          ctx.font = `${size}px system-ui, sans-serif`;
-        }
-        ctx.fillText(line, 72, y);
-        y += 40;
-      }
-      y += 22;
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(244,236,216,0.6)';
-    ctx.font = 'italic 26px Georgia, serif';
-    ctx.fillText(
-      'Q/E page · Tab/G or click panel to put away · act by clicking the dungeon',
-      W / 2,
-      H - 64,
-    );
-    if (this.statTexture) this.statTexture.needsUpdate = true;
   }
 
   /** Tab/G, tablet click, panel click, VR A/X. Opening marks the station. */
   toggleStatScreen(): void {
     this.cue();
-    const opened = this.statModel.toggle();
+    const opened = this.tablet.statModel.toggle();
     if (opened) {
-      this.refreshStatData();
-      this.drawStatPanel();
+      this.tablet.refreshStatData();
+      this.tablet.drawStatPanel();
       this.markTutorialStation('stat_screen');
       this.noteAction('stat_screen', ['stat_screen'], ['core']);
       this.toast('The ledger rises. Q/E pages it; Tab/G puts it away.');
@@ -1272,8 +766,8 @@ export class InWorldControls {
       const gate = bossGateOf(state);
       this.toast(
         dir > 0
-          ? gate?.required
-            ? `No deeper floor yet — designate a boss room (B) for floor ${gate.nextFloor ?? ''}, then build the stair (N).`
+          ? gate.required
+            ? `No deeper floor yet — designate a boss room (B) for floor ${gate.nextFloor}, then build the stair (N).`
             : 'No deeper floor yet. Grow the dungeon level; every five levels opens a new floor.'
           : 'Already on the top floor, under the daylight.',
       );
@@ -1313,10 +807,8 @@ export class InWorldControls {
       return;
     }
     const result = engineDesignateBoss(this.engine, room.id);
-    if (result?.ok) this.noteAction('designate_boss', ['boss'], [room.kind]);
-    this.toast(
-      result?.message ?? 'Boss rooms are not ready yet — the dungeon has not learned that rite.',
-    );
+    if (result.ok) this.noteAction('designate_boss', ['boss'], [room.kind]);
+    this.toast(result.message);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -1330,16 +822,14 @@ export class InWorldControls {
       return;
     }
     const result = engineBuildStair(this.engine, room.id);
-    if (result?.ok) {
+    if (result.ok) {
       this.noteAction('build_stair', ['stair', 'floor'], [room.kind]);
       // Follow the new floor so digging continues down there.
       const next = this.engine.getState();
       this.viewFloor = deepestKnownFloor(next);
       this.syncGhosts(next);
     }
-    this.toast(
-      result?.message ?? 'Stairs down are not ready yet — designate a boss room (B) first.',
-    );
+    this.toast(result.message);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -1349,7 +839,7 @@ export class InWorldControls {
 
   private applySettings(next: ComfortSettings, announce: string): void {
     this.settings = next;
-    this.toolLabel?.setScaleFactor(next.labelScale);
+    this.tablet.toolLabel?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
@@ -1359,7 +849,7 @@ export class InWorldControls {
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
   setSettings(next: ComfortSettings): void {
     this.settings = next;
-    this.toolLabel?.setScaleFactor(next.labelScale);
+    this.tablet.toolLabel?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -1375,10 +865,10 @@ export class InWorldControls {
     this.panTarget = null;
     if (on) this.closeWheel();
     const visible = !on;
-    if (this.tabletGroup) this.tabletGroup.visible = visible;
-    if (this.tutorialTabletGroup) this.tutorialTabletGroup.visible = visible;
-    if (this.toolLabel) this.toolLabel.sprite.visible = visible;
-    if (this.statGroup && on) this.statGroup.visible = false;
+    if (this.tablet.tabletGroup) this.tablet.tabletGroup.visible = visible;
+    if (this.tablet.tutorialTabletGroup) this.tablet.tutorialTabletGroup.visible = visible;
+    if (this.tablet.toolLabel) this.tablet.toolLabel.sprite.visible = visible;
+    if (this.tablet.statGroup && on) this.tablet.statGroup.visible = false;
     for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
     for (const plate of this.plates.values()) plate.group.visible = visible;
     for (const proxy of this.proxies.values()) proxy.group.visible = visible;
@@ -1554,20 +1044,7 @@ export class InWorldControls {
     const items = this.wheelItems();
     const group = new Group();
     // Anchor in front of the head (or rig on desktop), facing the player.
-    const worldAny = this.world as unknown as {
-      player: {
-        position: Vector3;
-        head?: {
-          getWorldPosition(v: Vector3): Vector3;
-          getWorldQuaternion(q: Quaternion): Quaternion;
-        };
-      };
-      camera?: {
-        getWorldPosition(v: Vector3): Vector3;
-        getWorldQuaternion(q: Quaternion): Quaternion;
-      };
-    };
-    const head = worldAny.player.head ?? worldAny.camera;
+    const head = headObject(this.world);
     const origin = new Vector3(
       this.world.player.position.x,
       this.world.player.position.y + 1.4,
@@ -1751,9 +1228,9 @@ export class InWorldControls {
         this.speakPhrase(this.phraseIndex);
         break;
       case 'stat_page':
-        if (this.statModel.open) {
-          this.statModel.turnPage(action.dir);
-          this.drawStatPanel();
+        if (this.tablet.statModel.open) {
+          this.tablet.statModel.turnPage(action.dir);
+          this.tablet.drawStatPanel();
         }
         break;
       case 'toggle_pause':
@@ -1776,7 +1253,7 @@ export class InWorldControls {
         this.confirmTool();
         break;
       case 'cancel':
-        if (this.statModel.open) this.toggleStatScreen();
+        if (this.tablet.statModel.open) this.toggleStatScreen();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared.');
@@ -1845,7 +1322,7 @@ export class InWorldControls {
       const right = snapshot('right');
       const gripHeld = Boolean(left?.buttons[1] || right?.buttons[1]);
       const step = vrInputStep(this.vrInput, [left, right], {
-        statScreenOpen: this.statModel.open,
+        statScreenOpen: this.tablet.statModel.open,
         wheelOpen: this.wheelGroup !== null,
         leftHanded: this.settings.leftHanded,
         now: performance.now(),
@@ -1943,8 +1420,7 @@ export class InWorldControls {
     const floorYOf = (floor: number): number => floorYOffset(floor, baseFloor);
     for (const m of state.monsters) {
       if (!m.alive) continue;
-      const y =
-        floorYOf(creatureFloor(m as typeof m & { floor?: number }, state.rooms, baseFloor)) + 0.85;
+      const y = floorYOf(creatureFloor(m)) + 0.85;
       ensure(
         `monster:${m.id}`,
         'monster',
@@ -1957,10 +1433,7 @@ export class InWorldControls {
     }
     for (const intruder of state.intruders) {
       if (!intruder.alive) continue;
-      const y =
-        floorYOf(
-          creatureFloor(intruder as typeof intruder & { floor?: number }, state.rooms, baseFloor),
-        ) + 0.85;
+      const y = floorYOf(creatureFloor(intruder)) + 0.85;
       ensure(
         `adventurer:${intruder.id}`,
         'adventurer',
@@ -2069,15 +1542,15 @@ export class InWorldControls {
             () => this.practiceStation(stationId, room),
           );
         });
-        if (this.tutorialTabletGroup) {
-          this.tutorialTabletGroup.visible = true;
-          this.tutorialTabletGroup.position.set(cx - 2.05, fy, cz + 1.9);
-          this.tutorialTabletGroup.rotation.y = 0.65;
+        if (this.tablet.tutorialTabletGroup) {
+          this.tablet.tutorialTabletGroup.visible = true;
+          this.tablet.tutorialTabletGroup.position.set(cx - 2.05, fy, cz + 1.9);
+          this.tablet.tutorialTabletGroup.rotation.y = 0.65;
         }
       }
     }
     if (!state.rooms.some((r) => (r.kind as string) === 'tutorial')) {
-      if (this.tutorialTabletGroup) this.tutorialTabletGroup.visible = false;
+      if (this.tablet.tutorialTabletGroup) this.tablet.tutorialTabletGroup.visible = false;
     }
     // Core + entrance (fixed arch at room (0,-2), centre z=-12).
     const anchor = this.coreAnchor();
@@ -2175,16 +1648,7 @@ export class InWorldControls {
     // drop's own fields as fallback).
     if (kind === 'drop' && target.id) {
       const result = engineReadDrop(this.engine, target.id, target.roomId);
-      if (result) {
-        this.toast(result.message);
-      } else {
-        const drop = droppedItemsOf(state).find((d) => d.id === target.id);
-        this.toast(
-          drop
-            ? `✉ ${drop.plotTitle || drop.name} — ${drop.plotText} (${drop.partyName}, threat ${drop.partyThreat}, strength ${drop.partyStrength})`
-            : 'A dropped letter, already read and kept in the lore.',
-        );
-      }
+      this.toast(result.message);
       this.noteAction('read_drop', ['drop', 'lore'], ['drop']);
       this.refreshToolLabel(this.engine.getState());
       return;
@@ -2313,7 +1777,7 @@ export class InWorldControls {
         this.speakPhrase(this.phraseIndex);
         break;
       case 'stat_screen':
-        if (!this.statModel.open) this.toggleStatScreen();
+        if (!this.tablet.statModel.open) this.toggleStatScreen();
         else this.toast(message ?? 'The ledger is already raised. Q/E pages it.');
         break;
       case 'manipulate':
@@ -2323,233 +1787,9 @@ export class InWorldControls {
     this.refreshToolLabel(this.engine.getState());
   }
 
-  /* ---------------------------------------------------------------- */
-  /* Behavior sampler                                                  */
-  /* ---------------------------------------------------------------- */
-
-  /**
-   * Record a discrete action and flush it to the engine immediately
-   * (with the pose aggregated so far). Public so the flat-page whisper
-   * box can report speech too. Events: dig/place_trap/spawn/reshape/
-   * combine/absorb_item/speak/interrupt_dialogue/spare_intruder/
-   * slaughter_intruder/walk_away_mid_sentence/jump/crouch/verb_*.
-   */
+  /** Record a discrete resonance action (see BehaviorSampler). */
   noteAction(event: string, actionTags: string[] = [], interactedTags: string[] = []): void {
-    this.pendingEvents.push(event);
-    for (const t of actionTags)
-      if (!this.pendingActionTags.includes(t)) this.pendingActionTags.push(t);
-    for (const t of interactedTags)
-      if (!this.pendingInteractedTags.includes(t)) this.pendingInteractedTags.push(t);
-    this.interactionsWindow++;
-    this.stillTime = 0;
-    this.flushSample();
-  }
-
-  private dialogueActive(state: GameState): boolean {
-    if (state.activeCharacterId) return true;
-    const last = state.narrativeFeed[state.narrativeFeed.length - 1];
-    return !!last && state.time - last.time < 12;
-  }
-
-  /**
-   * Per-frame pose read + aggregation; sends ~4Hz.
-   * VR: head world position/quaternion (player.head, else camera) mapped
-   * world->grid by CELL_SIZE (rooms are 6m cells; core room moves);
-   * height is real head height, so crouch/jump come from the body.
-   * Desktop/IWER: pan target (player rig x/z) is the lingering position,
-   * gaze from camera quaternion with mouse-position pitch/yaw as the
-   * look proxy when the camera itself is still, wheel zoom lifts the
-   * sampled height a little, WASD pan is movement, C/V are crouch/jump.
-   */
-  private sampleBehavior(dt: number, time: number): void {
-    if (dt <= 0) return;
-    // Overview rig pose is a cutaway eye, not a body in the dungeon:
-    // do not feed it to resonance (discrete actions still noteAction).
-    if (this.overviewOn || this.overviewAnim) {
-      this.prevGridX = null;
-      this.prevGridZ = null;
-      return;
-    }
-    const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    const worldAny = this.world as unknown as {
-      player: {
-        position: Vector3;
-        head?: {
-          getWorldPosition(v: Vector3): Vector3;
-          getWorldQuaternion(q: Quaternion): Quaternion;
-        };
-      };
-      camera?: {
-        getWorldPosition(v: Vector3): Vector3;
-        getWorldQuaternion(q: Quaternion): Quaternion;
-      };
-    };
-    const head = worldAny.player.head ?? worldAny.camera;
-    let worldX = this.world.player.position.x;
-    let worldZ = this.world.player.position.z;
-    let height =
-      1.6 +
-      this.appliedPostureOffset +
-      Math.min(0.9, Math.max(0, (this.world.player.position.y - this.appliedPostureOffset) * 0.12));
-    let pitch = 0;
-    let yaw = 0;
-    if (head) {
-      head.getWorldPosition(this.tmpPos);
-      head.getWorldQuaternion(this.tmpQuat);
-      this.tmpFwd.set(0, 0, -1).applyQuaternion(this.tmpQuat);
-      pitch = Math.asin(Math.min(1, Math.max(-1, this.tmpFwd.y)));
-      yaw = Math.atan2(-this.tmpFwd.x, -this.tmpFwd.z);
-      if (immersive) {
-        worldX = this.tmpPos.x;
-        worldZ = this.tmpPos.z;
-        height = Math.max(0.2, this.tmpPos.y);
-      }
-    }
-    if (!immersive && time - this.lastMouseAt < 3) {
-      if (Math.abs(pitch) < 0.05) pitch = this.mousePitch;
-      yaw += this.mouseYaw * 0.6;
-    }
-    const gridX = worldX / CELL_SIZE;
-    const gridZ = worldZ / CELL_SIZE;
-    if (this.prevGridX !== null && this.prevGridZ !== null) {
-      const dist = Math.hypot(gridX - this.prevGridX, gridZ - this.prevGridZ);
-      const instSpeed = dist / dt;
-      this.poseSpeed += (Math.min(instSpeed, 3) - this.poseSpeed) * Math.min(1, dt * 6);
-      const subSpot = `${Math.round(gridX * 4)},${Math.round(gridZ * 4)}`;
-      if (subSpot !== this.lastSubSpot) {
-        this.lastSubSpot = subSpot;
-        if (dist > 0.01) this.subSpotWindow++;
-      }
-    }
-    if (this.prevYaw !== null && this.prevPitch !== null) {
-      let dyaw = yaw - this.prevYaw;
-      if (dyaw > Math.PI) dyaw -= Math.PI * 2;
-      if (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      const dpitch = pitch - this.prevPitch;
-      this.poseYawRate = dyaw / dt;
-      this.headMoveWindow += Math.abs(dyaw) + Math.abs(dpitch);
-      const active =
-        this.poseSpeed > 0.03 || Math.abs(dyaw) / dt > 0.04 || Math.abs(dpitch) / dt > 0.04;
-      this.stillTime = active ? 0 : this.stillTime + dt;
-    }
-    this.prevGridX = gridX;
-    this.prevGridZ = gridZ;
-    this.prevYaw = yaw;
-    this.prevPitch = pitch;
-    this.poseGridX = gridX;
-    this.poseGridZ = gridZ;
-    this.poseHeight = height;
-    this.posePitch = pitch;
-    this.poseYaw = yaw;
-
-    this.sampleAccum += dt;
-    if (this.sampleAccum >= 0.25) this.flushSample();
-  }
-
-  private flushSample(): void {
-    const dt = Math.max(0.001, this.sampleAccum);
-    this.sampleAccum = 0;
-    if (!this.engine.observeBehavior) {
-      this.pendingEvents = [];
-      this.pendingActionTags = [];
-      this.pendingInteractedTags = [];
-      this.headMoveWindow = 0;
-      this.interactionsWindow = 0;
-      this.subSpotWindow = 0;
-      return;
-    }
-    const state = this.engine.getState();
-    // Nearest room (kind if within 0.6 grid) + nearTags from nearby rooms.
-    let roomKind: string | null = null;
-    let bestRoomDist = Infinity;
-    const nearTags: string[] = [];
-    const addTag = (t: string): void => {
-      if (nearTags.length < 14 && !nearTags.includes(t)) nearTags.push(t);
-    };
-    for (const room of state.rooms) {
-      const d = Math.hypot(room.x - this.poseGridX, room.z - this.poseGridZ);
-      if (d < bestRoomDist) {
-        bestRoomDist = d;
-        roomKind = d <= 0.6 ? room.kind : null;
-      }
-      if (d <= 1.25) {
-        for (const t of ROOM_NEAR_TAGS[room.kind] ?? []) addTag(t);
-        if (room.status === 'excavating') {
-          addTag('loose_rocks');
-          addTag('excavating');
-        }
-        if (room.discovery) for (const t of ROOM_NEAR_TAGS[room.discovery] ?? []) addTag(t);
-        if (room.traps > 0) addTag('traps');
-        for (const t of room.tags) addTag(t);
-      }
-    }
-    // Inventory hovers at the Core: lingering there means lingering near it.
-    const coreRoom = coreRoomOf(state.rooms, state.coreRoomId);
-    const coreGridX = coreRoom?.x ?? 0;
-    const coreGridZ = (coreRoom?.z ?? 0) + CORE_OFFSET.z / CELL_SIZE;
-    if (Math.hypot(this.poseGridX - coreGridX, this.poseGridZ - coreGridZ) <= 1) {
-      for (const item of state.inventory.slice(0, 8)) {
-        addTag(item.id);
-        for (const t of item.tags) addTag(t);
-      }
-    }
-    let nearestIntruderDist: number | null = null;
-    for (const intruder of state.intruders) {
-      if (!intruder.alive) continue;
-      const d = Math.hypot(intruder.pos.x - this.poseGridX, intruder.pos.z - this.poseGridZ);
-      if (nearestIntruderDist === null || d < nearestIntruderDist) nearestIntruderDist = d;
-    }
-    const dialogue = this.dialogueActive(state);
-    const events = this.pendingEvents;
-    // Walking away mid-sentence: dialogue live, moving fast, distance growing.
-    if (
-      dialogue &&
-      this.poseSpeed > 0.35 &&
-      nearestIntruderDist !== null &&
-      this.prevIntruderDist !== null &&
-      nearestIntruderDist > this.prevIntruderDist + 0.04 &&
-      nearestIntruderDist < 3.5 &&
-      this.elapsed - this.lastWalkAwayAt > 5
-    ) {
-      events.push('walk_away_mid_sentence');
-      this.lastWalkAwayAt = this.elapsed;
-    }
-    this.prevIntruderDist = nearestIntruderDist;
-    const engagement = Math.min(
-      1,
-      Math.max(
-        0,
-        0.12 +
-          Math.min(0.4, this.headMoveWindow * 0.55) +
-          Math.min(0.3, this.interactionsWindow * 0.16) +
-          Math.min(0.25, this.subSpotWindow * 0.07) +
-          Math.min(0.2, this.poseSpeed * 0.25),
-      ),
-    );
-    this.engine.observeBehavior({
-      dt,
-      pos: { x: this.poseGridX, z: this.poseGridZ },
-      height: this.poseHeight,
-      gazePitch: this.posePitch,
-      gazeYaw: this.poseYaw,
-      yawRate: this.poseYawRate,
-      speed: this.poseSpeed,
-      roomKind,
-      nearTags,
-      nearestIntruderDist,
-      dialogueActive: dialogue,
-      interactedTags: this.pendingInteractedTags,
-      actionTags: this.pendingActionTags,
-      events,
-      engagement: this.stillTime > 5 ? Math.min(engagement, 0.08) : engagement,
-      idle: this.stillTime > 5,
-    });
-    this.pendingEvents = [];
-    this.pendingActionTags = [];
-    this.pendingInteractedTags = [];
-    this.headMoveWindow = 0;
-    this.interactionsWindow = 0;
-    this.subSpotWindow = 0;
+    this.sampler.noteAction(event, actionTags, interactedTags);
   }
 
   private buildToastLabel(): void {
@@ -2878,7 +2118,7 @@ export class InWorldControls {
     const phrase = PHRASES[index % PHRASES.length];
     const state = this.engine.getState();
     this.noteAction(
-      this.dialogueActive(state) ? 'interrupt_dialogue' : 'speak',
+      this.sampler.dialogueActive(state) ? 'interrupt_dialogue' : 'speak',
       ['speak', phrase.id],
       ['intruder'],
     );
@@ -2939,7 +2179,7 @@ export class InWorldControls {
       (transcript) => {
         this.toast(`You whisper: “${transcript}”`);
         this.noteAction(
-          this.dialogueActive(this.engine.getState()) ? 'interrupt_dialogue' : 'speak',
+          this.sampler.dialogueActive(this.engine.getState()) ? 'interrupt_dialogue' : 'speak',
           ['speak', 'voice'],
           ['intruder'],
         );
@@ -3050,16 +2290,16 @@ export class InWorldControls {
       // the live mirror. Rooms deeper than every adventurer stay
       // editable, and everything unlocks when they leave.
       const editable = engineRoomEditable(this.engine, room.id);
-      const blocked = editable ? !editable.editable : room.locked;
+      const blocked = !editable.editable;
       if (blocked) {
         const plate = this.plates.get(room.id);
         if (plate) plate.flashUntil = this.elapsed + 0.7;
         this.toast(
-          editable?.reason ??
-            room.lockReason ??
-            (isPermanentLock(room)
-              ? `🔒 ${room.name} is sealed and can never be edited.`
-              : `🔒 Adventurers near ${room.name} — edit it again once they move deeper or leave.`),
+          editable.reason ||
+            (room.lockReason ??
+              (isPermanentLock(room)
+                ? `🔒 ${room.name} is sealed and can never be edited.`
+                : `🔒 Adventurers near ${room.name} — edit it again once they move deeper or leave.`)),
         );
         return;
       }
@@ -3126,7 +2366,7 @@ export class InWorldControls {
     const baseFloor = baseFloorOf(state.rooms);
     const floor = this.viewFloor;
     const opts = { floor, reroll: this.rerollSeed };
-    const candidates = engineCandidates(this.engine, floor, baseFloor);
+    const candidates = engineCandidates(this.engine, floor);
     const seen = new Set<string>();
     for (const candidate of candidates) {
       const key = `${floor}:${candidate.x},${candidate.z}`;
@@ -3310,7 +2550,7 @@ export class InWorldControls {
       this.elementCursor = 0;
     }
 
-    const suggested = resonanceOf(state)?.suggestedCombo ?? null;
+    const suggested = state.resonance.suggestedCombo;
     const suggestedKey = suggested ? suggested.join(',') : '';
     if (suggestedKey !== this.lastSuggestedKey) {
       this.lastSuggestedKey = suggestedKey;
@@ -3331,7 +2571,7 @@ export class InWorldControls {
       }
     }
 
-    if (!this.toolLabel) return;
+    if (!this.tablet.toolLabel) return;
     const toolName = TOOL_NAMES[this.tool];
     const key = toolBinding(this.tool).display;
     const build = this.selectedBuild;
@@ -3410,8 +2650,8 @@ export class InWorldControls {
         break;
       }
     }
-    const resonance = resonanceOf(state);
-    const awake = VERB_DEFS.filter((d) => resonance?.unlockedVerbs.includes(d.id)).map(
+    const resonance = state.resonance;
+    const awake = VERB_DEFS.filter((d) => resonance.unlockedVerbs.includes(d.id)).map(
       (d) => `${d.display} ${d.name.toLowerCase()}`,
     );
     const glow = emissionWord(emissionFactor(state.manaEmission, state.mana));
@@ -3420,13 +2660,13 @@ export class InWorldControls {
     const gate = bossGateOf(state);
     const floorLine =
       `Floor ${this.viewFloor} ([ ] shift · M ${this.overviewOn ? 'return' : 'whole dungeon'} · R shape)` +
-      (level !== undefined ? ` · ⬆ LV ${level}` : '') +
-      (gate?.required
-        ? ` · 👑 B boss room for floor ${gate.nextFloor ?? ''}`
-        : gate?.bossRoomId
+      ` · ⬆ LV ${level}` +
+      (gate.required
+        ? ` · 👑 B boss room for floor ${gate.nextFloor}`
+        : gate.bossRoomId
           ? ' · 👑 N stair down'
           : '');
-    this.toolLabel.setText(
+    this.tablet.toolLabel.setText(
       `[${key}] ${toolName} · ${selection}${paused}\n${hint}\nCore ${glow}` +
         (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : '') +
         `\n${floorLine}` +
@@ -3567,18 +2807,18 @@ export class InWorldControls {
         break;
       case 'cycle-prev':
         this.cue();
-        if (this.statModel.open) {
-          this.statModel.turnPage(-1);
-          this.drawStatPanel();
+        if (this.tablet.statModel.open) {
+          this.tablet.statModel.turnPage(-1);
+          this.tablet.drawStatPanel();
         } else {
           this.cycleSelection(-1);
         }
         break;
       case 'cycle-next':
         this.cue();
-        if (this.statModel.open) {
-          this.statModel.turnPage(1);
-          this.drawStatPanel();
+        if (this.tablet.statModel.open) {
+          this.tablet.statModel.turnPage(1);
+          this.tablet.drawStatPanel();
         } else {
           this.cycleSelection(1);
         }
@@ -3605,7 +2845,7 @@ export class InWorldControls {
       }
       case 'cancel':
         this.cue();
-        if (this.statModel.open) this.toggleStatScreen();
+        if (this.tablet.statModel.open) this.toggleStatScreen();
         else if (this.voice?.isListening) this.toggleVoice();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];

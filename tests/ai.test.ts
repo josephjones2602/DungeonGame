@@ -8,18 +8,10 @@ import {
 import { STORYLETS } from '../src/game/data';
 import { quickReplyPhrase } from '../src/game/engine';
 import type { ContextPacket, Storylet } from '../src/game/types';
+import { fixtureStorylet as baseFixtureStorylet } from './helpers';
 
 function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
+  return baseFixtureStorylet({
     allowed_outcomes: ['BLUFF', 'THREATEN', 'BRIBE', 'SPARE', 'TRADE', 'KILL'],
     default_effects: {
       mana_change: 2,
@@ -33,7 +25,7 @@ function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
       events_summary_line: 'A fixture event.',
     },
     ...overrides,
-  };
+  });
 }
 
 function fixturePacket(playerInput: string, overrides: Partial<ContextPacket> = {}): ContextPacket {

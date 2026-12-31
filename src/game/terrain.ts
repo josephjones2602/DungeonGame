@@ -139,13 +139,6 @@ export function setCell(
   return { ...stored };
 }
 
-/** Remove any terrain at (floor, x, z). True when a cell was removed. */
-export function clearCell(state: TerrainState, floor: number, x: number, z: number): boolean {
-  const before = state.cells.length;
-  state.cells = state.cells.filter((c) => !(c.floor === floor && c.x === x && c.z === z));
-  return state.cells.length < before;
-}
-
 /* ------------------------------------------------------------------ */
 /* Room-kind affinities                                                */
 /* ------------------------------------------------------------------ */

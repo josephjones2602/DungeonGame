@@ -9,7 +9,14 @@
  *
  * Import Three.js ONLY from '@iwsdk/core' (it re-exports Three).
  */
-import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, SRGBColorSpace } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  LinearFilter,
+  type Object3D,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+} from '@iwsdk/core';
 
 export interface TextSpriteOptions {
   /** World height of one text line, in metres. Default 0.22. */
@@ -217,4 +224,19 @@ export function makeTextSprite(text: string, options?: TextSpriteOptions): TextS
 export function truncateText(text: string, maxChars: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   return clean.length <= maxChars ? clean : `${clean.slice(0, maxChars - 1)}…`;
+}
+
+/**
+ * Dispose every text label under `root`. Collect first: label disposal
+ * removes sprites from their parents, and mutating children
+ * mid-traverse makes Three walk an undefined child (this crashed
+ * Continue-load when room signatures changed).
+ */
+export function disposeLabelsIn(root: Object3D): void {
+  const disposers: Array<() => void> = [];
+  root.traverse((obj) => {
+    const dispose = obj.userData.disposeLabel as (() => void) | undefined;
+    if (dispose) disposers.push(dispose);
+  });
+  for (const dispose of disposers) dispose();
 }

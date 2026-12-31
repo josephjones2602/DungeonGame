@@ -8,7 +8,7 @@
  * proxy (server/llm-proxy.mjs) that holds the key server-side.
  */
 
-import { hashString } from '../util';
+import { hashString, isRecord } from '../util';
 import { habitCallbackLine } from './resonance';
 import type { ContextPacket, EmotionalState, NarrativeTurn, StateDeltas, Storylet } from './types';
 import { AFFINITIES } from './types';
@@ -479,10 +479,6 @@ const EMOTIONAL_STATES: EmotionalState[] = [
   'intrigued',
   'dead',
 ];
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function clampNum(v: unknown, min: number, max: number, fallback = 0): number {
   const n = typeof v === 'number' ? v : Number(v);

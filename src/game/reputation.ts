@@ -13,6 +13,8 @@
  * writes GameState.
  */
 
+import { hash01 } from '../util';
+
 /** Lowest reputation: condemned by the Concord. */
 export const REPUTATION_MIN = -100;
 /** Highest reputation: a respectable institution. */
@@ -178,16 +180,6 @@ export interface GuildContract {
   /** Sim time (seconds) after which the offer/contract lapses. */
   expiresAt: number;
   status: 'offered' | 'active' | 'complete' | 'failed' | 'expired';
-}
-
-/** Deterministic [0, 1) hash of (seed, salt); splitmix-style finalizer. */
-function hash01(seed: number, salt: number): number {
-  let h = (seed | 0) ^ 0x9e3779b9;
-  h = Math.imul(h ^ (salt | 0), 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
 }
 
 interface ContractTemplate {

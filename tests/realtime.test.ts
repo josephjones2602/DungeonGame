@@ -1,56 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { discoveryForCell, hintForCell } from '../src/game/delving';
 import { createGameEngine } from '../src/game/engine';
-import type { CharacterDef, GameEngine, Storylet } from '../src/game/types';
+import type { CharacterDef, GameEngine } from '../src/game/types';
 import { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from '../src/game/types';
+import {
+  fixtureCharacter as baseFixtureCharacter,
+  fixtureStorylet,
+  tickSeconds,
+  tickUntil,
+} from './helpers';
 
 function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
-  return {
-    id: 'fixture_hero',
-    name: 'Fixture Hero',
-    role: 'Delver',
-    archetype: 'Test subject',
-    faction: 'Guild of Tests',
-    visual_preset: { body: '#fff', accent: '#000', gear: 'sword', silhouette: 'heroic' },
-    persona: 'Brave, curious, and conveniently deterministic.',
-    speech_style: 'Short declarative sentences.',
-    few_shot_lines: ['I have come for the treasure.', 'The dark does not scare me.'],
-    base_weight: 10,
-    appearance_modifiers: [],
-    fear: 10,
-    greed: 20,
-    suspicion: 30,
-    trust: 40,
-    loyalty: 10,
-    alive: true,
-    ...overrides,
-  };
-}
-
-function fixtureStorylet(): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
-    allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
-    default_effects: {
-      mana_change: 0,
-      dp_change: 0,
-      npc_suspicion_delta: 0,
-      npc_trust_delta: 0,
-      world_threat_delta: 0,
-      affinity_deltas: {},
-      new_memory_tags: [],
-      items_absorbed: [],
-      events_summary_line: '',
-    },
-  };
+  return baseFixtureCharacter({ fear: 10, greed: 20, ...overrides });
 }
 
 /**
@@ -86,22 +47,7 @@ function glowingEngine(seed = 42): GameEngine {
   });
 }
 
-function tickUntil(
-  engine: GameEngine,
-  predicate: (state: ReturnType<GameEngine['getState']>) => boolean,
-  maxSeconds = 900,
-): boolean {
-  for (let t = 0; t < maxSeconds; t++) {
-    engine.tick(1);
-    if (predicate(engine.getState())) return true;
-  }
-  return false;
-}
-
 /** Tick in 1s slices (tick clamps a single call to 5s). */
-function tickSeconds(engine: GameEngine, seconds: number): void {
-  for (let t = 0; t < seconds; t += 1) engine.tick(Math.min(1, seconds - t));
-}
 
 describe('real-time API surface', () => {
   it('has no turn button: advanceTurn and build are gone', () => {

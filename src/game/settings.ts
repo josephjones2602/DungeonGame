@@ -1,6 +1,6 @@
 /**
  * Comfort / accessibility settings (snap turn, vignette, height offset,
- * label scale, handedness, flashing, volume).
+ * label scale, handedness, flashing, volume, locomotion mode, seated).
  *
  * Pure data + pure helpers: no DOM, no storage. Persistence lives in
  * save.ts (readSettings/writeSettings); the scene reads a normalized
@@ -8,6 +8,8 @@
  * never mutates its input, so callers can keep the previous value around
  * for diffing or undo.
  */
+
+import { clamp, isRecord } from '../util';
 
 export interface ComfortSettings {
   /** Degrees per snap turn; 0 = smooth turning. */
@@ -55,14 +57,6 @@ export const LABEL_SCALE_MIN = 0.5;
 export const LABEL_SCALE_MAX = 2;
 export const VOLUME_MIN = 0;
 export const VOLUME_MAX = 1;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 /** Round to 2 decimals so repeated stepper presses don't accumulate dust. */
 function round2(value: number): number {

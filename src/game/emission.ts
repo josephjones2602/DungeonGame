@@ -30,6 +30,7 @@
  *   infamy 80): emission ~180, lambda ~0.021/s, expected wait ~47s,
  *   further bounded by the 45s refractory period and party cap.
  */
+import { bandAtLeast } from './resonance';
 import { DISCOVERY_MANA_GATE } from './story';
 import type { GameState, RoomKind } from './types';
 
@@ -125,7 +126,7 @@ const ECO_ROOM_KINDS: readonly RoomKind[] = [
 ];
 
 function fungalResonanceValue(state: GameState): number {
-  const vectors = state.resonance?.vectors ?? {};
+  const vectors = state.resonance.vectors;
   return Math.max(vectors.fungal_room?.value ?? 0, vectors.mushrooms?.value ?? 0);
 }
 
@@ -146,7 +147,7 @@ export function manaRegenRate(state: GameState): number {
     (r) => ECO_ROOM_KINDS.includes(r.kind) || r.tags.includes('fungal'),
   ).length;
   // Attuned fungal resonance: eco rooms fruit harder.
-  const fungalBonus = fungalResonanceValue(state) >= 30 ? ecoRooms : 0;
+  const fungalBonus = bandAtLeast(fungalResonanceValue(state), 'attuned') ? ecoRooms : 0;
   const area = ready.reduce((sum, r) => sum + roomAreaFactor(r), 0);
   return (4 + area + ecoRooms * 2 + fungalBonus) / 40;
 }
@@ -189,7 +190,7 @@ export function computeManaEmission(state: GameState): number {
     emission += (item.manaValue + item.dpValue) * item.count * cfg.inventoryWealthWeight;
   }
   emission += state.combinations.length * cfg.combinationWeight;
-  emission += (state.resonance?.mutations?.length ?? 0) * cfg.mutationWeight;
+  emission += state.resonance.mutations.length * cfg.mutationWeight;
   emission += Math.max(0, state.coreLevel - 1) * cfg.coreLevelWeight;
   return emission;
 }
@@ -224,13 +225,13 @@ export function arrivalLambda(state: GameState, emissionOverride?: number): numb
   if (gate && gate.mode === 'tolled' && state.time < gate.until) {
     lambda *= cfg.tolledLambdaFactor;
   }
-  const vectors = state.resonance?.vectors ?? {};
-  if ((vectors.threshold_entrance?.value ?? 0) >= 30) {
+  const vectors = state.resonance.vectors;
+  if (bandAtLeast(vectors.threshold_entrance?.value ?? 0, 'attuned')) {
     lambda *= cfg.entranceAttunedLambdaFactor;
   }
   const jumping = vectors.jumping_repeatedly?.value ?? 0;
-  if (jumping >= 90) lambda *= cfg.jumpingObsessedLambdaFactor;
-  else if (jumping >= 30) lambda *= cfg.jumpingAttunedLambdaFactor;
+  if (bandAtLeast(jumping, 'obsessed')) lambda *= cfg.jumpingObsessedLambdaFactor;
+  else if (bandAtLeast(jumping, 'attuned')) lambda *= cfg.jumpingAttunedLambdaFactor;
 
   return Math.min(lambda, cfg.lambdaCapPerSecond);
 }

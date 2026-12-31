@@ -19,7 +19,6 @@ import {
   FLOOR_DROP,
   floorYOffset,
   lockLabelFor,
-  normalizeFootprint,
   roomCells,
 } from '../src/scene/contract';
 import { bossThemeColor, threatAppearance } from '../src/scene/creatures';
@@ -467,45 +466,16 @@ describe('stat screen model', () => {
     expect(paginateStatScreen({ title: 'T', sections: [] })).toHaveLength(1);
   });
 
-  it('fallback builder covers combinations/names/abilities/rules', () => {
-    const data = fallbackStatScreen(
-      {
-        mana: 40,
-        dp: 5,
-        coreHp: 90,
-        coreMaxHp: 100,
-        manaSpentTotal: 80,
-        dungeonDiscovered: true,
-        killCount: 21,
-        discoveredElements: ['iron'],
-        combinations: [{ name: 'Fool Gold', elements: ['iron', 'gold'] }],
-        monsters: [{ name: 'Nib', species: 'goblin', alive: true, deeds: 3 }],
-        intruders: [
-          {
-            name: 'Maud',
-            role: 'Guild Inspector',
-            alive: true,
-            isInspector: true,
-            partyId: 'guild',
-          },
-        ],
-        unlockedVerbs: ['gatekeeper'],
-        guild: { inspectorPresent: true, rulesKnown: true, enforcementRepelled: 1 },
-        story: { chapter: 'Chapter III', beatsFired: ['a', 'b'] },
-        tutorial: { active: true, stations: { dig: true } },
-      },
-      [{ title: 'The Way Stays Open', text: 'Do not seal the road.' }],
-    );
-    const headings = data.sections.map((sec) => sec.heading);
-    expect(headings).toContain('COMBINATIONS');
-    expect(headings).toContain('NAMES — YOUR MONSTERS');
-    expect(headings).toContain('ABILITIES');
-    expect(headings).toContain('THE GUILD');
-    const all = data.sections.flatMap((sec) => sec.lines).join('\n');
-    expect(all).toContain('Fool Gold');
-    expect(all).toContain('GUILD INSPECTOR');
-    expect(all).toContain('The Way Stays Open');
-    expect(all).toContain('discovered');
+  it('fallback builder is a minimal honest error panel', () => {
+    const data = fallbackStatScreen({
+      mana: 40,
+      dp: 5,
+      coreHp: 90,
+      coreMaxHp: 100,
+    } as never);
+    expect(data.sections).toHaveLength(1);
+    expect(data.sections[0].heading).toBe('LEDGER UNAVAILABLE');
+    expect(data.sections[0].lines.join('\n')).toContain('Mana 40');
   });
 });
 
@@ -672,20 +642,7 @@ describe('floor/shape contract helpers', () => {
     expect(lockLabelFor(room({ kind: 'tutorial' }))).toContain('sealed');
   });
 
-  it('ghost footprint normalisation + engineFootprint precedence', () => {
-    expect(
-      normalizeFootprint(
-        [
-          { x: 1, z: 2 },
-          { x: 1, z: 2 },
-        ],
-        { x: 0, z: 0 },
-      ),
-    ).toEqual([{ x: 1, z: 2 }]);
-    expect(normalizeFootprint({ cells: [{ x: 2, z: 0 }] }, { x: 0, z: 0 })).toEqual([
-      { x: 2, z: 0 },
-    ]);
-    expect(normalizeFootprint(undefined, { x: 4, z: 5 })).toEqual([{ x: 4, z: 5 }]);
+  it('engineFootprint precedence + fallback', () => {
     const engine = {
       footprintFor: () => ({
         cells: [
@@ -729,17 +686,23 @@ describe('floor/shape contract helpers', () => {
       candidateCells: () => [
         { x: 1, z: 0, floor: 0, hint },
         { x: 1, z: 0, floor: 1, hint },
-        { x: 2, z: 0, hint }, // unfloored: base floor only
       ],
     } as never;
-    expect(engineCandidates(engine, 0, 0).map((c) => c.x)).toEqual([1, 2]);
-    expect(engineCandidates(engine, 1, 0).map((c) => c.x)).toEqual([1]);
+    expect(engineCandidates(engine, 0).map((c) => c.x)).toEqual([1]);
+    expect(engineCandidates(engine, 1).map((c) => c.x)).toEqual([1]);
   });
 
   it('drops hide collected; deepest floor follows unlocks', () => {
     const state = {
       rooms: [room({ floor: 0 }), room({ floor: 1 })],
       floorsUnlocked: 1,
+      bossGate: {
+        nextFloor: 1,
+        required: false,
+        bossRoomId: null,
+        bossName: null,
+        bossTheme: null,
+      },
       droppedItems: [
         {
           id: 'a',

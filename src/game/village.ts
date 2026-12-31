@@ -39,7 +39,6 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
 
 export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
-export const DAY_PHASES: DayPhase[] = ['dawn', 'day', 'dusk', 'night'];
 
 function saneTime(time: number): number {
   return Number.isFinite(time) ? Math.max(0, time) : 0;
@@ -319,10 +318,6 @@ export function buildingsForStage(stage: number): string[] {
   return VILLAGE_BUILDINGS.filter((b) => b.stage <= s).map((b) => b.id);
 }
 
-export function villageBuildingDef(id: string): VillageBuildingDef | null {
-  return VILLAGE_BUILDINGS.find((b) => b.id === id) ?? null;
-}
-
 /** Rough resident count for a stage (camp followers, then citizens). */
 export function populationForStage(stage: number): number {
   return STAGE_POPULATION[clampVillageStage(stage)];
@@ -338,10 +333,6 @@ export interface VillageStageInput {
   contractsCompleted: number;
   /** Sim time, seconds. */
   time: number;
-}
-
-function nonNeg(v: number): number {
-  return Number.isFinite(v) ? Math.max(0, v) : 0;
 }
 
 /**
@@ -368,8 +359,8 @@ export function villageScore(input: VillageStageInput): number {
   return (
     Math.max(0, rep) * 0.6 +
     Math.min(48, (level - 1) * 8) +
-    Math.min(30, Math.sqrt(nonNeg(input.touristsHosted)) * 2) +
-    Math.min(36, nonNeg(input.contractsCompleted) * 6) +
+    Math.min(30, Math.sqrt(saneTime(input.touristsHosted)) * 2) +
+    Math.min(36, saneTime(input.contractsCompleted) * 6) +
     Math.min(20, days * 0.5)
   );
 }
@@ -505,7 +496,7 @@ export function updateVillage(state: VillageState, input: VillageStageInput): Vi
   const earned = villageStageFor(input);
   const stage = Math.max(clampVillageStage(state.stage), earned);
   const buildings = buildingsForStage(stage);
-  const population = Math.max(nonNeg(state.population), populationForStage(stage));
+  const population = Math.max(saneTime(state.population), populationForStage(stage));
   let noticeBoard = [...state.noticeBoard];
   if (stage > clampVillageStage(state.stage)) {
     const fresh = VILLAGE_BUILDINGS.filter(

@@ -58,8 +58,6 @@ export const CAMERA_FOV = 55;
 /** Desktop pan speeds, m/s. Were 3.2 / 6.5. */
 export const PAN_SPEED = 4.8;
 export const PAN_SPEED_FAST = 9.6;
-/** VR smooth-sliding speed, m/s. Was 2.4. */
-export const SLIDING_SPEED = 3.6;
 /** Core glow offset from its room centre (pedestal stands north). */
 export const CORE_OFFSET = { x: 0, y: 1.55, z: -2.1 } as const;
 /** Generous invisible click volumes, metres (width/height/depth). */

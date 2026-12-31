@@ -10,158 +10,22 @@ import {
   TUTORIAL_ROOM_ID,
 } from '../src/game/types';
 import { arrivalProfile, calendarAt } from '../src/game/village';
+import { createChainFixtures, tickSeconds, tickUntil as tickUntilBase } from './helpers';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures: entrance - tunnel - core - a - b - c, branch d off a.    */
 /* ------------------------------------------------------------------ */
 
-type Overrides = Parameters<typeof createGameEngine>[0]['initialOverrides'];
-
-function room(partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z'>): Room {
-  return {
-    floor: 0,
-    cells: [{ x: partial.x, z: partial.z }],
-    level: 1,
-    tags: [],
-    locked: false,
-    status: 'ready',
-    buildRemaining: 0,
-    buildTotal: 0,
-    traps: 0,
-    trapCooldownUntil: 0,
-    effectCooldownUntil: 0,
-    discovery: null,
-    contested: false,
-    ...partial,
-  };
-}
-
-function chainRooms(): Room[] {
-  return [
-    room({
-      id: CORE_ROOM_ID,
-      kind: 'core_chamber',
-      name: 'Core Chamber',
-      x: 0,
-      z: 0,
-      tags: ['core'],
-    }),
-    room({ id: TUNNEL_ROOM_ID, kind: 'starter_tunnel', name: 'Starter Tunnel', x: 0, z: -1 }),
-    room({
-      id: ENTRANCE_ROOM_ID,
-      kind: 'entrance',
-      name: 'Dungeon Entrance',
-      x: 0,
-      z: -2,
-      locked: true,
-    }),
-    room({
-      id: TUTORIAL_ROOM_ID,
-      kind: 'tutorial',
-      name: 'Practice Alcove',
-      x: -1,
-      z: -1,
-      locked: true,
-    }),
-    room({ id: 'room_a', kind: 'corridor', name: 'Room A', x: 1, z: 0 }),
-    room({ id: 'room_b', kind: 'corridor', name: 'Room B', x: 2, z: 0 }),
-    room({ id: 'room_c', kind: 'corridor', name: 'Room C', x: 3, z: 0 }),
-    room({ id: 'room_d', kind: 'corridor', name: 'Room D', x: 1, z: 1 }),
-  ];
-}
-
-let counter = 0;
-function intruder(partial: Partial<Intruder> = {}): Intruder {
-  counter += 1;
-  const roomId = partial.roomId ?? 'room_b';
-  const posByRoom: Record<string, { x: number; z: number }> = {
-    [ENTRANCE_ROOM_ID]: { x: 0, z: -2 },
-    [TUNNEL_ROOM_ID]: { x: 0, z: -1 },
-    [CORE_ROOM_ID]: { x: 0, z: 0 },
-    room_a: { x: 1, z: 0 },
-    room_b: { x: 2, z: 0 },
-    room_c: { x: 3, z: 0 },
-    room_d: { x: 1, z: 1 },
-  };
-  return {
-    id: `intruder_${counter}`,
-    characterId: `archetype_${counter}`,
-    name: `Adventurer ${counter}`,
-    role: 'Delver',
-    hp: 100,
-    maxHp: 100,
-    roomId,
-    fear: 10,
-    greed: 20,
-    suspicion: 30,
-    trust: 30,
-    loyalty: 40,
-    alive: true,
-    emotionalState: 'wary',
-    pos: posByRoom[roomId] ?? { x: 0, z: 0 },
-    heading: 0,
-    goal: 'explore',
-    attackCooldown: 0,
-    path: [],
-    partyId: `party_${counter}`,
-    threatLevel: 1,
-    partyStrength: 25,
-    partyName: `Party ${counter}`,
-    floor: 0,
-    ...partial,
-  };
-}
-
-function monster(partial: Partial<Monster> = {}): Monster {
-  counter += 1;
-  return {
-    id: `monster_${counter}`,
-    species: 'gargoyle',
-    name: `Monster ${counter}`,
-    stage: 2,
-    boss: false,
-    hp: 999,
-    maxHp: 999,
-    loyalty: 90,
-    fear: 0,
-    quirk: 'fixture',
-    deeds: 0,
-    roomId: 'room_b',
-    floor: 0,
-    alive: true,
-    faction: 'dungeon',
-    homeRoomId: 'room_b',
-    pos: { x: 2, z: 0 },
-    heading: 0,
-    attackCooldown: 0,
-    command: 'guard',
-    ...partial,
-  };
-}
-
-function engineWith(overrides: Overrides = {}, seed = 42): GameEngine {
-  return createGameEngine({
-    seed,
-    characters: [],
-    storylets: [],
-    initialOverrides: { rooms: chainRooms(), ...overrides },
-  });
-}
-
-function tickSeconds(engine: GameEngine, seconds: number): void {
-  for (let t = 0; t < seconds; t += 1) engine.tick(1);
-}
-
+const { room, chainRooms, intruder, monster, engineWith } = createChainFixtures({
+  sharedCounter: true,
+});
+// Village variant re-checks the predicate once after the budget.
 function tickUntil(
   engine: GameEngine,
   predicate: (s: GameState) => boolean,
   maxSeconds = 300,
 ): boolean {
-  for (let t = 0; t < maxSeconds; t += 1) {
-    engine.tick(1);
-    if (predicate(engine.getState())) return true;
-  }
-  return predicate(engine.getState());
+  return tickUntilBase(engine, predicate, maxSeconds, true);
 }
 
 /* ------------------------------------------------------------------ */

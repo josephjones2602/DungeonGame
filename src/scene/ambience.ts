@@ -15,6 +15,8 @@
  * continuous bed (Core hum, drips, wind) and musical stingers.
  */
 
+import { hashString } from '../util.js';
+
 export interface AmbienceParams {
   /** Core hum fundamental, Hz (~42 quiet .. ~104 radiant/deep). */
   humFreq: number;
@@ -121,16 +123,6 @@ export function ambienceParams(args: AmbienceInput): AmbienceParams {
 /* Deterministic motifs                                                */
 /* ------------------------------------------------------------------ */
 
-/** FNV-1a hash: tiny, stable across runs and platforms. */
-function hashKey(key: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) {
-    hash ^= key.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
 interface MotifFamily {
   root: number;
   /** Semitone steps of the scale (pentatonic-ish). */
@@ -165,7 +157,7 @@ function motifFamily(key: string): MotifFamily {
  */
 export function motifNotes(seedKey: string): number[] {
   const family = motifFamily(seedKey);
-  let state = hashKey(seedKey) || 1;
+  let state = hashString(seedKey) || 1;
   const next = (): number => {
     // Mulberry32 step.
     state = (state + 0x6d2b79f5) >>> 0;

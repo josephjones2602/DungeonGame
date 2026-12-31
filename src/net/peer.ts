@@ -388,10 +388,6 @@ export class HostPeer {
     return [...this.guests.keys()];
   }
 
-  guestState(guestId: string): PeerState | null {
-    return this.guests.get(guestId)?.peerState ?? null;
-  }
-
   closeGuest(guestId: string): void {
     const guest = this.guests.get(guestId);
     if (!guest) return;

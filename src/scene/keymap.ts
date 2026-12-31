@@ -26,10 +26,9 @@
  * decorations, tutorial stations, and the tablet itself all answer a
  * click (see manipulation.ts for the matrix). Tab/G pulls up the
  * read-only stat screen (also: click the tablet; in VR, click the
- * tablet/panel or press A/X). Quest has no keyboard, so in VR pointing
- * still works with whichever tool was last selected on desktop; tool
- * switching, selection cycling, combine picking, phrase choice, and the
- * resonant verbs need a keyboard.
+ * tablet/panel or press A/X). VR needs no keyboard: thumbstick flicks
+ * cycle tools and the grip-summoned wrist wheel covers tools, verbs,
+ * elements, phrases, guild, and comfort (vrControls.ts).
  */
 
 export type ToolId =
@@ -234,7 +233,8 @@ export const KEYMAP: readonly KeyBinding[] = [
     codes: ['KeyO'],
     display: 'O',
     label: 'Comfort',
-    detail: 'cycle snap turn · vignette · height · labels',
+    detail:
+      'cycle snap turn · vignette · height · labels · handedness · flashing · volume · locomotion · seated',
     kind: 'action',
   },
   {

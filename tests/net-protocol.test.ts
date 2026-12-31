@@ -12,7 +12,6 @@ import {
   clampGuestInput,
   createInputGate,
   decodeMessage,
-  diffSnapshot,
   encodeMessage,
   INPUT_BURST,
   MAX_CHAT_CHARS,
@@ -314,63 +313,6 @@ describe('guest input rate gate', () => {
     const gate = createInputGate();
     applyGuestInput(gate, input(1), 5000);
     expect(gate).toEqual(createInputGate());
-  });
-});
-
-describe('diffSnapshot', () => {
-  it('reports everything changed against a null prev', () => {
-    const diff = diffSnapshot(null, makeSnapshot());
-    expect(diff.changedRooms).toEqual(['room-core', 'room-lair']);
-    expect(diff.changedMonsters).toEqual(['mon-1']);
-    expect(diff.changedIntruders).toEqual(['npc-1', 'guest-1']);
-    expect(diff.removedMonsters).toEqual([]);
-    expect(diff.terrainChanged).toBe(true);
-    expect(diff.coreChanged).toBe(true);
-    expect(diff.wispChanged).toBe(true);
-    expect(diff.villageChanged).toBe(true);
-    expect(diff.changedEntityIds).toContain('monster:mon-1');
-  });
-
-  it('reports nothing for an identical snapshot (tick/time aside)', () => {
-    const diff = diffSnapshot(makeSnapshot(), makeSnapshot({ tick: 121, time: 43 }));
-    expect(diff.changedEntityIds).toEqual([]);
-    expect(diff.terrainChanged).toBe(false);
-    expect(diff.coreChanged).toBe(false);
-    expect(diff.wispChanged).toBe(false);
-    expect(diff.villageChanged).toBe(false);
-  });
-
-  it('spots moved, added, and removed entities', () => {
-    const prev = makeSnapshot();
-    const next = makeSnapshot({
-      monsters: [{ ...prev.monsters[0], x: 11 }],
-      intruders: [prev.intruders[1]],
-      rooms: [...prev.rooms, { id: 'room-new', kind: 'trap', floor: 0, x: 2, z: 9, w: 2, d: 2 }],
-    });
-    const diff = diffSnapshot(prev, next);
-    expect(diff.changedMonsters).toEqual(['mon-1']);
-    expect(diff.removedIntruders).toEqual(['npc-1']);
-    expect(diff.changedIntruders).toEqual([]);
-    expect(diff.changedRooms).toEqual(['room-new']);
-    expect(diff.changedEntityIds).toEqual(
-      expect.arrayContaining(['room:room-new', 'monster:mon-1', 'intruder:npc-1']),
-    );
-  });
-
-  it('spots terrain, core, wisp, and village changes', () => {
-    const prev = makeSnapshot();
-    const next = makeSnapshot({
-      terrain: [prev.terrain[0], { ...prev.terrain[1], kind: 'lava' }],
-      coreHp: 479,
-      wisp: { ...prev.wisp, form: 'eye' },
-      village: { ...prev.village, phase: 'night' },
-    });
-    const diff = diffSnapshot(prev, next);
-    expect(diff.terrainChanged).toBe(true);
-    expect(diff.coreChanged).toBe(true);
-    expect(diff.wispChanged).toBe(true);
-    expect(diff.villageChanged).toBe(true);
-    expect(diff.changedEntityIds).toEqual([]);
   });
 });
 

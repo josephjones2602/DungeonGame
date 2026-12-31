@@ -144,12 +144,13 @@ Economy / pace (`src/game/emission.ts`):
   ~108s to ~230s for optimal bots — slower than the 2–3 min target,
   accepted in exchange for the later pace (level 2 ~7 min, level 5
   ~15–20 min).
-- Kill rewards: mana 8 + 2/level → 6 + 1/level; DP 5 + 1/level →
-  4 + 0.5/level. Established dungeons were drowning in kill income.
+- Kill rewards: mana 8 + 2·(threat−1) → 6 + (threat−1); DP
+  5 + (threat−1) → 4 + floor((threat−1)/2). Established dungeons were
+  drowning in kill income.
 
 Threat vs defense scaling (`src/game/engine.ts`):
 
-- Party leader HP 24 + 6/level → 24 + 5/level; damage bonus
+- Party leader HP 24 + 6·(threat−1) → 24 + 5·(threat−1); damage bonus
   floor((t−1)/2) → floor((t−1)/3). Parties out-scaled defenses.
 - Spawned monster HP now scales +15% per dungeon level above 1 (was
   flat), and dungeon-monster damage +5% per level. Growth must pay.

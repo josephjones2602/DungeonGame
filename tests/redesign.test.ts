@@ -28,59 +28,26 @@ import type {
   Storylet,
 } from '../src/game/types';
 import { CORE_ROOM_ID, ENTRANCE_ROOM_ID, TUNNEL_ROOM_ID } from '../src/game/types';
+import {
+  fixtureCharacter as baseFixtureCharacter,
+  feed,
+  fixtureStorylet,
+  sample,
+  tickSeconds,
+  tickUntil,
+} from './helpers';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
 function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
-  return {
-    id: 'fixture_hero',
-    name: 'Fixture Hero',
-    role: 'Delver',
-    archetype: 'Test subject',
-    faction: 'Guild of Tests',
-    visual_preset: { body: '#fff', accent: '#000', gear: 'sword', silhouette: 'heroic' },
-    persona: 'Brave, curious, and conveniently deterministic.',
-    speech_style: 'Short declarative sentences.',
-    few_shot_lines: ['I have come for the treasure.'],
-    base_weight: 10,
-    appearance_modifiers: [],
+  return baseFixtureCharacter({
     fear: 10,
     greed: 20,
-    suspicion: 30,
-    trust: 40,
-    loyalty: 10,
-    alive: true,
+    few_shot_lines: ['I have come for the treasure.'],
     ...overrides,
-  };
-}
-
-function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
-    allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
-    default_effects: {
-      mana_change: 0,
-      dp_change: 0,
-      npc_suspicion_delta: 0,
-      npc_trust_delta: 0,
-      world_threat_delta: 0,
-      affinity_deltas: {},
-      new_memory_tags: [],
-      items_absorbed: [],
-      events_summary_line: '',
-    },
-    ...overrides,
-  };
+  });
 }
 
 function fixtureEngine(
@@ -95,49 +62,6 @@ function fixtureEngine(
     storylets: [storylet],
     initialOverrides,
   });
-}
-
-function tickSeconds(engine: GameEngine, seconds: number): void {
-  for (let t = 0; t < seconds; t += 1) engine.tick(Math.min(1, seconds - t));
-}
-
-function tickUntil(
-  engine: GameEngine,
-  predicate: (state: GameState) => boolean,
-  maxSeconds = 900,
-): boolean {
-  for (let t = 0; t < maxSeconds; t++) {
-    engine.tick(1);
-    if (predicate(engine.getState())) return true;
-  }
-  return false;
-}
-
-function sample(overrides: Partial<BehaviorSample> = {}): BehaviorSample {
-  return {
-    dt: 0.5,
-    pos: { x: 0, z: 0 },
-    height: 1.6,
-    gazePitch: 0,
-    gazeYaw: 0,
-    yawRate: 0,
-    speed: 0,
-    roomKind: null,
-    nearTags: [],
-    nearestIntruderDist: null,
-    dialogueActive: false,
-    interactedTags: [],
-    actionTags: [],
-    events: [],
-    engagement: 1,
-    idle: false,
-    ...overrides,
-  };
-}
-
-function feed(engine: GameEngine, overrides: Partial<BehaviorSample>, seconds: number, dt = 0.5) {
-  const s = sample({ ...overrides, dt });
-  for (let t = 0; t < seconds; t += dt) engine.observeBehavior(s);
 }
 
 let roomCounter = 0;

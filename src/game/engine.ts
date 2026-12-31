@@ -60,7 +60,7 @@
  * stair. Pathing, depth, and core migration all work cross-floor;
  * the core always seats at maximum depth across floors.
  */
-import { clamp, mulberry32 } from '../util';
+import { clamp } from '../util';
 import {
   ADVENTURER_CLASS_IDS,
   type AdventurerClassId,
@@ -124,12 +124,10 @@ import {
   emissionBandWhisper,
   manaRegenRate,
 } from './emission';
-import { ENDINGS, evaluateEnding, legacyForEnding, legacySummary } from './endings';
 import {
   dueEvent,
   dueOmen,
   eventScale,
-  initialEventState,
   merchantStock,
   scheduleNextEvent,
   type WorldEventKind,
@@ -150,7 +148,6 @@ import {
   emissionFloor,
   firstPartyDue,
   guidanceFor,
-  initialPacingState,
   noteAmbient,
   noteEvent,
   onDiscovered,
@@ -162,7 +159,6 @@ import {
   countermeasureDamageMultiplier,
   countermeasuresFor,
   decayGuildMemory,
-  emptyGuildMemory,
   recordPartyReport,
   roleAbilities,
   roleForArchetype,
@@ -193,11 +189,12 @@ import {
 } from './reputation';
 import {
   applyResonanceGain,
+  BAND_THRESHOLD,
+  bandAtLeast,
   decayResonance,
   delvingBiasFor,
   detectBehaviors,
   emergentComboActive,
-  initialResonanceState,
   lootBiasItems,
   RESONANCE_BY_ID,
   RESONANCE_CONFIG,
@@ -205,6 +202,7 @@ import {
   refreshResonanceDerived,
   resonanceValue,
 } from './resonance';
+import { createRoomGraph } from './roomGraph';
 import { footprintForSeed } from './shapes';
 import { challengeDungeon, type SharedDungeon, sharedDungeonFromState } from './share';
 import {
@@ -258,17 +256,14 @@ import type {
   MonsterCommand,
   MonsterSpecies,
   Room,
-  StateDeltas,
   Storylet,
 } from './types';
 import {
   AFFINITIES,
-  AFFINITY_DOMINANCE,
   AFFINITY_LABELS,
   AFFINITY_THRESHOLD,
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
-  TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
 } from './types';
 import {
@@ -289,673 +284,67 @@ export { MIN_ROOM_AREA_M2, scaledBuildCost } from './shapes';
 // else is imported from its origin module (types/story/shapes/plotDrops…).
 export { GUILD_RULES } from './story';
 
-/* ------------------------------------------------------------------ */
-/* Design constants                                                    */
-/* ------------------------------------------------------------------ */
+import {
+  ALL_BLUEPRINTS,
+  addMemoryTag,
+  applyLegacy,
+  applyValidatedDeltas,
+  BOSS_ROOM_MIN_CELLS,
+  BUILD_BOUNDS,
+  checkAffinityThresholds,
+  checkEndings,
+  clone,
+  createRng,
+  DEPTH_FLOOR_STRIDE,
+  dungeonLevelForManaSpent,
+  FLOOR_BOSS_RESPAWN_DP,
+  FLOOR_BOSS_RESPAWN_MANA,
+  FLOOR_BOSS_RESPAWN_SECONDS,
+  gainAffinity,
+  IMPRESS_COOLDOWN_SECONDS,
+  initialState,
+  levelRequiredForFloor,
+  log,
+  MANA_PER_DUNGEON_LEVEL,
+  MAX_TRAPS_PER_ROOM,
+  MONSTER_HP,
+  partyStrengthFor,
+  quickReplyPhrase,
+  TAG_AFFINITY,
+  TAG_BLUEPRINT,
+  TRAP_DP_COST,
+  TRAP_MANA_COST,
+  TRAP_REMOVE_REFUND,
+  threatScaling,
+} from './engineSetup';
 
-/** Verb unlocked when an affinity awakens (reaches AFFINITY_THRESHOLD). */
-export const AFFINITY_VERBS: Record<AffinityKey, string> = {
-  Trap_Architecture: 'spring_traps',
-  Alchemy_Spores: 'release_spores',
-  Blood_Slaughter: 'devour',
-  Psychological_Deception: 'whisper_lies',
-  Arcane_Engineering: 'rewrite_runes',
-  Chaos_Synthesis: 'mutate',
-  Dungeon_Ecology: 'nurture_brood',
-};
-
-/**
- * Opposition pairs: when one side reaches dominance (70), the other locks
- * (its builds/spawns are refused). Rationale:
- * - Blood_Slaughter <-> Dungeon_Ecology: a slaughterhouse cannot be a nursery.
- * - Trap_Architecture <-> Chaos_Synthesis: perfect mechanisms vs. mutation.
- * - Psychological_Deception <-> Arcane_Engineering: lies vs. provable runes.
- * Alchemy_Spores has no opposite — damp growth complements every path.
- */
-export const OPPOSITION_PAIRS: Partial<Record<AffinityKey, AffinityKey>> = {
-  Blood_Slaughter: 'Dungeon_Ecology',
-  Dungeon_Ecology: 'Blood_Slaughter',
-  Trap_Architecture: 'Chaos_Synthesis',
-  Chaos_Synthesis: 'Trap_Architecture',
-  Psychological_Deception: 'Arcane_Engineering',
-  Arcane_Engineering: 'Psychological_Deception',
-};
-
-/** Emergent ending name per dominant affinity. */
-export const AFFINITY_ENDINGS: Record<AffinityKey, string> = {
-  Trap_Architecture: 'Dread Citadel',
-  Alchemy_Spores: 'Fungal Hive-Mind',
-  Blood_Slaughter: 'The Slaughterhouse Throne',
-  Psychological_Deception: 'Puppet-Master Empire',
-  Arcane_Engineering: 'Ascendant Anomaly',
-  Chaos_Synthesis: "Infamous Trickster's Maze",
-  Dungeon_Ecology: 'Monster Commonwealth',
-};
-
-/** Rooms may be dug within |x|, |z| <= BUILD_BOUNDS. */
-export const BUILD_BOUNDS = 12;
-export const TRAP_MANA_COST = 8;
-export const TRAP_DP_COST = 3;
-export const TRAP_REMOVE_REFUND = 2;
-export const MAX_TRAPS_PER_ROOM = 3;
-
-/** Mana spent per dungeon level: level = 1 + floor(spent / 200). */
-export const MANA_PER_DUNGEON_LEVEL = 200;
-/** Next floor f (1-based index) needs dungeonLevel >= 5 * f. */
-export const LEVELS_PER_FLOOR = 5;
-/** Imposing boss rooms need at least this footprint area (cells). */
-export const BOSS_ROOM_MIN_CELLS = 4;
-/** A slain floor boss reforms after this many seconds, at a cost. */
-export const FLOOR_BOSS_RESPAWN_SECONDS = 60;
-export const FLOOR_BOSS_RESPAWN_MANA = 20;
-export const FLOOR_BOSS_RESPAWN_DP = 8;
-/** Minimum sim seconds between formal guild inspections (impress). */
-export const IMPRESS_COOLDOWN_SECONDS = 480;
-/**
- * Depth stride per floor: depth = BFS distance from the entrance +
- * floor * DEPTH_FLOOR_STRIDE, so every room on a lower floor is
- * deeper than every room above it, however long the upper branches.
- */
-export const DEPTH_FLOOR_STRIDE = 10000;
-
-/** Dungeon level for a cumulative mana-spent total. */
-export function dungeonLevelForManaSpent(manaSpentTotal: number): number {
-  return 1 + Math.floor(Math.max(0, manaSpentTotal) / MANA_PER_DUNGEON_LEVEL);
-}
-
-/** Dungeon level required to open floor index `floor` (1 = second floor). */
-export function levelRequiredForFloor(floor: number): number {
-  return LEVELS_PER_FLOOR * floor;
-}
-
-export interface ThreatScaling {
-  /** Party leader HP at this threat level. */
-  leaderHp: number;
-  /** Bonus damage per adventurer hit. */
-  damageBonus: number;
-  /** Movement speed, grid units/s. */
-  speed: number;
-  /** Starting fear reduction (morale): higher threat, steadier. */
-  fearReduction: number;
-  /** HP fraction at which adventurers break and flee. */
-  fleeHpFraction: number;
-  /** Gear tier label (appearance/equipment matching threat). */
-  gear: string;
-  /** Kill rewards. */
-  rewardMana: number;
-  rewardDp: number;
-}
-
-/**
- * Monotonic threat scaling: every term improves (for the party) as
- * threat level rises. Threat level = dungeon level for normal
- * parties, so the surface always sends exactly what the dungeon's
- * grade demands.
- */
-export function threatScaling(threatLevel: number): ThreatScaling {
-  const t = Math.max(1, Math.floor(threatLevel));
-  const gear =
-    t >= 10
-      ? 'Concord masterwork gear'
-      : t >= 7
-        ? 'guild-issue plate and silver'
-        : t >= 5
-          ? 'iron gear, matched and oiled'
-          : t >= 3
-            ? 'sturdy leather and good steel'
-            : t >= 2
-              ? 'patched leather, honest steel'
-              : 'cloth, hope, and a borrowed sword';
-  return {
-    leaderHp: 24 + 5 * (t - 1),
-    damageBonus: Math.floor((t - 1) / 3),
-    speed: 0.45 + Math.min(0.15, (t - 1) * 0.01),
-    fearReduction: Math.min(15, (t - 1) * 2),
-    fleeHpFraction: Math.max(0.12, 0.3 - (t - 1) * 0.015),
-    gear,
-    rewardMana: 6 + (t - 1),
-    rewardDp: 4 + Math.floor((t - 1) / 2),
-  };
-}
-
-/**
- * Party strength rating from threat level, party size, and leader
- * quality (named leader, enforcement, inspector). The number the
- * ledger and plot drops quote.
- */
-export function partyStrengthFor(
-  threatLevel: number,
-  partySize: number,
-  leader: 'named' | 'archetype' | 'enforcement' | 'inspector',
-): number {
-  const leaderBonus =
-    leader === 'inspector' ? 60 : leader === 'enforcement' ? 38 : leader === 'named' ? 14 : 8;
-  return Math.round(threatLevel * 12 + partySize * 5 + leaderBonus);
-}
-
-const MONSTER_HP: Record<MonsterSpecies, number> = {
-  slime: 22,
-  skeleton: 26,
-  spider: 24,
-  goblin: 24,
-  mimic: 36,
-  spore_priest: 31,
-  gargoyle: 53,
-  wraith: 41,
-};
-
-/** Every blueprint delving or absorption can teach. */
-const ALL_BLUEPRINTS = [
-  'fungal_cavern',
-  'treasure_vault',
-  'alchemy_lab',
-  'runic_chamber',
-  'mimic',
-  'wraith',
-];
-
-/** Item tags -> affinity gained on absorb. */
-const TAG_AFFINITY: Record<string, AffinityKey> = {
-  spore: 'Alchemy_Spores',
-  fungus: 'Alchemy_Spores',
-  mushroom: 'Alchemy_Spores',
-  alchemy: 'Alchemy_Spores',
-  corpse: 'Blood_Slaughter',
-  bone: 'Blood_Slaughter',
-  blood: 'Blood_Slaughter',
-  death: 'Blood_Slaughter',
-  cursed: 'Blood_Slaughter',
-  gold: 'Psychological_Deception',
-  greed: 'Psychological_Deception',
-  mirror: 'Psychological_Deception',
-  illusion: 'Psychological_Deception',
-  relic: 'Chaos_Synthesis',
-  holy: 'Chaos_Synthesis',
-  gem: 'Chaos_Synthesis',
-  iron: 'Trap_Architecture',
-  metal: 'Trap_Architecture',
-  key: 'Trap_Architecture',
-  arcane: 'Arcane_Engineering',
-  book: 'Arcane_Engineering',
-  crystal: 'Arcane_Engineering',
-  organic: 'Dungeon_Ecology',
-  slime: 'Dungeon_Ecology',
-  wood: 'Dungeon_Ecology',
-  flame: 'Chaos_Synthesis',
-  loot: 'Psychological_Deception',
-  chest: 'Chaos_Synthesis',
-};
-
-/** Combination tags that teach a blueprint. */
-const TAG_BLUEPRINT: Record<string, string> = {
-  spore: 'fungal_cavern',
-  gold: 'treasure_vault',
-  magic: 'runic_chamber',
-  greed: 'mimic',
-  undead: 'wraith',
-};
-
-/* ------------------------------------------------------------------ */
-/* RNG + initial state                                                 */
-/* ------------------------------------------------------------------ */
-
-/** Seeded PRNG for the engine (mulberry32, shared via src/util.ts). */
-export const createRng = mulberry32;
-
-function startingRoom(
-  partial: Partial<Room> & Pick<Room, 'id' | 'kind' | 'name' | 'x' | 'z' | 'tags'>,
-): Room {
-  return {
-    floor: 0,
-    cells: [{ x: partial.x, z: partial.z }],
-    level: 1,
-    locked: false,
-    status: 'ready',
-    buildRemaining: 0,
-    buildTotal: 0,
-    traps: 0,
-    trapCooldownUntil: 0,
-    effectCooldownUntil: 0,
-    discovery: null,
-    contested: false,
-    ...partial,
-  };
-}
-
-/**
- * The identical bare start every run begins from: an empty core chamber,
- * a starter tunnel, the entrance path to the surface, and the tutorial
- * alcove — nothing else.
- * No inventory, monsters, traps, treasure, blueprints, combinations, or
- * discovered elements; 0 DP, 0 threat/infamy, and a 12-mana seed.
- *
- * Pacing: a minimum-size corridor footprint costs 10 mana / 0 DP,
- * so the first dig is immediate at some anchor/reroll (leaving
- * 2 mana); bigger footprints cost more. Ambient regen at the bare start is
- * 0.35 mana/s and 0.15 DP/s, growing with ready rooms, so a second
- * room (15 mana / 4-5 DP) or a slime (10 mana / 3 DP) is affordable
- * roughly 25-40 sim seconds in. `seed` is the delving seed — it decides
- * what every cell hides — and defaults so initialState() with no
- * argument is stable; the engine passes its own seed through.
- */
-export const STARTING_MANA = 12;
-export const OPENING_MESSAGE =
-  'The core wakes in bare stone: an empty chamber, a short tunnel, and a path up to daylight. Nothing else. Yet.';
-
-export function initialState(seed = 1337): GameState {
-  const state: GameState = {
-    mana: STARTING_MANA,
-    dp: 0,
-    turn: 1,
-    time: 0,
-    paused: false,
-    seed,
-    discoveredElements: [],
-    manaEmission: 0, // recomputed below, once the state is whole
-    recentEvents: [{ time: 0, type: 'system', message: OPENING_MESSAGE }],
-    threat: 0,
-    infamy: 0,
-    coreHp: 150,
-    coreMaxHp: 150,
-    coreLevel: 1,
-    affinities: {
-      Trap_Architecture: 0,
-      Alchemy_Spores: 0,
-      Blood_Slaughter: 0,
-      Psychological_Deception: 0,
-      Arcane_Engineering: 0,
-      Chaos_Synthesis: 0,
-      Dungeon_Ecology: 0,
-    },
-    unlockedVerbs: [],
-    lockedPaths: [],
-    rooms: [
-      startingRoom({
-        id: CORE_ROOM_ID,
-        kind: 'core_chamber',
-        name: 'Core Chamber',
-        x: 0,
-        z: 0,
-        tags: ['core', 'crystal'],
-      }),
-      startingRoom({
-        id: TUNNEL_ROOM_ID,
-        kind: 'starter_tunnel',
-        name: 'Starter Tunnel',
-        x: 0,
-        z: -1,
-        tags: ['stone', 'passage'],
-      }),
-      startingRoom({
-        id: ENTRANCE_ROOM_ID,
-        kind: 'entrance',
-        name: 'Dungeon Entrance',
-        x: 0,
-        z: -2,
-        tags: ['entrance', 'stone', 'daylight'],
-        locked: true,
-        lockReason: 'The entrance can never be reshaped — every intruder comes through it.',
-      }),
-      // Practice alcove off the entrance path: inert by design. It emits
-      // no mana, feeds no regen, is permanently edit-locked, is never a core-relocation
-      // target, and adventurers never path into it.
-      startingRoom({
-        id: TUTORIAL_ROOM_ID,
-        kind: 'tutorial',
-        name: 'Practice Alcove',
-        x: -1,
-        z: -1,
-        tags: ['tutorial', 'practice'],
-        locked: true,
-        lockReason:
-          'The practice alcove is for learning, not building. Practice its stations instead.',
-      }),
-    ],
-    monsters: [],
-    intruders: [],
-    inventory: [],
-    blueprints: [],
-    memoryTags: [],
-    eventLog: [{ turn: 1, time: 0, text: OPENING_MESSAGE, kind: 'system' }],
-    narrativeFeed: [],
-    activeStoryletId: null,
-    activeCharacterId: null,
-    combinations: [],
-    stats: {
-      kills: 0,
-      spared: 0,
-      absorbed: 0,
-      built: 0,
-      combos: 0,
-      bossPromotions: 0,
-      intrudersRepelled: 0,
-      liesTold: 0,
-      discoveries: 0,
-      elementsDiscovered: 0,
-    },
-    ending: null,
-    gameOver: false,
-    coreRoomId: CORE_ROOM_ID,
-    manaSpentTotal: 0,
-    dungeonDiscovered: false,
-    killCount: 0,
-    guild: {
-      inspectorVisited: false,
-      inspectorPresent: false,
-      rulesKnown: false,
-      warnings: [],
-      breaches: [],
-      enforcementActive: false,
-      enforcementRepelled: 0,
-      standing: 0,
-    },
-    story: { chapter: 'Chapter I — Bare Stone', beatsFired: [] },
-    tutorial: {
-      active: true,
-      completed: false,
-      stations: {
-        dig: false,
-        absorb: false,
-        trap: false,
-        speak: false,
-        stat_screen: false,
-        manipulate: false,
-      },
-    },
-    charactersMet: [],
-    dungeonLevel: 1,
-    droppedItems: [],
-    loreCollection: [],
-    floorsUnlocked: 0,
-    bossGate: {
-      nextFloor: 1,
-      required: false,
-      bossRoomId: null,
-      bossName: null,
-      bossTheme: null,
-    },
-    aiMode: 'mock',
-    resonance: initialResonanceState(),
-    reputation: 0,
-    contracts: [],
-    contractsCompleted: 0,
-    guildMemory: emptyGuildMemory(),
-    pacing: initialPacingState(),
-    worldEvents: initialEventState(0),
-    merchantOffers: [],
-    merchantUntil: 0,
-    festivalUntil: 0,
-    manaStormUntil: 0,
-    tollIncomeTotal: 0,
-    touristsHosted: 0,
-    eventsSeen: [],
-    memorials: [],
-    endingId: null,
-    epilogue: null,
-    continueAfterEnding: false,
-    legacy: null,
-    village: initialVillage(seed, 0),
-    avatar: initialAvatar(),
-    terrain: emptyTerrain(),
-    titles: emptyTitles(),
-    deedStats: emptyDeedStats(),
-    nemesis: null,
-    possession: emptyPossessionState(),
-    possessionAvailable: false,
-    playerPresent: true,
-    mode: 'dungeon',
-    playerAdventurer: null,
-    adventurerRun: null,
-    adventurerMeta: emptyAdventurerMeta(),
-    guestAdventurers: [],
-  };
-  state.manaEmission = computeManaEmission(state);
-  return state;
-}
-
-function clone<T>(value: T): T {
-  return typeof structuredClone === 'function'
-    ? structuredClone(value)
-    : (JSON.parse(JSON.stringify(value)) as T);
-}
-
-function log(
-  state: GameState,
-  text: string,
-  kind: GameState['eventLog'][number]['kind'] = 'event',
-): void {
-  state.eventLog.push({ turn: state.turn, time: state.time, text, kind });
-  if (state.eventLog.length > 300) state.eventLog.splice(0, state.eventLog.length - 300);
-}
-
-function addMemoryTag(state: GameState, tag: string): void {
-  if (tag && !state.memoryTags.includes(tag)) state.memoryTags.push(tag);
-}
-
-/** Apply an affinity gain, then check awakening/dominance thresholds. */
-export function gainAffinity(state: GameState, key: AffinityKey, amount: number): void {
-  if (amount === 0) return;
-  state.affinities[key] = clamp(state.affinities[key] + amount, 0, 100);
-  checkAffinityThresholds(state);
-}
-
-export function checkAffinityThresholds(state: GameState): void {
-  for (const key of AFFINITIES) {
-    const value = state.affinities[key];
-    if (value >= AFFINITY_THRESHOLD && !state.unlockedVerbs.includes(AFFINITY_VERBS[key])) {
-      state.unlockedVerbs.push(AFFINITY_VERBS[key]);
-      addMemoryTag(state, `awakened_${key.toLowerCase()}`);
-      log(
-        state,
-        `${AFFINITY_LABELS[key]} awakens. New verb unlocked: ${AFFINITY_VERBS[key].replace(/_/g, ' ')}.`,
-        'system',
-      );
-    }
-    if (value >= AFFINITY_DOMINANCE && !state.lockedPaths.includes(key)) {
-      const opposite = OPPOSITION_PAIRS[key];
-      if (opposite && !state.lockedPaths.includes(opposite)) {
-        state.lockedPaths.push(opposite);
-        addMemoryTag(state, `dominance_${key.toLowerCase()}`);
-        log(
-          state,
-          `${AFFINITY_LABELS[key]} dominates. The path of ${AFFINITY_LABELS[opposite]} is locked forever.`,
-          'system',
-        );
-      }
-    }
-  }
-}
-
-/**
- * Apply already-validated deltas. Floors/clamps everything again (defense in
- * depth): mana/dp >= 0, threat 0-100, intruder suspicion/trust 0-100,
- * affinity deltas +-10. items_absorbed only consume what is in inventory.
- * Mutates `state`; returns human-readable notes.
- */
-export function applyValidatedDeltas(
-  state: GameState,
-  deltas: StateDeltas,
-  intruderId?: string,
-): string[] {
-  const notes: string[] = [];
-  const manaChange = clamp(deltas.mana_change, -40, 40);
-  state.mana = Math.max(0, state.mana + manaChange);
-  // Narrative mana losses are still mana spent toward the 67 gate.
-  if (manaChange < 0) {
-    state.manaSpentTotal = (state.manaSpentTotal ?? 0) + -manaChange;
-    if (state.manaSpentTotal >= DISCOVERY_MANA_GATE) state.dungeonDiscovered = true;
-    const newLevel = dungeonLevelForManaSpent(state.manaSpentTotal);
-    if (state.bossGate) {
-      state.bossGate.nextFloor = (state.floorsUnlocked ?? 0) + 1;
-      state.bossGate.required =
-        !state.bossGate.bossRoomId && newLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
-    }
-    if (newLevel > (state.dungeonLevel ?? 1)) {
-      state.dungeonLevel = newLevel;
-      log(
-        state,
-        `The dungeon deepens to level ${newLevel}. Parties will come at threat level ${newLevel}.`,
-        'system',
-      );
-      state.recentEvents.push({
-        time: state.time,
-        type: 'dungeon_level_up',
-        message: `Dungeon level ${newLevel}: parties arrive at threat level ${newLevel}.`,
-        data: { dungeonLevel: newLevel },
-      });
-    }
-  }
-  state.dp = Math.max(0, state.dp + clamp(deltas.dp_change, -40, 40));
-  state.threat = clamp(state.threat + clamp(deltas.world_threat_delta, -20, 20), 0, 100);
-
-  const intruder = intruderId
-    ? state.intruders.find((i) => i.id === intruderId && i.alive)
-    : state.intruders.find((i) => i.alive);
-  if (intruder) {
-    intruder.suspicion = clamp(
-      intruder.suspicion + clamp(deltas.npc_suspicion_delta, -20, 20),
-      0,
-      100,
-    );
-    intruder.trust = clamp(intruder.trust + clamp(deltas.npc_trust_delta, -20, 20), 0, 100);
-  }
-
-  for (const [key, value] of Object.entries(deltas.affinity_deltas ?? {})) {
-    if ((AFFINITIES as readonly string[]).includes(key) && typeof value === 'number') {
-      gainAffinity(state, key as AffinityKey, clamp(value, -10, 10));
-    }
-  }
-
-  for (const tag of (deltas.new_memory_tags ?? []).slice(0, 3)) {
-    const clean = tag
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40);
-    if (clean) addMemoryTag(state, clean);
-  }
-
-  for (const itemId of deltas.items_absorbed ?? []) {
-    const item = state.inventory.find((i) => i.id === itemId && i.count > 0);
-    if (!item) {
-      notes.push(`AI proposed absorbing ${itemId}, but it is not in inventory; ignored.`);
-      continue;
-    }
-    item.count -= 1;
-    if (item.count <= 0) state.inventory = state.inventory.filter((i) => i !== item);
-    state.stats.absorbed += 1;
-    discoverElements(state, ABSORB_DISCOVERIES[itemId], `absorbing ${item.name}`);
-    notes.push(`Absorbed ${item.name}.`);
-  }
-  return notes;
-}
-
-/** Check end conditions; sets ending/gameOver. Returns true if game ended. */
-export function checkEndings(state: GameState): boolean {
-  if (state.gameOver) return true;
-  if (state.ending && state.coreHp > 0) return false; // epilogue reached; awaiting choice / Dig On
-  // A shattered core ends the game even after another ending was reached
-  // (balance harness found coreHp running negative past an ascension).
-  const dominant = dominantAffinity(state) as AffinityKey;
-  const obsessedCount = Object.values(state.resonance?.vectors ?? {}).filter(
-    (v) => v.value >= 90,
-  ).length;
-  const endingId = evaluateEnding({
-    killCount: state.killCount,
-    spared: state.stats.spared,
-    reputation: state.reputation ?? 0,
-    dominantAffinity: dominant,
-    dominantAffinityValue: state.affinities[dominant],
-    obsessedCount,
-    floorsUnlocked: state.floorsUnlocked,
-    dungeonLevel: state.dungeonLevel,
-    enforcementRepelled: state.guild?.enforcementRepelled ?? 0,
-    contractsCompleted: state.contractsCompleted ?? 0,
-    coreDead: state.coreHp <= 0,
-    condemnedByConcord: false,
-  });
-  if (!endingId) return false;
-  if (state.coreHp <= 0) state.coreHp = 0;
-  const def = ENDINGS[endingId];
-  // Core death keeps its historic names; other endings use the new titles.
-  state.ending =
-    state.coreHp <= 0
-      ? state.guild?.enforcementActive
-        ? 'Condemned by the Concord'
-        : 'Shattered Core'
-      : def.title;
-  state.endingId = endingId;
-  state.epilogue = def.epilogue;
-  // Only core death ends the sim. Other endings are an epilogue the
-  // player may acknowledge and play past (continueAfterEnding), or
-  // carry into New Game+ as a legacy trait.
-  state.gameOver = state.coreHp <= 0;
-  log(state, `Ending reached: ${state.ending}. ${def.epilogue}`, 'ending');
-  log(
-    state,
-    legacySummary(endingId, {
-      killCount: state.killCount,
-      spared: state.stats.spared,
-      reputation: state.reputation ?? 0,
-      dominantAffinity: dominant,
-      dominantAffinityValue: state.affinities[dominant],
-      obsessedCount,
-      floorsUnlocked: state.floorsUnlocked,
-      dungeonLevel: state.dungeonLevel,
-      enforcementRepelled: state.guild?.enforcementRepelled ?? 0,
-      contractsCompleted: state.contractsCompleted ?? 0,
-      coreDead: state.coreHp <= 0,
-      condemnedByConcord: false,
-    }),
-    'ending',
-  );
-  fireStoryBeat(state, 'ending');
-  return true;
-}
-
-/** Legacy trait this state has earned, if an ending was reached. */
-export function earnedLegacy(state: GameState) {
-  if (!state.endingId) return null;
-  return legacyForEnding(state.endingId, dominantAffinity(state) as AffinityKey);
-}
-
-/* ------------------------------------------------------------------ */
-/* Engine                                                              */
-/* ------------------------------------------------------------------ */
-
-/** Apply a New Game+ legacy trait + resonance scars to a fresh state. */
-export function applyLegacy(
-  state: GameState,
-  trait: import('./endings').LegacyTrait,
-  scars: Record<string, number>,
-): void {
-  state.legacy = trait;
-  state.mana += trait.startingManaBonus;
-  state.dp += trait.startingDpBonus;
-  for (const [key, value] of Object.entries(trait.affinitySeed)) {
-    if (key in state.affinities) {
-      state.affinities[key as AffinityKey] = Math.min(
-        100,
-        state.affinities[key as AffinityKey] + value,
-      );
-    }
-  }
-  for (const [id, scar] of Object.entries(scars)) {
-    const vector = state.resonance.vectors[id];
-    if (vector) {
-      vector.scar = Math.max(vector.scar, Math.min(90, scar + trait.scarFloorBonus * 100));
-      vector.value = Math.max(vector.value, vector.scar);
-      vector.peak = Math.max(vector.peak, vector.value);
-    }
-  }
-  refreshResonanceDerived(state.resonance, state.discoveredElements);
-  state.eventLog.push({
-    turn: 1,
-    time: 0,
-    text: `New Game+: the stone remembers. Legacy — ${trait.label}: ${trait.description}`,
-    kind: 'system',
-  });
-}
+export {
+  AFFINITY_VERBS,
+  applyValidatedDeltas,
+  BOSS_ROOM_MIN_CELLS,
+  BUILD_BOUNDS,
+  checkEndings,
+  createRng,
+  dungeonLevelForManaSpent,
+  earnedLegacy,
+  gainAffinity,
+  IMPRESS_COOLDOWN_SECONDS,
+  initialState,
+  LEVELS_PER_FLOOR,
+  levelRequiredForFloor,
+  MANA_PER_DUNGEON_LEVEL,
+  MAX_TRAPS_PER_ROOM,
+  OPENING_MESSAGE,
+  OPPOSITION_PAIRS,
+  partyStrengthFor,
+  quickReplyPhrase,
+  STARTING_MANA,
+  type ThreatScaling,
+  TRAP_DP_COST,
+  TRAP_MANA_COST,
+  TRAP_REMOVE_REFUND,
+  threatScaling,
+} from './engineSetup';
 
 export interface EngineOptions {
   seed?: number;
@@ -2648,7 +2037,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   /* ------------------- behavioral resonance ------------------- */
 
   const resValue = (vectorId: string) => resonanceValue(state.resonance, vectorId);
-  const resAtLeast = (vectorId: string, min: number) => resValue(vectorId) >= min;
+  const resAtLeast = (vectorId: string, band: 'attuned' | 'obsessed') =>
+    bandAtLeast(resValue(vectorId), band);
   const fungalResonance = () => Math.max(resValue('fungal_room'), resValue('mushrooms'));
   /** Current delving bias; same object feeds hints and discoveries. */
   const currentDelvingBias = () => delvingBiasFor(state.resonance);
@@ -2733,175 +2123,23 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (def) state.inventory.push({ ...def, tags: [...def.tags], count });
   }
 
-  const roomById = (id: string) => state.rooms.find((r) => r.id === id);
-  const readyRooms = () => state.rooms.filter((r) => r.status === 'ready');
-  const aliveIntruders = () => state.intruders.filter((i) => i.alive);
-  const aliveMonsters = () => state.monsters.filter((m) => m.alive);
-
-  /** Footprint cells of a room (anchor-only for legacy/fixture rooms). */
-  function roomCells(room: Room): { x: number; z: number }[] {
-    return room.cells && room.cells.length > 0 ? room.cells : [{ x: room.x, z: room.z }];
-  }
-
-  /**
-   * Graph adjacency: same-floor rooms whose footprints touch
-   * (Manhattan-adjacent cells), plus stair edges — a boss room and
-   * its landing share anchor coordinates on adjacent floors with
-   * stairToFloor pointing at each other.
-   */
-  function roomsAdjacent(a: Room, b: Room): boolean {
-    if (a.id === b.id) return false;
-    if (a.floor !== b.floor) {
-      return a.stairToFloor === b.floor && b.stairToFloor === a.floor && a.x === b.x && a.z === b.z;
-    }
-    for (const ca of roomCells(a)) {
-      for (const cb of roomCells(b)) {
-        if (Math.abs(ca.x - cb.x) + Math.abs(ca.z - cb.z) === 1) return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Adjacency cache: BFS/depth queries run many times per sim second
-   * (lock refresh, pathing, hunt), and recomputing footprint adjacency
-   * from scratch dominated engine CPU. The graph only changes when a
-   * room is added, finishes excavating, or gains a stair, so cache it
-   * keyed by a topology signature covering exactly those fields.
-   * Behavior is identical; this is purely a speed fix.
-   */
-  let adjacencyCache: { signature: string; byRoomId: Map<string, Room[]> } | null = null;
-  function adjacency(): Map<string, Room[]> {
-    const signature = state.rooms
-      .map(
-        (r) =>
-          `${r.id}:${r.status}:${r.floor}:${r.x},${r.z}:${r.cells?.length ?? 1}:${r.stairToFloor ?? ''}:${r.kind}`,
-      )
-      .join('|');
-    if (adjacencyCache?.signature === signature) return adjacencyCache.byRoomId;
-    const ready = readyRooms().filter((r) => r.kind !== 'tutorial');
-    const byRoomId = new Map<string, Room[]>();
-    // Keys cover every non-tutorial room (even excavating ones, whose
-    // ready neighbours the uncached version would also return);
-    // neighbour lists contain ready rooms only.
-    for (const room of state.rooms) {
-      if (room.kind === 'tutorial') continue;
-      byRoomId.set(
-        room.id,
-        ready.filter((r) => roomsAdjacent(room, r)),
-      );
-    }
-    adjacencyCache = { signature, byRoomId };
-    return byRoomId;
-  }
-
-  function adjacentReadyRooms(room: Room): Room[] {
-    // The tutorial alcove is off the adventurer graph entirely: nobody
-    // paths into, out of, or through it.
-    if (room.kind === 'tutorial') return [];
-    return adjacency().get(room.id) ?? [];
-  }
-
-  /**
-   * Depth of every ready room: BFS graph distance from the entrance
-   * (stair edges count 1) + floor * DEPTH_FLOOR_STRIDE, so lower
-   * floors are always deeper than upper ones. Unreachable rooms
-   * (tutorial) are absent from the map.
-   */
-  function roomDepths(): Map<string, number> {
-    const distances = graphDistances(ENTRANCE_ROOM_ID);
-    const depths = new Map<string, number>();
-    for (const room of state.rooms) {
-      const dist = distances.get(room.id);
-      if (dist !== undefined) depths.set(room.id, dist + room.floor * DEPTH_FLOOR_STRIDE);
-    }
-    return depths;
-  }
-
-  function roomDepth(room: Room): number {
-    return roomDepths().get(room.id) ?? -1;
-  }
-
-  /**
-   * Deepest adventurer currently inside, by room depth. Inspector
-   * and enforcement count as adventurers for edit-locking: while
-   * Maud Vellum or Brandt's team stand in your halls, you may only
-   * reshape what lies deeper than them. Null when nobody is inside.
-   */
-  function deepestAdventurer(
-    precomputedDepths?: Map<string, number>,
-  ): { intruder: Intruder; depth: number } | null {
-    const depths = precomputedDepths ?? roomDepths();
-    let best: { intruder: Intruder; depth: number } | null = null;
-    for (const intruder of aliveIntruders()) {
-      const depth = depths.get(intruder.roomId) ?? 0;
-      if (!best || depth > best.depth) best = { intruder, depth };
-    }
-    return best;
-  }
-
-  /**
-   * Depth-based editability (the authority behind Room.locked):
-   * editable iff nobody is in the room and its depth exceeds every
-   * adventurer inside. Entrance/tutorial never; excavating not yet.
-   */
-  function roomEditableInternal(
-    room: Room,
-    precomputed?: {
-      depths: Map<string, number>;
-      deepest: { intruder: Intruder; depth: number } | null;
-    },
-  ): { editable: boolean; reason: string; depth: number } {
-    const depth = precomputed ? (precomputed.depths.get(room.id) ?? -1) : roomDepth(room);
-    if (room.kind === 'entrance') {
-      return {
-        editable: false,
-        depth,
-        reason: 'The entrance can never be reshaped — every intruder comes through it.',
-      };
-    }
-    if (room.kind === 'tutorial') {
-      return {
-        editable: false,
-        depth,
-        reason: 'The practice alcove is for learning, not building. Practice its stations instead.',
-      };
-    }
-    if (room.status === 'excavating') {
-      return {
-        editable: false,
-        depth,
-        reason: `${room.name} is still being excavated (${Math.ceil(room.buildRemaining)}s left).`,
-      };
-    }
-    const occupants = aliveIntruders().filter((i) => i.roomId === room.id);
-    if (occupants.length > 0) {
-      return {
-        editable: false,
-        depth,
-        reason: `${room.name} is locked: occupied by ${occupants.map((i) => i.name).join(', ')} — adventurers are standing in it.`,
-      };
-    }
-    const deepest = precomputed ? precomputed.deepest : deepestAdventurer();
-    if (deepest && depth <= deepest.depth) {
-      return {
-        editable: false,
-        depth,
-        reason:
-          `${room.name} is locked: adventurers are between you and the entrance ` +
-          `(${deepest.intruder.name} is at depth ${deepest.depth % DEPTH_FLOOR_STRIDE}` +
-          `${deepest.intruder.floor > 0 ? ` on floor ${deepest.intruder.floor + 1}` : ''}). ` +
-          'Only rooms deeper than every adventurer can be reshaped.',
-      };
-    }
-    return {
-      editable: true,
-      depth,
-      reason: deepest
-        ? `${room.name} is deeper than every adventurer inside; it can be reshaped.`
-        : `${room.name} is editable; no adventurers are inside.`,
-    };
-  }
+  const {
+    roomById,
+    readyRooms,
+    aliveIntruders,
+    aliveMonsters,
+    roomCells,
+    adjacentReadyRooms,
+    roomDepths,
+    deepestAdventurer,
+    roomEditableInternal,
+    graphDistances,
+    bfsPath,
+    roomAtPos,
+    offsetFor,
+    headingToward,
+    moveToward,
+  } = createRoomGraph(() => state);
 
   /**
    * Refresh derived Room.locked/lockReason from current adventurer
@@ -2939,22 +2177,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         delete room.lockReason;
       }
     }
-  }
-
-  /** BFS graph distances from a room over ready, non-tutorial rooms. */
-  function graphDistances(fromId: string): Map<string, number> {
-    const dist = new Map<string, number>([[fromId, 0]]);
-    const queue = [fromId];
-    while (queue.length > 0) {
-      const current = roomById(queue.shift()!);
-      if (!current) continue;
-      for (const next of adjacentReadyRooms(current)) {
-        if (dist.has(next.id)) continue;
-        dist.set(next.id, (dist.get(current.id) ?? 0) + 1);
-        queue.push(next.id);
-      }
-    }
-    return dist;
   }
 
   /**
@@ -3023,89 +2245,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     storyletDue = true;
   }
 
-  /** BFS over ready rooms; returns room ids to walk through, destination last. */
-  function bfsPath(fromId: string, toId: string): string[] {
-    if (fromId === toId) return [];
-    const prev = new Map<string, string | null>([[fromId, null]]);
-    const queue = [fromId];
-    while (queue.length > 0) {
-      const currentId = queue.shift()!;
-      const current = roomById(currentId);
-      if (!current) continue;
-      for (const next of adjacentReadyRooms(current)) {
-        if (prev.has(next.id)) continue;
-        prev.set(next.id, currentId);
-        if (next.id === toId) {
-          const path: string[] = [];
-          let cursor: string | null = toId;
-          while (cursor && cursor !== fromId) {
-            path.unshift(cursor);
-            cursor = prev.get(cursor) ?? null;
-          }
-          return path;
-        }
-        queue.push(next.id);
-      }
-    }
-    return [];
-  }
-
-  function roomAtPos(pos: { x: number; z: number }, floor = 0): Room | undefined {
-    return readyRooms().find(
-      (r) =>
-        r.kind !== 'tutorial' &&
-        r.floor === floor &&
-        roomCells(r).some((c) => Math.abs(pos.x - c.x) < 0.5 && Math.abs(pos.z - c.z) < 0.5),
-    );
-  }
-
-  /** Small deterministic per-entity offset so creatures don't stack exactly. */
-  function offsetFor(id: string): { x: number; z: number } {
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) {
-      h ^= id.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const a = ((h >>> 0) % 5) - 2;
-    const b = ((h >>> 8) % 5) - 2;
-    return { x: a * 0.09, z: b * 0.09 };
-  }
-
-  function headingToward(from: { x: number; z: number }, to: { x: number; z: number }): number {
-    // Yaw convention: 0 faces -z; rotation.y = heading for -z-forward models.
-    return Math.atan2(-(to.x - from.x), -(to.z - from.z));
-  }
-
-  /** Move an entity toward a target; returns true when it arrives. */
-  function moveToward(
-    entity: { pos: { x: number; z: number }; heading: number },
-    target: { x: number; z: number },
-    step: number,
-  ): boolean {
-    const dx = target.x - entity.pos.x;
-    const dz = target.z - entity.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 1e-9) return true;
-    entity.heading = headingToward(entity.pos, target);
-    if (dist <= step) {
-      entity.pos = { x: target.x, z: target.z };
-      return true;
-    }
-    entity.pos = {
-      x: entity.pos.x + (dx / dist) * step,
-      z: entity.pos.z + (dz / dist) * step,
-    };
-    return false;
-  }
-
-  /* ------------------------- life and death ------------------------- */
-
-  /**
-   * 30% seeded chance: the dead adventurer drops a plot fragment in
-   * the room where they fell, party name/threat/strength attached.
-   * Fragments are progression-aware and do not repeat until the
-   * eligible pool is exhausted (see plotDrops.ts).
-   */
   function maybeDropPlot(intruder: Intruder): void {
     if (intruder.isInspector) return;
     if (rng() >= PLOT_DROP_CHANCE) return;
@@ -3819,9 +2958,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     switch (discovery) {
       case 'minerals': {
         // Attuned rock-handling finds richer veins; obsessed, richer still.
-        const yieldMult = resAtLeast('loose_rocks', 90)
+        const yieldMult = resAtLeast('loose_rocks', 'obsessed')
           ? 2
-          : resAtLeast('loose_rocks', 30)
+          : resAtLeast('loose_rocks', 'attuned')
             ? 1.5
             : 1;
         const mana = Math.round((12 + depth * 3) * yieldMult * areaMult);
@@ -3866,7 +3005,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       case 'fungal_grotto': {
         seedTerrainInRoom(room, 'spores', 1);
         addToInventory('spore_cluster');
-        if (fungalResonance() >= 30) {
+        if (bandAtLeast(fungalResonance(), 'attuned')) {
           // Attuned fungal resonance: the grotto fruits generously.
           addToInventory('mushrooms', 2);
           state.mana += 8;
@@ -4133,8 +3272,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         x: entrance.x + (i - (partySize - 1) / 2) * 0.25,
         z: entrance.z - 0.8,
       };
-      if (resAtLeast('threshold_entrance', 30)) intruder.fear = clamp(intruder.fear + 5, 0, 100);
-      if (resAtLeast('jumping_repeatedly', 90)) intruder.fear = clamp(intruder.fear + 8, 0, 100);
+      if (resAtLeast('threshold_entrance', 'attuned'))
+        intruder.fear = clamp(intruder.fear + 5, 0, 100);
+      if (resAtLeast('jumping_repeatedly', 'obsessed'))
+        intruder.fear = clamp(intruder.fear + 8, 0, 100);
       members.push(intruder);
       state.intruders.push(intruder);
       log(state, `${intruder.name} the ${intruder.role} appears at the dungeon entrance.`, 'event');
@@ -4209,8 +3350,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     let tollDp = 0;
     if (gate.mode === 'tolled' && state.time < gate.until) tollDp += 6 * partySize;
-    if (resAtLeast('threshold_entrance', 90)) tollDp += 8;
-    if (resAtLeast('threshold_entrance', 30) && rng() < 0.5) tollDp += 5;
+    if (resAtLeast('threshold_entrance', 'obsessed')) tollDp += 8;
+    if (resAtLeast('threshold_entrance', 'attuned') && rng() < 0.5) tollDp += 5;
     if (tollDp > 0) {
       collectToll(tollDp);
       log(state, `The threshold collects its due: +${tollDp} DP in tolls.`, 'event');
@@ -4639,11 +3780,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.time >= room.trapCooldownUntil
     ) {
       // Attuned ceiling/jumping: falling rocks and thump-timed traps.
-      room.trapCooldownUntil = state.time + (resAtLeast('jumping_repeatedly', 30) ? 6 : 8);
+      room.trapCooldownUntil = state.time + (resAtLeast('jumping_repeatedly', 'attuned') ? 6 : 8);
       const resonanceTrapBonus =
-        (resAtLeast('looking_up_ceiling', 30) ? 4 : 0) +
-        (resAtLeast('looking_up_ceiling', 90) ? 4 : 0) +
-        (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+        (resAtLeast('looking_up_ceiling', 'attuned') ? 4 : 0) +
+        (resAtLeast('looking_up_ceiling', 'obsessed') ? 4 : 0) +
+        (resAtLeast('jumping_repeatedly', 'attuned') ? 3 : 0);
       const dmg =
         6 + 3 * room.traps + (state.dungeonLevel - 1) + resonanceTrapBonus + Math.floor(rng() * 5);
       intruder.fear = clamp(intruder.fear + 12, 0, 100);
@@ -5139,7 +4280,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
       log(state, 'The gatekeeper relents; the entrance stands open again.', 'system');
     }
-    if (fungalResonance() >= 90) {
+    if (bandAtLeast(fungalResonance(), 'obsessed')) {
       state.resonance.mycelialSightUntil = Math.max(
         state.resonance.mycelialSightUntil,
         state.time + 5,
@@ -5151,7 +4292,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.mana += manaRegenRate(state) * dt;
     state.dp += dpRegenRate(state) * dt;
     // Obsessed rocks: the walls sweat mineral income.
-    if (resAtLeast('loose_rocks', 90)) {
+    if (resAtLeast('loose_rocks', 'obsessed')) {
       state.mana += 0.05 * dt;
       state.dp += 0.03 * dt;
     }
@@ -5160,11 +4301,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const room = roomById(monster.roomId);
       const inFungal = room && (room.kind === 'fungal_cavern' || room.tags.includes('fungal'));
       const regen =
-        inFungal && fungalResonance() >= 90 && monster.faction === 'dungeon' ? 1.2 : 0.1;
+        inFungal && bandAtLeast(fungalResonance(), 'obsessed') && monster.faction === 'dungeon'
+          ? 1.2
+          : 0.1;
       monster.hp = Math.min(monster.maxHp, monster.hp + regen * dt);
     }
     // Obsessed fungal: spore trails sting intruders in fungal rooms.
-    if (fungalResonance() >= 90) {
+    if (bandAtLeast(fungalResonance(), 'obsessed')) {
       for (const intruder of [...aliveIntruders()]) {
         if (intruder.isInspector) continue;
         const room = roomById(intruder.roomId);
@@ -5176,7 +4319,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
     // Obsessed ceiling: intruders keep looking up, suspicion creeping.
-    if (resAtLeast('looking_up_ceiling', 90)) {
+    if (resAtLeast('looking_up_ceiling', 'obsessed')) {
       for (const intruder of aliveIntruders()) {
         intruder.suspicion = clamp(intruder.suspicion + 0.15 * dt, 0, 100);
         intruder.fear = clamp(intruder.fear + 0.1 * dt, 0, 100);
@@ -5232,7 +4375,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if ('characterId' in victim) {
           victim.fear = clamp(victim.fear + 10, 0, 100);
           damageIntruder(victim, dmg, 'a hazard vent');
-        } else if (fungalResonance() >= 30 && victim.faction === 'dungeon') {
+        } else if (bandAtLeast(fungalResonance(), 'attuned') && victim.faction === 'dungeon') {
           // Attuned fungal resonance: spore/hazard damage spares your own.
           log(
             state,
@@ -6537,7 +5680,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (!verb || !tuning) return fail(`Unknown resonance verb: ${verbId}.`);
       if (!state.resonance.unlockedVerbs.includes(verbId)) {
         const sources = verb.vectorIds.map((id) => RESONANCE_BY_ID[id]?.label ?? id).join(' or ');
-        return fail(`${verb.label} is locked: reach Resonant (60) in ${sources} first.`);
+        return fail(
+          `${verb.label} is locked: reach Resonant (${BAND_THRESHOLD.resonant}) in ${sources} first.`,
+        );
       }
       const cooldownUntil = state.resonance.verbCooldownUntil[verbId] ?? 0;
       if (state.time < cooldownUntil) {
@@ -6617,8 +5762,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           const trapDmg =
             5 +
             2 * room.traps +
-            (resAtLeast('looking_up_ceiling', 30) ? 4 : 0) +
-            (resAtLeast('jumping_repeatedly', 30) ? 3 : 0);
+            (resAtLeast('looking_up_ceiling', 'attuned') ? 4 : 0) +
+            (resAtLeast('jumping_repeatedly', 'attuned') ? 3 : 0);
           for (const victim of [...victims]) {
             if (victim.alive) damageIntruder(victim, trapDmg, 'shockwave-sprung traps');
           }
@@ -7935,40 +7080,4 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   };
 
   return engine;
-}
-
-/**
- * Canned in-world phrasing for an outcome. Contains the outcome's own words
- * so mock classification reliably maps it back to that outcome.
- */
-export function quickReplyPhrase(outcome: string): string {
-  // Sanitize meta outcome names into in-world paraphrases so the canned
-  // phrase itself never trips out-of-world detection.
-  const words = outcome
-    .toLowerCase()
-    .replace(/_/g, ' ')
-    .replace(/save point/g, 'safe resting place')
-    .replace(/video game/g, 'strange dream')
-    .replace(/health bar/g, 'visible wound');
-  const upper = outcome.toUpperCase();
-  const commit = ` The dungeon commits to ${words}.`;
-  if (upper.includes('BLUFF')) {
-    return `A hollow voice echoes from the deep: "The dragon below has already scented you." It is a bluff.${commit}`;
-  }
-  if (upper.includes('THREATEN')) {
-    return `The walls lean in and the core chooses to threaten: "Leave, or the dark will keep you."${commit}`;
-  }
-  if (upper.includes('BRIBE')) {
-    return `Coins spill from a crack in the wall — the dungeon will bribe its guest with gold.${commit}`;
-  }
-  if (upper.includes('SPARE')) {
-    return `A passage opens toward daylight. The dungeon will spare this one, out of mercy.${commit}`;
-  }
-  if (upper.includes('KILL')) {
-    return `The dungeon decides to kill: stone teeth close like a mouth.${commit}`;
-  }
-  if (upper.includes('TRADE') || upper.includes('BARGAIN')) {
-    return `A tray of oddments slides from the wall. The dungeon proposes to trade, a fair bargain.${commit}`;
-  }
-  return `The dungeon moves to ${words}, committing fully to ${words}.`;
 }

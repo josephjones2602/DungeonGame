@@ -41,7 +41,7 @@ import {
   villageStageLabel,
 } from '../game/village.js';
 import { buildIntruderMesh } from './creatures.js';
-import { makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
 import {
   GRAVEYARD_PLOT,
   GRAVEYARD_RENDER_CAP,
@@ -172,12 +172,7 @@ export class VillageVisuals {
     nemesisHere: string,
   ): void {
     // Clear the previous build (labels dispose via userData hooks).
-    const labelDisposers: Array<() => void> = [];
-    this.group.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) labelDisposers.push(dispose);
-    });
-    for (const dispose of labelDisposers) dispose();
+    disposeLabelsIn(this.group);
     disposeObject(this.group);
     this.group.clear();
     this.villagers = [];
@@ -849,12 +844,7 @@ export class VillageVisuals {
   }
 
   dispose(): void {
-    const labelDisposers: Array<() => void> = [];
-    this.group.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) labelDisposers.push(dispose);
-    });
-    for (const dispose of labelDisposers) dispose();
+    disposeLabelsIn(this.group);
     disposeObject(this.group);
     this.groundMat.dispose();
     this.leafMat.dispose();

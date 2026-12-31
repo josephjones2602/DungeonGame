@@ -5,8 +5,8 @@
  * VR controller ray, or poke) with something meaningful. The current
  * keyboard tool modifies the click where that makes sense; a plain
  * click always does the kind's default manipulation. Execution lives in
- * inWorldControls.ts (engine.manipulate when the engine provides it,
- * existing tool actions / diegetic feedback otherwise); this module is
+ * inWorldControls.ts (via engine.manipulate and the tool actions);
+ * this module is
  * the testable contract for WHICH action a click means.
  *
  * Matrix (tool -> action; "any" = default for every other tool):

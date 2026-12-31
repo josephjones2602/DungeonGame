@@ -434,24 +434,38 @@ export function setActiveTitle(state: TitlesState, id: string): boolean {
 }
 
 /**
- * Fold a stats snapshot into the earned titles. Mutates `state`,
- * stamps new titles with `time`, adopts the first earned title as
- * active when none is set, and returns the newly earned title ids
+ * Fold a stats snapshot into an earned list (titles or achievements):
+ * stamps newly earned entries with `time` and returns their ids
  * (empty when nothing changed — safe to call every tick).
+ */
+function evaluateEarned(
+  earned: EarnedTitle[],
+  catalog: readonly { id: string; check: (stats: DeedStats) => boolean }[],
+  stats: Partial<DeedStats>,
+  time: number,
+): string[] {
+  const full = emptyDeedStats(stats);
+  const have = new Set(earned.map((e) => e.id));
+  const newly: string[] = [];
+  for (const entry of catalog) {
+    if (have.has(entry.id) || !entry.check(full)) continue;
+    earned.push({ id: entry.id, at: time });
+    newly.push(entry.id);
+  }
+  return newly;
+}
+
+/**
+ * Fold a stats snapshot into the earned titles. Mutates `state`,
+ * adopts the first earned title as active when none is set, and
+ * returns the newly earned title ids.
  */
 export function evaluateTitles(
   state: TitlesState,
   stats: Partial<DeedStats>,
   time: number,
 ): string[] {
-  const full = emptyDeedStats(stats);
-  const have = new Set(state.earned.map((e) => e.id));
-  const newly: string[] = [];
-  for (const title of TITLES) {
-    if (have.has(title.id) || !title.check(full)) continue;
-    state.earned.push({ id: title.id, at: time });
-    newly.push(title.id);
-  }
+  const newly = evaluateEarned(state.earned, TITLES, stats, time);
   if (state.activeTitleId === null && state.earned.length > 0) {
     state.activeTitleId = state.earned[0].id;
   }
@@ -464,16 +478,8 @@ export function evaluateAchievements(
   stats: Partial<DeedStats>,
   time: number,
 ): string[] {
-  const full = emptyDeedStats(stats);
   state.achievements ??= [];
-  const have = new Set(state.achievements.map((e) => e.id));
-  const newly: string[] = [];
-  for (const achievement of ACHIEVEMENTS) {
-    if (have.has(achievement.id) || !achievement.check(full)) continue;
-    state.achievements.push({ id: achievement.id, at: time });
-    newly.push(achievement.id);
-  }
-  return newly;
+  return evaluateEarned(state.achievements, ACHIEVEMENTS, stats, time);
 }
 
 /* ------------------------------------------------------------------ */

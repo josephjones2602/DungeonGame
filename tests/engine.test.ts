@@ -8,57 +8,7 @@ import {
   initialState,
 } from '../src/game/engine';
 import { characterWeight, isStoryletEligible } from '../src/game/storyletEngine';
-import type { CharacterDef, Storylet } from '../src/game/types';
-
-function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
-  return {
-    id: 'fixture_hero',
-    name: 'Fixture Hero',
-    role: 'Delver',
-    archetype: 'Test subject',
-    faction: 'Guild of Tests',
-    visual_preset: { body: '#fff', accent: '#000', gear: 'sword', silhouette: 'heroic' },
-    persona: 'Brave, curious, and conveniently deterministic.',
-    speech_style: 'Short declarative sentences.',
-    few_shot_lines: ['I have come for the treasure.', 'The dark does not scare me.'],
-    base_weight: 10,
-    appearance_modifiers: [],
-    fear: 20,
-    greed: 50,
-    suspicion: 30,
-    trust: 40,
-    loyalty: 10,
-    alive: true,
-    ...overrides,
-  };
-}
-
-function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
-    allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
-    default_effects: {
-      mana_change: 0,
-      dp_change: 0,
-      npc_suspicion_delta: 0,
-      npc_trust_delta: 0,
-      world_threat_delta: 0,
-      affinity_deltas: {},
-      new_memory_tags: [],
-      items_absorbed: [],
-      events_summary_line: '',
-    },
-    ...overrides,
-  };
-}
+import { fixtureCharacter, fixtureStorylet } from './helpers';
 
 const STARTER_INVENTORY = [
   {

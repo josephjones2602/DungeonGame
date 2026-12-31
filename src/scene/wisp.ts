@@ -18,7 +18,7 @@ import {
   PointsMaterial,
 } from '@iwsdk/core';
 import { type WispFormId, wispFormDef } from '../game/avatar.js';
-import { makeTextSprite, type TextSprite } from './labels.js';
+import { disposeLabelsIn, makeTextSprite, type TextSprite } from './labels.js';
 import { wispScale } from './modes.js';
 import { colorMaterial, disposeObject, voxelBox, voxelCone, voxelSphere } from './voxel.js';
 
@@ -75,12 +75,7 @@ export class WispVisual {
     this.glowMat.color.set(def.glowColor);
     this.trailMat.color.set(def.trailColor);
     // Rebuild the little body.
-    const disposers: Array<() => void> = [];
-    this.body.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) disposers.push(dispose);
-    });
-    for (const dispose of disposers) dispose();
+    disposeLabelsIn(this.body);
     disposeObject(this.body);
     this.body.clear();
     const s = wispScale(evolutionStage) / 0.16; // radius -> size multiplier
@@ -191,12 +186,7 @@ export class WispVisual {
   }
 
   dispose(): void {
-    const disposers: Array<() => void> = [];
-    this.group.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) disposers.push(dispose);
-    });
-    for (const dispose of disposers) dispose();
+    disposeLabelsIn(this.group);
     disposeObject(this.group);
     this.coreMat.dispose();
     this.glowMat.dispose();

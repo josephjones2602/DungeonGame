@@ -5,7 +5,7 @@
  * modes.ts (clampToBounds); this module is only the visual.
  */
 import { AdditiveBlending, BoxGeometry, Group, Mesh, MeshBasicMaterial } from '@iwsdk/core';
-import { makeTextSprite } from './labels.js';
+import { disposeLabelsIn, makeTextSprite } from './labels.js';
 import type { WorldBounds } from './modes.js';
 import { colorMaterial, disposeObject, voxelBox } from './voxel.js';
 
@@ -45,12 +45,7 @@ export class BarrierVisual {
     ].join(',');
     if (signature === this.signature) return;
     this.signature = signature;
-    const disposers: Array<() => void> = [];
-    this.group.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) disposers.push(dispose);
-    });
-    for (const dispose of disposers) dispose();
+    disposeLabelsIn(this.group);
     disposeObject(this.group);
     this.group.clear();
 
@@ -107,12 +102,7 @@ export class BarrierVisual {
   }
 
   dispose(): void {
-    const disposers: Array<() => void> = [];
-    this.group.traverse((obj) => {
-      const dispose = obj.userData.disposeLabel as (() => void) | undefined;
-      if (dispose) disposers.push(dispose);
-    });
-    for (const dispose of disposers) dispose();
+    disposeLabelsIn(this.group);
     disposeObject(this.group);
     this.wallMat.dispose();
     this.edgeMat.dispose();

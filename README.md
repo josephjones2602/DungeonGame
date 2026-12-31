@@ -215,6 +215,7 @@ the wheel.
 | Core | Pulse | Combine (5): fire combo at the Core room |
 | Entrance arch | Gatekeeper cycle (open/tolled/locked) | Speak (6): whisper phrase |
 | Item prop | Absorb on desktop click; in VR ray-click grabs it — drag into the Core to absorb | — |
+| Plot drop (letter/badge) | Read + collect it into the lore | — |
 | Decoration (pillar/banner corner) | Touch it — resonance notices | — |
 | Ghost cell | Dig the selected room there | — |
 | Rune tablet | Pull up the stat screen | — |
@@ -239,7 +240,11 @@ floors, boss gate, chapter, rules once known, kill count, the 67-mana
 gate), and **Guild & Standing** (reputation and band, toll income,
 tourists hosted, contracts offered/active/fulfilled, what survivors
 reported to the guild, merchant offers, world-event omens, monster
-memorials, legacy, ending/epilogue, comfort settings). Monster lines
+memorials, legacy, ending/epilogue, comfort settings), **Village &
+Seasons** (stage, buildings, calendar, graveyard), **Wisp Avatar**
+(form and biome interactions), **Titles & Achievements** (earned
+epithets in casual adventurer voice), **Nemesis** (your returning
+rival), and **Terrain** (active fire/water/ice/lava cells). Monster lines
 carry level, evolution title, and hunger; adventurer lines carry party
 role. There are **no action buttons**:
 `Q`/`E` pages (VR: stick up/down), `Tab`/`G`/`Esc`/clicking the panel
@@ -706,11 +711,19 @@ The LLM never mutates game state directly.
   economy), `partyRoles.ts` (roles, guild memory, countermeasures),
   `ecology.ts` (monster names/XP/evolution/hunger/nests/memorials),
   `reputation.ts` (standing, contracts, bribe/impress, tourists),
-  `events.ts` (world-event scheduler + merchant), and `endings.ts` (six
-  endings + legacy traits). Dungeon levels (200 mana spent each),
-  threat-matched parties, floors, and boss rooms live in the engine;
-  `src/scene/overview.ts` is the zoom-out view and `src/scene/contract.ts`
-  the scene layer's defensive view of engine state.
+  `events.ts` (world-event scheduler + merchant), `endings.ts` (six
+  endings + legacy traits), `village.ts` (surface village stages,
+  seasons, day/night arrivals), `avatar.ts` (wisp forms by biome
+  interaction), `terrain.ts` (fire/water/ice/lava/spore simulation),
+  `titles.ts` (epithets, achievements, adventurer letters),
+  `nemesis.ts` (the returning rival), `possession.ts` (boss
+  possession lock-in), `adventurer.ts` (playable adventurer mode),
+  and `share.ts` (shareable dungeon links + challenge seeds);
+  `src/net/` is the P2P protocol/peer layer. Dungeon levels (200 mana
+  spent each), threat-matched parties, floors, and boss rooms live in
+  the engine; `src/scene/overview.ts` is the zoom-out view and
+  `src/scene/contract.ts` the scene layer's typed helpers over engine
+  state (floors, footprints, drops, boss gate, dig calls).
 - **Behavioral resonance** (`src/game/resonance.ts`): 26 hidden vectors
   across spatial, physical, object, and social families, fed by a pose
   sampler in the controls layer (head/camera position, gaze, height,

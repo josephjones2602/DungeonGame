@@ -12,10 +12,7 @@ import { offerContracts } from '../src/game/reputation';
 import { parseSave, serializeSave } from '../src/game/save';
 import { DEFAULT_SETTINGS } from '../src/game/settings';
 import type { GameEngine } from '../src/game/types';
-
-function tickSeconds(engine: GameEngine, seconds: number): void {
-  for (let t = 0; t < seconds; t += 1) engine.tick(1);
-}
+import { tickSeconds } from './helpers';
 
 describe('save / continue wiring', () => {
   it('round-trips through serialize -> parse -> loadState', () => {

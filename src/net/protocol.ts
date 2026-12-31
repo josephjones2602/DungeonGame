@@ -22,6 +22,8 @@
  * host simulation may look at it.
  */
 
+import { isRecord } from '../util';
+
 export const PROTOCOL_VERSION = 1;
 
 /** Hard cap on one encoded message; snapshots are the only big ones. */
@@ -205,15 +207,9 @@ export type NetMessage =
   | PongMessage
   | ByeMessage;
 
-export type NetMessageType = NetMessage['type'];
-
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
 /* ------------------------------------------------------------------ */
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function str(value: unknown, maxChars: number): string | null {
   return typeof value === 'string' && value.length <= maxChars ? value : null;
@@ -470,88 +466,6 @@ export function decodeMessage(raw: unknown): NetMessage | null {
   }
   if (!isRecord(value) || value.v !== PROTOCOL_VERSION) return null;
   return validateMessage(value);
-}
-
-/* ------------------------------------------------------------------ */
-/* Snapshot diffing                                                    */
-/* ------------------------------------------------------------------ */
-
-export interface SnapshotDiff {
-  /** Ids added or changed since prev, per entity kind. */
-  changedRooms: string[];
-  changedMonsters: string[];
-  changedIntruders: string[];
-  /** Ids present in prev but gone in next, per entity kind. */
-  removedRooms: string[];
-  removedMonsters: string[];
-  removedIntruders: string[];
-  /**
-   * Every changed/added/removed entity as `kind:id` (kind is 'room',
-   * 'monster', or 'intruder'), for callers that just want one list.
-   */
-  changedEntityIds: string[];
-  terrainChanged: boolean;
-  coreChanged: boolean;
-  wispChanged: boolean;
-  villageChanged: boolean;
-}
-
-/** Order-insensitive shallow fingerprint for plain snapshot records. */
-function fingerprint(value: object): string {
-  const record = value as Record<string, unknown>;
-  return Object.keys(record)
-    .sort()
-    .map((key) => `${key}=${JSON.stringify(record[key])}`)
-    .join('|');
-}
-
-function diffEntities<T extends { id: string }>(
-  prev: readonly T[],
-  next: readonly T[],
-): { changed: string[]; removed: string[] } {
-  const prevById = new Map(prev.map((entity) => [entity.id, fingerprint(entity)]));
-  const nextIds = new Set(next.map((entity) => entity.id));
-  const changed = next
-    .filter((entity) => prevById.get(entity.id) !== fingerprint(entity))
-    .map((entity) => entity.id);
-  const removed = prev.filter((entity) => !nextIds.has(entity.id)).map((entity) => entity.id);
-  return { changed, removed };
-}
-
-/**
- * Simple delta helper: which entities changed between two snapshots.
- * Comparison is by id + full record equality, so a moved monster or a
- * resized room counts as changed. A null prev (first snapshot) reports
- * everything as changed. Tick/time alone never count as a change.
- */
-export function diffSnapshot(prev: SnapshotMessage | null, next: SnapshotMessage): SnapshotDiff {
-  const rooms = diffEntities(prev?.rooms ?? [], next.rooms);
-  const monsters = diffEntities(prev?.monsters ?? [], next.monsters);
-  const intruders = diffEntities(prev?.intruders ?? [], next.intruders);
-  const changedEntityIds = [
-    ...rooms.changed.map((id) => `room:${id}`),
-    ...rooms.removed.map((id) => `room:${id}`),
-    ...monsters.changed.map((id) => `monster:${id}`),
-    ...monsters.removed.map((id) => `monster:${id}`),
-    ...intruders.changed.map((id) => `intruder:${id}`),
-    ...intruders.removed.map((id) => `intruder:${id}`),
-  ];
-  return {
-    changedRooms: rooms.changed,
-    changedMonsters: monsters.changed,
-    changedIntruders: intruders.changed,
-    removedRooms: rooms.removed,
-    removedMonsters: monsters.removed,
-    removedIntruders: intruders.removed,
-    changedEntityIds,
-    terrainChanged:
-      prev === null ||
-      prev.terrain.length !== next.terrain.length ||
-      prev.terrain.some((cell, i) => fingerprint(cell) !== fingerprint(next.terrain[i])),
-    coreChanged: prev === null || prev.coreHp !== next.coreHp || prev.coreMaxHp !== next.coreMaxHp,
-    wispChanged: prev === null || fingerprint(prev.wisp) !== fingerprint(next.wisp),
-    villageChanged: prev === null || fingerprint(prev.village) !== fingerprint(next.village),
-  };
 }
 
 /* ------------------------------------------------------------------ */

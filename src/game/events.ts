@@ -19,6 +19,8 @@
  * as `lastKind` so the scheduler avoids immediate repeats.
  */
 
+import { hash01 } from '../util';
+
 export type WorldEventKind =
   'rival_raid' | 'earthquake' | 'festival' | 'merchant' | 'pilgrims' | 'mana_storm';
 
@@ -321,16 +323,6 @@ export interface MerchantOffer {
    * 'mana:40', 'dp:30', 'trap_kit:3', 'lore_fragment:random'.
    */
   gain: string;
-}
-
-/** Deterministic [0, 1) hash of (seed, salt); splitmix-style finalizer. */
-function hash01(seed: number, salt: number): number {
-  let h = (seed | 0) ^ 0x9e3779b9;
-  h = Math.imul(h ^ (salt | 0), 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
 }
 
 interface OfferTemplate {

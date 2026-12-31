@@ -2,20 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { arrivalLambda, computeManaEmission } from '../src/game/emission';
 import { createGameEngine, GUILD_RULES, initialState } from '../src/game/engine';
 import { buildStatScreen } from '../src/game/statScreen';
-import type { CharacterDef, GameEngine, GameState, Storylet } from '../src/game/types';
+import type { CharacterDef, GameEngine, GameState } from '../src/game/types';
 import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
   TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
 } from '../src/game/types';
+import {
+  fixtureCharacter as baseFixtureCharacter,
+  fixtureStorylet,
+  tickSeconds,
+  tickUntil,
+} from './helpers';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
 function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
-  return {
+  return baseFixtureCharacter({
     id: 'wren_fixture',
     name: 'Wren Fixture',
     role: 'Guild Scout',
@@ -25,42 +31,10 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
     persona: 'Maps dungeons, tells people.',
     speech_style: 'Precise.',
     few_shot_lines: ['Dungeon. New. Unregistered.'],
-    base_weight: 10,
-    appearance_modifiers: [],
     fear: 10,
     greed: 20,
-    suspicion: 30,
-    trust: 40,
-    loyalty: 10,
-    alive: true,
     ...overrides,
-  };
-}
-
-function fixtureStorylet(): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
-    allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
-    default_effects: {
-      mana_change: 0,
-      dp_change: 0,
-      npc_suspicion_delta: 0,
-      npc_trust_delta: 0,
-      world_threat_delta: 0,
-      affinity_deltas: {},
-      new_memory_tags: [],
-      items_absorbed: [],
-      events_summary_line: '',
-    },
-  };
+  });
 }
 
 type Overrides = Parameters<typeof createGameEngine>[0]['initialOverrides'];
@@ -84,22 +58,6 @@ function glowingEngine(seed = 42, extra: Overrides = {}): GameEngine {
     discoveredElements: ['iron', 'gravity_rune', 'bone', 'undead_ichor'],
     ...extra,
   });
-}
-
-function tickSeconds(engine: GameEngine, seconds: number): void {
-  for (let t = 0; t < seconds; t += 1) engine.tick(Math.min(1, seconds - t));
-}
-
-function tickUntil(
-  engine: GameEngine,
-  predicate: (state: GameState) => boolean,
-  maxSeconds = 900,
-): boolean {
-  for (let t = 0; t < maxSeconds; t++) {
-    engine.tick(1);
-    if (predicate(engine.getState())) return true;
-  }
-  return false;
 }
 
 /** BFS path entrance -> room over ready non-tutorial rooms (test oracle). */

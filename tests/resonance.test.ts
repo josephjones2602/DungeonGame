@@ -16,62 +16,7 @@ import {
   topResonance,
 } from '../src/game/resonance';
 import { buildContextPacket, pickStorylet } from '../src/game/storyletEngine';
-import type { BehaviorSample, GameEngine, Storylet } from '../src/game/types';
-
-function sample(overrides: Partial<BehaviorSample> = {}): BehaviorSample {
-  return {
-    dt: 0.5,
-    pos: { x: 0, z: 0 },
-    height: 1.6,
-    gazePitch: 0,
-    gazeYaw: 0,
-    yawRate: 0,
-    speed: 0,
-    roomKind: null,
-    nearTags: [],
-    nearestIntruderDist: null,
-    dialogueActive: false,
-    interactedTags: [],
-    actionTags: [],
-    events: [],
-    engagement: 1,
-    idle: false,
-    ...overrides,
-  };
-}
-
-/** Feed the same sample for `seconds` of behavior time (no sim tick). */
-function feed(engine: GameEngine, overrides: Partial<BehaviorSample>, seconds: number, dt = 0.5) {
-  const s = sample({ ...overrides, dt });
-  for (let t = 0; t < seconds; t += dt) engine.observeBehavior(s);
-}
-
-function fixtureStorylet(overrides: Partial<Storylet> = {}): Storylet {
-  return {
-    storylet_id: 'fixture_scene',
-    title: 'Fixture Scene',
-    category: 'negotiation_bluffing',
-    conditions: {},
-    priority: 5,
-    cooldown: 0,
-    repeatable: true,
-    scene_goal: 'the intruder hesitates before a whispering door',
-    relevant_facts_keys: ['turn', 'threat'],
-    allowed_outcomes: ['BLUFF', 'THREATEN', 'SPARE', 'KILL'],
-    default_effects: {
-      mana_change: 0,
-      dp_change: 0,
-      npc_suspicion_delta: 0,
-      npc_trust_delta: 0,
-      world_threat_delta: 0,
-      affinity_deltas: {},
-      new_memory_tags: [],
-      items_absorbed: [],
-      events_summary_line: '',
-    },
-    ...overrides,
-  };
-}
+import { feed, fixtureStorylet, sample } from './helpers';
 
 const ceilingGaze = { gazePitch: 1.0 };
 

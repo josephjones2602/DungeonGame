@@ -27,6 +27,7 @@ import {
 import type { ModeOverlay } from '../ui/modeOverlay.js';
 import { roomCells, roomFloor } from './contract.js';
 import type { DungeonScene } from './dungeonScene.js';
+import { headObject } from './headPose.js';
 import type { InWorldControls } from './inWorldControls.js';
 import {
   BLINK_MIN_DELTA_M,
@@ -853,20 +854,7 @@ export class Session {
   }
 
   private headPose(): { pos: Vector3; yaw: number } | null {
-    const worldAny = this.opts.world as unknown as {
-      player: {
-        head?: {
-          getWorldPosition(v: Vector3): Vector3;
-          getWorldQuaternion(q: Quaternion): Quaternion;
-        };
-        gripSpaces?: Record<string, { getWorldPosition(v: Vector3): Vector3 }>;
-      };
-      camera?: {
-        getWorldPosition(v: Vector3): Vector3;
-        getWorldQuaternion(q: Quaternion): Quaternion;
-      };
-    };
-    const head = worldAny.player.head ?? worldAny.camera;
+    const head = headObject(this.opts.world);
     if (!head) return null;
     head.getWorldPosition(this.tmpVec);
     head.getWorldQuaternion(this.tmpQuat);

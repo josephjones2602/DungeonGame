@@ -1,17 +1,15 @@
 /**
- * Pull-up stat screen: pure model + defensive fallback builder.
+ * Pull-up stat screen: pure model + pagination.
  *
  * The panel itself (canvas texture, follow-the-player transform, keys)
- * lives in inWorldControls.ts. Content comes from the engine contract
+ * lives in inWorldControls.ts. Content comes from
  * src/game/statScreen.ts buildStatScreen(state); this module defines
- * the shape, pagination, open/close/page state, and a fallback builder
- * assembled from state fields so the screen still works if the engine
- * builder is absent or throws. READ-ONLY by design: the only
- * interactions are open/close and Q/E paging — actions stay in the
- * dungeon, by clicking things.
+ * the shape, pagination, open/close/page state, and a minimal error
+ * panel so the screen never crashes the headset if the builder throws.
+ * READ-ONLY by design: the only interactions are open/close and Q/E
+ * paging — actions stay in the dungeon, by clicking things.
  */
-
-import { DISCOVERY_MANA_GATE, INSPECTOR_KILL_THRESHOLD } from '../game/story.js';
+import type { GameState } from '../game/types.js';
 
 export interface StatSection {
   heading: string;
@@ -84,189 +82,22 @@ export function paginateStatScreen(data: StatScreenData, linesPerPage = 30): Sta
   return pages.length > 0 ? pages : [[{ heading: data.title, lines: ['(nothing yet)'] }]];
 }
 
-/* ------------------------------------------------------------------ */
-/* Defensive fallback builder (structural state, all fields optional)  */
-/* ------------------------------------------------------------------ */
-
-interface NamedLike {
-  name?: string;
-  species?: string;
-  role?: string;
-}
-interface GuildLike {
-  inspectorVisited?: boolean;
-  inspectorPresent?: boolean;
-  rulesKnown?: boolean;
-  warnings?: unknown[];
-  breaches?: unknown[];
-  enforcementActive?: boolean;
-  enforcementRepelled?: boolean | number;
-  standing?: unknown;
-}
-export interface StatStateLike {
-  mana?: number;
-  dp?: number;
-  coreHp?: number;
-  coreMaxHp?: number;
-  coreLevel?: number;
-  threat?: number;
-  infamy?: number;
-  manaSpentTotal?: number;
-  dungeonDiscovered?: boolean;
-  killCount?: number;
-  discoveredElements?: string[];
-  combinations?: Array<NamedLike & { elements?: string[] }>;
-  monsters?: Array<NamedLike & { alive?: boolean; deeds?: number; boss?: boolean }>;
-  intruders?: Array<NamedLike & { alive?: boolean; isInspector?: boolean; partyId?: string }>;
-  rooms?: Array<{
-    kind?: string;
-    name?: string;
-    locked?: boolean;
-    traps?: number;
-    discovery?: string | null;
-  }>;
-  inventory?: Array<NamedLike & { count?: number }>;
-  blueprints?: string[];
-  unlockedVerbs?: string[];
-  guild?: GuildLike;
-  story?: { chapter?: unknown; beatsFired?: unknown[] };
-  tutorial?: { active?: boolean; completed?: boolean; stations?: Record<string, boolean> };
-  stats?: { kills?: number; absorbed?: number; spared?: number };
-  ending?: string | null;
-}
-
-const list = (items: string[], empty: string): string[] => (items.length > 0 ? items : [empty]);
-
 /**
- * Fallback content when the engine builder is unavailable. Mirrors the
- * contract sections: combinations, names, abilities, discovered,
- * story/rules. `guildRules` is passed in defensively (GUILD_RULES from
- * the engine module when present).
+ * Minimal panel shown only if buildStatScreen throws, so a ledger bug
+ * degrades to a readable apology instead of a crash in the headset.
+ * (This used to be a full duplicate builder; it went stale against
+ * the real sections, so it now says so honestly.)
  */
-export function fallbackStatScreen(state: StatStateLike, guildRules?: unknown): StatScreenData {
-  const guild = state.guild ?? {};
-  const kills = state.killCount ?? state.stats?.kills ?? 0;
-  const rulesLines: string[] = [];
-  if (Array.isArray(guildRules)) {
-    for (const rule of guildRules) {
-      if (typeof rule === 'string') rulesLines.push(rule);
-      else if (rule && typeof rule === 'object') {
-        const r = rule as { title?: string; name?: string; text?: string; description?: string };
-        const head = r.title ?? r.name;
-        const body = r.text ?? r.description;
-        rulesLines.push(head && body ? `${head}: ${body}` : (head ?? body ?? ''));
-      }
-    }
-  }
-  const cleanRules = rulesLines.filter((l) => l.length > 0);
-
+export function fallbackStatScreen(state: GameState): StatScreenData {
   return {
     title: 'THE CORE REMEMBERS',
     sections: [
       {
-        heading: 'DUNGEON',
+        heading: 'LEDGER UNAVAILABLE',
         lines: [
-          `Mana ${Math.floor(state.mana ?? 0)} · DP ${Math.floor(state.dp ?? 0)} · Core ${Math.ceil(state.coreHp ?? 0)}/${state.coreMaxHp ?? '?'} (level ${state.coreLevel ?? 1})`,
-          `Threat ${Math.round(state.threat ?? 0)} · Infamy ${Math.round(state.infamy ?? 0)} · Kills ${kills} · Absorbed ${state.stats?.absorbed ?? 0} · Spared ${state.stats?.spared ?? 0}`,
-          state.dungeonDiscovered
-            ? 'The dungeon has been discovered. They know where you are.'
-            : `Undiscovered. Spend ${DISCOVERY_MANA_GATE} mana in total and the surface will notice (${Math.floor(state.manaSpentTotal ?? 0)}/${DISCOVERY_MANA_GATE}).`,
-          ...(state.ending ? [`Ending: ${state.ending}`] : []),
-        ],
-      },
-      {
-        heading: 'COMBINATIONS',
-        lines: list(
-          (state.combinations ?? []).map(
-            (c) =>
-              `${c.name ?? 'Unnamed creation'}${c.elements?.length ? ` — ${c.elements.join(' + ')}` : ''}`,
-          ),
-          'No combinations yet. Discover elements, then Combine (5).',
-        ),
-      },
-      {
-        heading: 'DISCOVERED ELEMENTS',
-        lines: list([...(state.discoveredElements ?? [])], 'None yet — absorb, delve, and listen.'),
-      },
-      {
-        heading: 'NAMES — YOUR MONSTERS',
-        lines: list(
-          (state.monsters ?? [])
-            .filter((m) => m.alive !== false)
-            .map(
-              (m) =>
-                `${m.name ?? m.species ?? 'monster'} (${m.species ?? '?'})${m.boss ? ' ★ boss' : ''} · ${m.deeds ?? 0} deeds`,
-            ),
-          'No monsters yet. Spawn (3), click a room.',
-        ),
-      },
-      {
-        heading: 'NAMES — INTRUDERS',
-        lines: list(
-          (state.intruders ?? [])
-            .filter((i) => i.alive !== false)
-            .map(
-              (i) =>
-                `${i.name ?? 'intruder'} (${i.role ?? '?'})${i.isInspector ? ' ⚖ GUILD INSPECTOR' : ''}${i.partyId ? ` · party ${i.partyId}` : ''}`,
-            ),
-          'No intruders inside.',
-        ),
-      },
-      {
-        heading: 'ABILITIES',
-        lines: list(
-          (state.unlockedVerbs ?? []).map((v) => `Resonant verb awake: ${v}`),
-          'No resonant verbs awake yet. The dungeon is watching how you watch.',
-        ),
-      },
-      {
-        heading: 'ROOMS & LOOT',
-        lines: [
-          ...(state.rooms ?? []).map(
-            (r) =>
-              `${r.name ?? r.kind ?? 'room'}${r.locked ? ' 🔒 adventurers near' : ''}${r.traps ? ` · ${r.traps} trap(s)` : ''}${r.discovery ? ` · ${r.discovery}` : ''}`,
-          ),
-          `Inventory: ${(state.inventory ?? []).map((i) => `${i.name ?? 'item'}${(i.count ?? 1) > 1 ? ` x${i.count}` : ''}`).join(', ') || 'empty'}`,
-          `Blueprints: ${(state.blueprints ?? []).join(', ') || 'none'}`,
-        ],
-      },
-      {
-        heading: 'STORY',
-        lines: [
-          `Chapter ${state.story?.chapter ?? 1} · beats fired ${(state.story?.beatsFired ?? []).length}`,
-          state.tutorial?.completed
-            ? 'Tutorial complete.'
-            : state.tutorial?.active
-              ? `Tutorial: ${Object.entries(state.tutorial.stations ?? {}).filter(([, v]) => v).length}/6 stations done.`
-              : 'Tutorial not started.',
-        ],
-      },
-      {
-        heading: 'THE GUILD',
-        lines: [
-          guild.inspectorPresent
-            ? '⚖ The Guild Inspector is inside your dungeon.'
-            : guild.inspectorVisited
-              ? 'The Guild Inspector has visited and laid out the rules.'
-              : `The Guild has not inspected you. Yet. (After ${INSPECTOR_KILL_THRESHOLD} kills, expect a visit.)`,
-          ...(guild.standing !== undefined ? [`Guild standing: ${String(guild.standing)}`] : []),
-          ...((guild.warnings ?? []).length ? [`Warnings: ${(guild.warnings ?? []).length}`] : []),
-          ...((guild.breaches ?? []).length ? [`Breaches: ${(guild.breaches ?? []).length}`] : []),
-          ...(guild.enforcementActive
-            ? ['⚔ Guild enforcement is active — an elite party is coming to destroy you.']
-            : []),
-          ...(guild.enforcementRepelled
-            ? [
-                `Enforcement repelled${typeof guild.enforcementRepelled === 'number' ? ` x${guild.enforcementRepelled}` : ''}. The Guild remembers.`,
-              ]
-            : []),
-          ...(guild.rulesKnown || cleanRules.length > 0
-            ? cleanRules.length > 0
-              ? cleanRules
-              : [
-                  'The rules were laid out by the Inspector. (Full text pending from the Guild ledger.)',
-                ]
-            : ['Rules unknown — the Inspector will explain them when he comes.']),
+          `Mana ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · Core ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`,
+          'The full ledger could not be read just now.',
+          'Close and reopen the stat screen (Tab/G) to try again.',
         ],
       },
     ],

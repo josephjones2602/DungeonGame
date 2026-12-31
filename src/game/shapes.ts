@@ -210,9 +210,6 @@ const SHAPES: ShapeDef[] = [
   },
 ];
 
-/** All footprint shape ids (before rotation suffix). */
-export const FOOTPRINT_SHAPE_IDS = SHAPES.map((s) => s.id);
-
 /** Splitmix-style hash of the footprint key -> [0, 1). */
 function footprintHash(
   seed: number,

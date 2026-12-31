@@ -328,11 +328,6 @@ export function evolutionFor(
 /* Hunger                                                              */
 /* ------------------------------------------------------------------ */
 
-export interface HungerState {
-  /** 0 = fed, 100 = starving. */
-  hunger: number;
-}
-
 /** Hunger gained per second out of a nest (100 in ~8.3 minutes). */
 export const HUNGER_PER_SECOND = 0.2;
 /** Hunger shed per second resting in a nest. */

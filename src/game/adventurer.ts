@@ -15,7 +15,7 @@
  * draw comes from the caller's rng (see mulberry32 in src/util.ts).
  */
 
-import { clamp } from '../util';
+import { clamp, pickRandom as pick } from '../util';
 
 /* ------------------------------------------------------------------ */
 /* Classes                                                             */
@@ -284,11 +284,6 @@ const LAST_NAMES = [
   'Vane',
   'the Optimistic',
 ];
-
-function pick<T>(rng: () => number, pool: readonly T[]): T {
-  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
-  return pool[index];
-}
 
 /**
  * Roll a fresh level-1 adventurer: random class, name and look seed,
