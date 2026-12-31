@@ -183,8 +183,8 @@ export function classifyIntent(playerInput: string, storylet: Storylet): IntentC
     confidence: 0.3,
     clarifyingQuestion:
       outcomes.length > 0
-        ? `The dungeon hesitates. Do you mean to ${outcomes.map(humanizeOutcome).join(', or ')}?`
-        : 'The dungeon hesitates. What exactly do you intend?',
+        ? `The dungeon waits. Do you mean to ${outcomes.map(humanizeOutcome).join(', or ')}?`
+        : 'The dungeon waits. What do you want done, exactly?',
   });
 
   if (raw.length < 2 || outcomes.length === 0) return clarifying();
@@ -293,11 +293,16 @@ function sanitizeTag(tag: string): string {
 }
 
 const NARRATION_OPENERS = [
-  'Stone groans somewhere below, as if the dungeon is clearing its throat.',
-  'Torchlight bends toward the core, listening.',
-  'Dust falls in a slow curtain; the halls hold their breath.',
-  'A drip echoes, counts itself, and stops.',
-  'The walls sweat a little warmer than before.',
+  'Water ticks off stone somewhere, slow as a leaking roof.',
+  'Torch smoke hangs flat. Nothing down here breathes easy.',
+  'Grit sifts from a ceiling joint. The hill shifts its weight.',
+  'A boot scrapes. Stops. Nobody wants to be first to speak.',
+  'The walls are warm through a glove. Warm as a held coin.',
+  'Somewhere a chain settles, link by link, and goes quiet.',
+  'Dust on the tongue. Old dust. Older than the road above.',
+  'A drip lands in black water and the dark keeps the sound.',
+  'Stone ticks as it cools, like a stove after supper.',
+  "The air smells of wet iron and somebody else's fear-sweat.",
 ];
 
 export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
@@ -317,23 +322,33 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
   let emotionalState: EmotionalState;
 
   if (outcome === 'OUT_OF_WORLD_VIOLATION') {
-    narration = `${opener} The words arrive wrong — shaped like nothing this world has a mouth for. ${sceneGoal}, but now every shadow leans closer, listening for the trick.`;
+    narration = `${opener} The words arrive wrong, shaped for no mouth in this world. ${capitalize(sceneGoal)} — and every head turns toward the walls, listening for the trick.`;
     dialogueText = pick(seed, [
-      `What was that? Those weren't words. Those were... instructions. Who is speaking through the walls?`,
-      `No. No, I heard that. Something is wrong with this place — wronger than a dungeon should be.`,
-      `Say that again. Slowly. I want to hear what kind of thing you really are.`,
+      `What was that? That wasn't speech. That was somebody reading orders through the wall.`,
+      `No. I heard that. Dungeons don't talk like that. Nothing talks like that.`,
+      `Say it again. Slow. I want to know what kind of thing has my name.`,
+      `Guild never mentioned this in the contract. Guild mentions everything.`,
+      `That's not a voice. That's a voice wearing a voice.`,
     ]);
     emotionalState = suspicion >= 50 ? 'hostile' : 'suspicious';
   } else if (outcome === 'CLARIFY') {
-    narration = `${opener} ${capitalize(sceneGoal)}. The moment stretches, waiting for the core to decide what it means.`;
+    narration = `${opener} ${capitalize(sceneGoal)}. The moment holds, the way a held breath holds.`;
     dialogueText = pick(seed, [
-      `...Hello? Is the dungeon deciding, or digesting?`,
-      `I can feel it thinking. That's worse than it moving.`,
-      `Whatever you're about to do, do it plainly.`,
+      `...Is it deciding, or is it chewing?`,
+      `It's thinking. I can feel it in my teeth. Worse than moving.`,
+      `Whatever you're doing, do it plain. We can't afford surprises.`,
+      `Nobody move. When it goes quiet like this, something's being priced.`,
+      `Say something, then. Or don't. Gods, I hate the waiting part.`,
     ]);
     emotionalState = 'wary';
   } else {
-    narration = `${opener} ${capitalize(sceneGoal)}${memoryTag ? `, and the stones remember ${memoryTag.replace(/_/g, ' ')}` : ''}. The dungeon commits: ${humanizeOutcome(outcome)}.`;
+    const commit = pick(seed >> 7, [
+      `The dungeon commits: ${humanizeOutcome(outcome)}.`,
+      `Below the stone, a decision settles like silt: ${humanizeOutcome(outcome)}.`,
+      `The core spends its will. ${capitalize(humanizeOutcome(outcome))}, then, and no taking it back.`,
+      `Something old in the hill nods once. ${capitalize(humanizeOutcome(outcome))}.`,
+    ]);
+    narration = `${opener} ${capitalize(sceneGoal)}${memoryTag ? `, and the stone has not forgotten ${memoryTag.replace(/_/g, ' ')}` : ''}. ${commit}`;
     dialogueText = adaptFewShotLine(packet, seed, kind);
     // Resonance callback: NPCs notice the core's habits (deterministically,
     // about two beats in three when habits are known).
@@ -371,7 +386,7 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
     deltas.npc_trust_delta = -5;
     deltas.world_threat_delta = 3;
     deltas.new_memory_tags = ['heard_impossible_words'];
-    deltas.events_summary_line = `${speakerName} heard words that do not belong in this world.`;
+    deltas.events_summary_line = `${speakerName} heard words with no business in this world.`;
   } else if (outcome !== 'CLARIFY') {
     deltas.mana_change = base?.mana_change ?? 0;
     deltas.dp_change = base?.dp_change ?? 0;
@@ -402,7 +417,7 @@ export function mockNarrativeTurn(packet: ContextPacket): NarrativeTurn {
       base?.events_summary_line ||
       `The core chose to ${humanizeOutcome(outcome)} during "${storylet.title}".`;
   } else {
-    deltas.events_summary_line = `The core hesitated during "${storylet.title}".`;
+    deltas.events_summary_line = `The core held its hand during "${storylet.title}".`;
   }
 
   return {
@@ -445,16 +460,34 @@ function adaptFewShotLine(
   const reaction = pick(
     seed >> 3,
     {
-      hostile: ['Wait — wait. We can talk about this.', 'There it is. I knew the walls hated me.'],
+      hostile: [
+        'Back. Back — shields up, and somebody count the doors.',
+        'There it is. Knew the walls had it in for us.',
+        'Move! Argue about it upstairs, if there is an upstairs.',
+        "That's the sound of the pay not being worth it.",
+        'Hold the line. Hold it. My kid eats off this contract.',
+      ],
       peaceful: [
-        'Huh. Mercy, from a hole in the ground. Noted.',
-        'Careful... kindness down here usually has teeth.',
+        "Huh. Mercy, from under a hill. I'll write that down somewhere.",
+        'Easy. Kindness down here usually comes with a bill.',
+        'Nobody lower a weapon. But... nobody swing, either.',
+        "Well. That's not in the Concord pamphlet.",
+        "If this is a trick, it's a patient one. Respect for that.",
       ],
       deceptive: [
-        'That sounded rehearsed. Who rehearses for a dungeon?',
-        'I want to believe that. That is exactly the problem.',
+        'That sounded practiced. Who practices speeches for a hole?',
+        "I want to believe it. That's exactly what's wrong.",
+        "Say it again without smiling. Walls shouldn't smile.",
+        'My gran lied smoother than that, and she was stealing chickens.',
+        'Fine words. Fine words are how the last party got filed under "missing."',
       ],
-      other: ['Right. Right. The dungeon has opinions.', 'I am going to pretend that was normal.'],
+      other: [
+        'Right. The dungeon has opinions. Noted, in the ledger, under "bad."',
+        "I'm going to pretend that was weather.",
+        'Anyone else hear that, or is it just my debts talking?',
+        'Put it in the report. "The hill did something." Very helpful.',
+        'Stay close. Weird is cheaper in a group.',
+      ],
     }[kind],
   );
   const lines = character?.few_shot_lines ?? [];
@@ -552,8 +585,8 @@ export function validateNarrativeTurn(raw: unknown, storylet: Storylet): Narrati
 
   return {
     narration:
-      truncStr(root.narration, 1200, 'The dungeon stirs, saying nothing.') ||
-      'The dungeon stirs, saying nothing.',
+      truncStr(root.narration, 1200, 'Stone settles. Nothing answers.') ||
+      'Stone settles. Nothing answers.',
     npc_dialogue: dialogue,
     intent_classification: {
       player_intent_summary: truncStr(intent.player_intent_summary, 300),

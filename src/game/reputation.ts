@@ -48,17 +48,17 @@ export function reputationBand(rep: number): ReputationBand {
 export function reputationLabel(rep: number): string {
   switch (reputationBand(rep)) {
     case 'condemned':
-      return 'Condemned — the Concord has signed the order; only the date is blank.';
+      return 'Condemned. The order is signed. Only the date is blank.';
     case 'suspect':
-      return 'Suspect — a clerk in a sunlit office keeps your file on top of the pile.';
+      return 'Suspect. Your file sits on top of the pile, and the clerk has stopped dusting it.';
     case 'tolerated':
-      return 'Tolerated — registered, unremarkable, and one bad week from a letter.';
+      return 'Tolerated. Registered, unremarkable, one bad week from a letter with a seal on it.';
     case 'licensed':
-      return 'Licensed Delve — the guild stamps your toll receipts.';
+      return 'Licensed Delve. The guild stamps your toll receipts and pretends not to read them.';
     case 'respectable':
-      return 'Respectable — parties book the delve in advance and leave reviews.';
+      return 'Respectable. Parties book ahead now. Some leave reviews. The innkeeper frames the bad ones.';
     case 'institution':
-      return 'Institution — schoolchildren tour the safe floors; the core signs autographs.';
+      return 'Institution. Schoolchildren tour the safe floors. Nobody asks what made them safe.';
   }
 }
 
@@ -129,37 +129,37 @@ export function enforcementSeverity(rep: number): {
       return {
         threatBonus: 2,
         teamSizeBonus: 2,
-        label: 'Extermination detail — Brandt brings extras and no paperwork.',
+        label: 'Extermination detail. Brandt brings extras. No paperwork, no warning bell.',
       };
     case 'suspect':
       return {
         threatBonus: 1,
         teamSizeBonus: 1,
-        label: 'Hard enforcement — the Concord expects a fight and staffs for one.',
+        label: 'Hard enforcement. The Concord expects a fight and has staffed for one.',
       };
     case 'tolerated':
       return {
         threatBonus: 0,
         teamSizeBonus: 0,
-        label: 'Standard enforcement — five enforcers, one order.',
+        label: 'Standard enforcement. Five enforcers, one order, no conversation.',
       };
     case 'licensed':
       return {
         threatBonus: -1,
         teamSizeBonus: -1,
-        label: 'Measured enforcement — a licensed delve gets the benefit of one doubt.',
+        label: 'Measured enforcement. A licensed delve gets the benefit of exactly one doubt.',
       };
     case 'respectable':
       return {
         threatBonus: -1,
         teamSizeBonus: -2,
-        label: 'Reluctant enforcement — nobody wants to be the clerk who closed you.',
+        label: 'Reluctant enforcement. Nobody wants their name on the order that closed you.',
       };
     case 'institution':
       return {
         threatBonus: -2,
         teamSizeBonus: -3,
-        label: 'Audit escort — two enforcers and an apologetic inspector.',
+        label: 'Audit escort. Two enforcers and an inspector who keeps apologizing to the stone.',
       };
   }
 }
@@ -201,8 +201,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'deliver',
     title: 'Deliver the Deep Yield',
     description:
-      'The Concord buys what the rock gives up. Deliver minerals and relics to the ' +
-      'threshold courier; the ledger, for once, will say something nice.',
+      'The Concord buys what the rock gives up, no questions past the second one. Deliver minerals and relics to the ' +
+      'threshold courier. The ledger will say something nice. It will hurt them to write it.',
     minRep: -20,
     minLevel: 1,
     baseTarget: 3,
@@ -214,8 +214,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'toll_quota',
     title: 'Honest Tolls, Counted',
     description:
-      'Collect the threshold toll fairly and in the open until the quota is met. ' +
-      'Stamped receipts only — the guild checks the stamps.',
+      'Collect the threshold toll in the open, same price for the rich and the bleeding, until the quota is met. ' +
+      'Stamped receipts only. The guild checks the stamps. The guild checks everything.',
     minRep: -20,
     minLevel: 1,
     baseTarget: 40,
@@ -227,8 +227,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'host_inspection',
     title: 'Host the Inspection',
     description:
-      'An inspector will walk the halls, count the traps, and frown professionally. ' +
-      'Keep the way open and the fleeing alive until she leaves satisfied.',
+      'An inspector will walk the halls, count the traps, and write down what she smells. ' +
+      'Keep the way open and the fleeing alive. She leaves when she is satisfied, not before.',
     minRep: 20,
     minLevel: 1,
     baseTarget: 1,
@@ -240,8 +240,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'escort_tourists',
     title: 'Escort the Curious',
     description:
-      'Paying visitors wish to see a real dungeon and survive the story. ' +
-      'Walk them through, keep the monsters polite, return them unbitten.',
+      'Paying visitors want a real dungeon and a story they survive telling. ' +
+      'Walk them through. Keep the monsters fed and polite. Return them unbitten, or at least unmissed.',
     minRep: 20,
     minLevel: 2,
     baseTarget: 6,
@@ -253,8 +253,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'cull_rival',
     title: 'Cull the Rival Below',
     description:
-      'An unregistered rival is eating the neighborhood. The Concord cannot be ' +
-      'seen to act, so it is hiring the registered dungeon instead. You.',
+      'An unregistered rival is eating the neighborhood, starting with the shepherds. The Concord cannot be ' +
+      'seen to act, so it hires the registered dungeon instead. You. Try to look surprised.',
     minRep: 0,
     minLevel: 3,
     baseTarget: 5,
@@ -372,8 +372,8 @@ export function bribeOutcome(
       accepted: false,
       repDelta: -4,
       message:
-        'The official recoils. An institution does not bribe; the attempt is ' +
-        'recorded in a hand that shakes with scandal.',
+        'The official steps back like the pouch smells. An institution does not bribe. The attempt is ' +
+        'recorded in a hand that shakes — scandal, or fear of Maud. Same handwriting.',
     };
   }
   const jitter = 0.8 + hash01(seed, 911) * 0.4;
@@ -383,8 +383,8 @@ export function bribeOutcome(
       accepted: false,
       repDelta: -6,
       message:
-        `The pouch is weighed, found insulting, and returned with a lecture. ` +
-        `The Concord's dignity costs more than ${Math.max(0, Math.floor(offered))} DP.`,
+        `The pouch is weighed once, in the palm, and handed back. ` +
+        `"The Concord's dignity costs more than ${Math.max(0, Math.floor(offered))} DP. So does its silence."`,
     };
   }
   if (offered < rate) {
@@ -392,16 +392,16 @@ export function bribeOutcome(
       accepted: false,
       repDelta: -1,
       message:
-        'A pause. A sigh. "Come back when the offer respects us both." ' +
-        'The refusal is noted, politely, in the file.',
+        'A long look at the pouch. "Come back when the offer respects us both." ' +
+        'The refusal goes in the file. So does the amount. Especially the amount.',
     };
   }
   return {
     accepted: true,
     repDelta: REPUTATION_DELTAS.bribe_accepted,
     message:
-      'The DP vanishes into a sleeve. The problem vanishes with it. ' +
-      'Somewhere, a second ledger records both disappearances.',
+      'The DP goes into a sleeve without a sound. The problem goes with it. ' +
+      'Somewhere, a second ledger records both. Maud keeps the second ledger.',
   };
 }
 
@@ -431,20 +431,20 @@ export function impressOutcome(args: {
     return {
       repDelta: -2,
       message:
-        'The inspector walks bare stone and writes one word in the ledger: ' +
-        '"Unimpressive." It is underlined.',
+        'The inspector walks bare stone, torch low, and writes one word: ' +
+        '"Unimpressive." Underlined twice. The second line cuts the page.',
     };
   }
   let repDelta = Math.min(12, score);
   if (clampReputation(args.rep) < -20) repDelta = Math.floor(repDelta / 2);
   const message =
     repDelta >= 9
-      ? 'Maud Vellum closes the ledger slowly. "Filed under: assets," she says, ' +
-        'which from her is a love letter.'
+      ? 'Maud Vellum closes the ledger. "Filed under assets," she says. ' +
+        'From her, that is nearly a love letter. She would deny it under oath.'
       : repDelta >= 5
-        ? 'The inspector nods at the boss room, the archive, the stamped receipts. ' +
-          '"A dungeon with standards. Rare."'
-        : 'The inspection ends without incident, which the Concord counts as praise.';
+        ? 'The inspector counts the boss room, the archive, the stamped receipts. ' +
+          '"Standards," she says, surprised. "Keep them. I will check."'
+        : 'The inspection ends without incident. From the Concord, silence is praise.';
   return { repDelta, message };
 }
 
@@ -470,31 +470,35 @@ export function touristVisit(
       return {
         count: 0,
         tollPerTourist: 0,
-        label: 'No tourists. The guild travel office has your hill marked in red.',
+        label: 'No tourists. The travel office has your hill marked in red, and the red is fresh.',
       };
     case 'tolerated':
       return {
         count: Math.min(40, 2 + level),
         tollPerTourist: 2,
-        label: 'A few brave sightseers, helmets rented, waivers signed in triplicate.',
+        label:
+          'A few sightseers in rented helmets. Waivers signed in triplicate. One is already crying.',
       };
     case 'licensed':
       return {
         count: Math.min(40, 4 + level),
         tollPerTourist: 3,
-        label: 'A licensed tour group, guide flag held high, monsters on their best behavior.',
+        label:
+          'A licensed tour group, guide flag high, monsters fed beforehand and on their best behavior.',
       };
     case 'respectable':
       return {
         count: Math.min(40, 6 + level * 2),
         tollPerTourist: 4,
-        label: 'Booked-out tours and a gift stall at the threshold. The reviews glow.',
+        label:
+          'Booked-out tours. A gift stall at the threshold sells little stone cores. The innkeeper takes a cut.',
       };
     case 'institution':
       return {
         count: Math.min(40, 10 + level * 3),
         tollPerTourist: 5,
-        label: 'School trips, honeymooners, and a queue. The core is a landmark now.',
+        label:
+          'School trips, honeymooners, a queue down the path. The core is a landmark. Landmarks get plaques, then thieves.',
       };
   }
 }

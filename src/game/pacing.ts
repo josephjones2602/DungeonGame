@@ -103,23 +103,17 @@ export interface GuidanceBeat {
 
 const GUIDANCE_TEXT: Record<string, string> = {
   first_dig:
-    'Dig, little core. Excavate a room beside your chamber and make this hole ' +
-    'into somewhere. Stone that is never moved is only a grave.',
+    'Dig, little core. Excavate a room beside your chamber and make this hole into somewhere. Stone nobody moves is only a grave with good drainage.',
   first_trap_or_monster:
-    'A room with nothing in it defends nothing. Set a trap in the dark, or ' +
-    'spawn a monster to keep it — something down here should have teeth.',
+    'An empty room defends nothing. Set a trap in the dark, or spawn a monster to keep it. Something down here should have teeth before the path does.',
   spend_toward_discovery:
-    'Spent mana seeps up through the stone like warmth through a floor. Keep ' +
-    'building and the hill above will notice you. Be worth noticing, and be ready.',
+    'Spent mana seeps up through the stone like heat through a floor. Keep building and the hill above will notice. Be worth noticing — and be ready when it does.',
   discovered_prepare:
-    'The hill has noticed. Wren Halloway has put your dungeon on the map, and ' +
-    'parties of three to five will come down the path. Check your traps and monsters.',
+    'The hill has noticed. Wren Halloway has put you on the map, and parties of three to five will come down the path, working people with contracts. Check your traps and monsters.',
   first_party_coming:
-    'Boots on the path, torches in the trees: the first party is coming. Let ' +
-    'them find the entrance. Let them find what waits past it.',
+    'Boots on the path. Torch-smoke in the trees. The first party is coming to earn its pay. Let them find the entrance. Let them find what waits past it.',
   after_first_party:
-    'The first party has seen you now, whatever is left of them. Absorb what ' +
-    'they dropped, spend what they taught you, and dig deeper — more will come.',
+    'The first party has seen you now, whatever is left of them. Absorb what they dropped, spend what they taught you, and dig deeper. More will come. The village is already pricing it.',
 };
 
 /**
@@ -240,39 +234,28 @@ const AMBIENT_ROTATION: readonly AmbientBeatKind[] = [
 
 const AMBIENT_TEXT: Record<AmbientBeatKind, readonly [string, string]> = {
   delving_hint: [
-    'The stone beyond your walls is not all the same stone. Dig outward, and ' +
-      'some rooms will come up mineral-veined, ruined, or stranger.',
-    'Something old sleeps in the deep rock, off in the dark where you have ' +
-      'not dug. The hill remembers being more than a hill.',
+    'The stone past your walls is not all the same stone. Dig outward and rooms come up veined with mineral, choked with ruin, or stranger than either.',
+    'Something old sleeps in the deep rock where you have not dug. The hill was more than a hill once. It remembers, even if nobody above does.',
   ],
   visitor: [
-    'A pedlar rests at your entrance, eats half a sausage, and leaves a ' +
-      'button behind like a toll. The surface is getting used to you.',
-    'A crow lands on the survey pin, considers your entrance, and caws ' +
-      'once — an announcement, or a review.',
+    'A pedlar rests at your entrance, eats half a sausage, and leaves a button behind like a toll. The surface is getting used to you. That is how villages start.',
+    'A crow lands on the survey pin, looks down your entrance a long while, and caws once. An announcement, or a review. The village will hear either way.',
   ],
   omen: [
-    'Every torch in the dungeon leans the same way for a moment, though ' +
-      'there is no wind down here. Something above has decided something.',
-    'Dust falls from a ceiling that nothing touched. The hill is settling ' +
-      'around you, the way earth settles around a new grave.',
+    'Every torch in the dungeon leans the same way, though no wind moves down here. Above, somebody has just decided something about you.',
+    'Dust sifts from a ceiling nothing touched. The hill is settling around you, the way earth settles around a new grave — patient, and final.',
   ],
   monster_moment: [
-    'In a dark corner, small claws rearrange a pile of bones into a neater ' +
-      'pile. Your dungeon is keeping house.',
-    'Something you made hums to itself in the dark, off-key and content. ' +
-      'The dungeon sounds lived-in.',
+    'In a dark corner, small claws sort a pile of bones into a neater pile, skulls by size. Your dungeon is keeping house.',
+    'Something you made hums to itself in the dark, off-key and content, the way people hum at work they do not hate. The place sounds lived-in.',
   ],
   mana_surge: [
-    'Mana wells up through the floor stones, warm as bathwater. For a ' +
-      'moment the whole dungeon glows a little brighter.',
-    'A seam of crystal somewhere below sighs and gives up its light. The ' + 'core drinks deep.',
+    'Mana wells up through the floor stones, warm as bathwater left standing. For a moment the whole dungeon glows a shade brighter, and hungrier.',
+    'A crystal seam far below sighs and gives up its light. The core drinks deep and says nothing. It rarely has to.',
   ],
   guild_rumor: [
-    'Word travels the road above: the Concord of the Open Threshold has a ' +
-      'file with your hill in it now. Files become visits.',
-    'A traveller at the crossroads is telling strangers about the new ' +
-      'dungeon. Strangers are asking for directions.',
+    'Word travels the road above: the Concord has a file with your hill in it now, and a clerk who knows your description. Files become visits.',
+    'A traveller at the crossroads is telling strangers about the new dungeon over thin beer. Strangers are asking directions, and what the pay is like.',
   ],
 };
 
@@ -341,8 +324,7 @@ export function earlyEconomyCheck(args: {
     grantMana: Math.max(0, CHEAPEST_DEFENSE_MANA_COST - args.mana),
     grantDp: Math.max(0, CHEAPEST_DEFENSE_DP_COST - args.dp),
     message:
-      'The stone provides. Mana seeps from a seam you had not noticed — ' +
-      'enough, at least, for one trap between you and the path.',
+      'The stone provides. Mana seeps from a seam you had not noticed — enough, at least, for one trap between you and the path. Spend it before the path spends you.',
   };
 }
 

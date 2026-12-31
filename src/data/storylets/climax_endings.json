@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "ending_dread_citadel",
-    "title": "Ending: The Dread Citadel",
+    "title": "Ending: What the Army Found",
     "category": "climax_endings",
     "conditions": {
       "affinities": {
@@ -13,7 +13,7 @@
     "priority": 100,
     "cooldown": 999,
     "repeatable": false,
-    "scene_goal": "Armies gather at dawn as your slaughter-fed dungeon rises into a citadel of dread; choose how the legend ends \u2014 or begins.",
+    "scene_goal": "Dawn. Banners, ladders, priests with salt. Your killing built a citadel. Face the army, bargain, or vanish into legend.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -41,12 +41,12 @@
       "items_absorbed": [
         "citadel_banner"
       ],
-      "events_summary_line": "The Dread Citadel rose, and armies gathered at dawn."
+      "events_summary_line": "The citadel stood at dawn. The army counted its dead before breakfast."
     }
   },
   {
     "storylet_id": "ending_fungal_hive_mind",
-    "title": "Ending: The Fungal Hive-Mind",
+    "title": "Ending: One Mind, Breathing",
     "category": "climax_endings",
     "conditions": {
       "affinities": {
@@ -58,7 +58,7 @@
     "priority": 103,
     "cooldown": 1000,
     "repeatable": false,
-    "scene_goal": "The mycelium offers total communion: every monster, pilgrim, and spore thinking as one vast, gentle, unstoppable mind.",
+    "scene_goal": "Mycelium threads monster, pilgrim, and stone, offering one gentle mind. Join it, stay yourself, or share only part.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -86,12 +86,12 @@
       "items_absorbed": [
         "hive_spore"
       ],
-      "events_summary_line": "The fungal hive-mind offered communion to everything that breathed."
+      "events_summary_line": "The fungus offered communion. Everything breathing heard it."
     }
   },
   {
     "storylet_id": "ending_puppet_master_empire",
-    "title": "Ending: The Puppet-Master Empire",
+    "title": "Ending: Strings in Every Hall",
     "category": "climax_endings",
     "conditions": {
       "affinities": {
@@ -102,7 +102,7 @@
     "priority": 106,
     "cooldown": 1001,
     "repeatable": false,
-    "scene_goal": "Your lies now run the guild, the Order, and two rival dungeons; one final deception could make the surface world yours.",
+    "scene_goal": "Your lies sit in guild, Order, and rival cores. Pull every string, cut them all, or rule from the dark.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -130,12 +130,12 @@
       "items_absorbed": [
         "puppet_seal"
       ],
-      "events_summary_line": "The puppet-master's strings reached the guild, the Order, and beyond."
+      "events_summary_line": "The strings reached the guild, the Order, and two rival darks."
     }
   },
   {
     "storylet_id": "ending_ascendant_anomaly",
-    "title": "Ending: The Ascendant Anomaly",
+    "title": "Ending: The Door Above the Core",
     "category": "climax_endings",
     "conditions": {
       "affinities": {
@@ -147,7 +147,7 @@
     "priority": 109,
     "cooldown": 1002,
     "repeatable": false,
-    "scene_goal": "Chaos and arcane engineering have torn a door in reality above your core; step through, anchor it, or become it.",
+    "scene_goal": "A door tore open above your core. Cold light, no handle. Step through, anchor it, or become it.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -175,12 +175,12 @@
       "items_absorbed": [
         "anomaly_shard"
       ],
-      "events_summary_line": "A door tore open above the core, and reality held its breath."
+      "events_summary_line": "A door opened above the core. The light through it had no source."
     }
   },
   {
     "storylet_id": "ending_shattered_core_trickster_maze",
-    "title": "Ending: The Shattered Core / Trickster's Maze",
+    "title": "Ending: A Thousand Grinning Shards",
     "category": "climax_endings",
     "conditions": {
       "minThreat": 60,
@@ -189,7 +189,7 @@
     "priority": 112,
     "cooldown": 999,
     "repeatable": false,
-    "scene_goal": "Your core is cracking under everything you have become; scatter into a thousand trickster shards or hold together one last, impossible time.",
+    "scene_goal": "Cracks run through you like frost. Scatter into trickster shards, hold together, or become the maze.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -218,7 +218,7 @@
       "items_absorbed": [
         "core_shard"
       ],
-      "events_summary_line": "The core cracked, and every shard grinned like a maze."
+      "events_summary_line": "The core cracked. Every shard kept a different secret."
     }
   }
 ]

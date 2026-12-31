@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "the_generous_pit",
-    "title": "The Generous Pit",
+    "title": "The Pit Pays Interest",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -11,7 +11,7 @@
     "priority": 60,
     "cooldown": 4,
     "repeatable": true,
-    "scene_goal": "A pit trap keeps returning dropped coins with interest, and the intruder has started feeding it on purpose.",
+    "scene_goal": "The pit returns coins with interest. He now feeds it, eyes bright. Keep interest, swallow offering, spring it, or make it a wishing pit.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -40,12 +40,12 @@
       "items_absorbed": [
         "gold_coin"
       ],
-      "events_summary_line": "The pit trap paid interest until somebody got greedy."
+      "events_summary_line": "The pit paid interest until greed leaned too far over."
     }
   },
   {
     "storylet_id": "spikes_with_manners",
-    "title": "Spikes With Manners",
+    "title": "A Half-Second Late, Politely",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -59,7 +59,7 @@
     "priority": 63,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your spike trap triggers a half-second late, politely, and the intruder has noticed the courtesy.",
+    "scene_goal": "Spikes rise a half-second late, politely. He bows back. Fix timing, lean into courtesy, double them, or apologize with loot.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -86,12 +86,12 @@
         "polite_spikes"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The spike trap's manners became local legend."
+      "events_summary_line": "The spikes kept their manners. Word spread above."
     }
   },
   {
     "storylet_id": "the_mimic_wants_a_raise",
-    "title": "The Mimic Wants a Raise",
+    "title": "Better Bait, Sundays Off",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "minMonsters": 2,
@@ -102,7 +102,7 @@
     "priority": 66,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Your mimic has eaten three adventurers' lunches and now demands better bait and Sundays off.",
+    "scene_goal": "The mimic demands better bait and one day in seven unopened. Grant, call its bluff, upgrade bait, or promote it.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -129,12 +129,12 @@
         "mimic_negotiation"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The mimic negotiated Sundays off and better bait."
+      "events_summary_line": "The mimic won better bait and a day of rest."
     }
   },
   {
     "storylet_id": "riddle_of_the_locked_gate",
-    "title": "Riddle of the Locked Gate",
+    "title": "A Riddle, Answered With a Crowbar",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -144,7 +144,7 @@
     "priority": 69,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "The locked gate demands a riddle's answer, but the intruder is answering with a crowbar and great confidence.",
+    "scene_goal": "The gate demands a riddle's answer. He brings a crowbar. Honor the riddle, punish him, change it, or open for style.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -171,12 +171,12 @@
         "gate_riddle"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The locked gate's riddle met a crowbar, and both learned something."
+      "events_summary_line": "Riddle met crowbar. The gate kept its own counsel."
     }
   },
   {
     "storylet_id": "ambush_at_the_water_trough",
-    "title": "Ambush at the Water Trough",
+    "title": "An Ambush, Dissolving Into Lunch",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "minMonsters": 3,
@@ -187,7 +187,7 @@
     "priority": 72,
     "cooldown": 4,
     "repeatable": true,
-    "scene_goal": "Your goblins have ambushed a knight at the trough, but he is offering them sandwiches and the ambush is collapsing into a picnic.",
+    "scene_goal": "Goblins ambushed a knight; he offers sandwiches. Attack, allow the picnic, tax the food, or recruit him.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -214,12 +214,12 @@
         "goblin_picnic"
       ],
       "items_absorbed": [],
-      "events_summary_line": "An ambush dissolved into a picnic, to everyone's confusion."
+      "events_summary_line": "The ambush sat down to eat and forgot its orders."
     }
   },
   {
     "storylet_id": "the_floor_is_lava_adjacent",
-    "title": "The Floor Is Lava-Adjacent",
+    "title": "Hot Stone, Shifting Tiles",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -232,7 +232,7 @@
     "priority": 60,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "A heated floor puzzle has the intruder hopping between safe tiles that keep politely rearranging themselves.",
+    "scene_goal": "Heated tiles shift under his boots. He hops, swears, finds rhythm. Raise heat, cool it, shift faster, or reward him.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -259,12 +259,12 @@
         "lava_adjacent"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The heated floor taught an adventurer to dance."
+      "events_summary_line": "The hot floor taught a man to dance in armor."
     }
   },
   {
     "storylet_id": "poison_or_potion",
-    "title": "Poison or Potion",
+    "title": "Two Vials, One Truth",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -274,7 +274,7 @@
     "priority": 63,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Two identical vials sit on a pedestal, one healing, one hilarious; the intruder is asking your opinion, which is new.",
+    "scene_goal": "Two vials: one heals, one harms. He asks your advice. Tell truth, lie, swap them, or counsel neither.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -304,12 +304,12 @@
       "items_absorbed": [
         "mystery_vial"
       ],
-      "events_summary_line": "Two vials, one truth, and a dungeon with opinions."
+      "events_summary_line": "Two vials waited on the stone. So did your answer."
     }
   },
   {
     "storylet_id": "the_spiderweb_toll",
-    "title": "The Spiderweb Toll",
+    "title": "Toll, Payable in Buttons",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "minMonsters": 1,
@@ -321,7 +321,7 @@
     "priority": 66,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Your spider has webbed the corridor and is charging a toll in flies, secrets, or shiny buttons.",
+    "scene_goal": "Your spider charges corridor toll in flies, secrets, or buttons. Enforce, waive for the poor, raise it, or cut the web.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -350,12 +350,12 @@
       "items_absorbed": [
         "shiny_button"
       ],
-      "events_summary_line": "The spider's toll booth collected buttons and secrets."
+      "events_summary_line": "The spider collected buttons, flies, and one good secret."
     }
   },
   {
     "storylet_id": "dart_trap_symphony",
-    "title": "Dart Trap Symphony",
+    "title": "Darts, in Time",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "characterIds": [
@@ -368,7 +368,7 @@
     "priority": 69,
     "cooldown": 4,
     "repeatable": true,
-    "scene_goal": "Your dart traps fire in a rhythm the bard is transcribing; the intruder is dodging in time and enjoying it.",
+    "scene_goal": "Darts fire in rhythm; Lila transcribes, he dodges grinning. Change tempo, let it play, add finale, or charge admission.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -395,12 +395,12 @@
         "dart_symphony"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The dart traps played, and the bard took notes."
+      "events_summary_line": "The darts kept time. The bard kept the tune."
     }
   },
   {
     "storylet_id": "the_prisoners_bargain",
-    "title": "The Prisoner's Bargain",
+    "title": "A Map for an Open Door",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -411,7 +411,7 @@
     "priority": 72,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "A captured intruder in your prison offers a map to a rival dungeon in exchange for a door that opens outward.",
+    "scene_goal": "Your prisoner offers a rival's map for a door opening toward sky. Accept, demand more, release him marked, or keep him.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -438,12 +438,12 @@
       "items_absorbed": [
         "rival_dungeon_map"
       ],
-      "events_summary_line": "A prisoner traded a rival's map for an open door."
+      "events_summary_line": "A prisoner traded a rival's map for daylight."
     }
   },
   {
     "storylet_id": "gargoyle_statue_contest",
-    "title": "Gargoyle Statue Contest",
+    "title": "Neither Will Blink",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "minMonsters": 2,
@@ -455,7 +455,7 @@
     "priority": 60,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Your gargoyle and a very still intruder are locked in a staring contest neither will concede.",
+    "scene_goal": "Gargoyle and thief stare, neither blinking, torches burning down. Break it, let it run, judge it, or wake the gargoyle.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -482,12 +482,12 @@
         "statue_contest"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The gargoyle lost a staring contest to a statue-still thief."
+      "events_summary_line": "The staring contest outlasted two torches."
     }
   },
   {
     "storylet_id": "the_treasure_that_breathes",
-    "title": "The Treasure That Breathes",
+    "title": "The Gold Pile Breathes",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "characterIds": [
@@ -501,7 +501,7 @@
     "priority": 63,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "The vault's gold pile is rising and falling slowly, and Cassian has noticed before your mimic has.",
+    "scene_goal": "Vault gold rises and falls like sleep. Cassian reaches anyway. Wake the mimic, warn him, let him learn, or split it.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -530,12 +530,12 @@
       "items_absorbed": [
         "gold_pile"
       ],
-      "events_summary_line": "The treasure breathed, and Cassian reached anyway."
+      "events_summary_line": "The treasure breathed. Cassian reached anyway."
     }
   },
   {
     "storylet_id": "floodgate_diplomacy",
-    "title": "Floodgate Diplomacy",
+    "title": "Water, Waiting Behind Stone",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -547,7 +547,7 @@
     "priority": 66,
     "cooldown": 4,
     "repeatable": true,
-    "scene_goal": "A sluice puzzle can drown the corridor, water the fungal cavern, or give the intruder a very memorable bath.",
+    "scene_goal": "A sluice can drown the corridor, water fungi, or wash him clean of pride. Flood, water, bathe, or drain and deal.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -574,12 +574,12 @@
         "floodgate_choice"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The floodgate chose between drowning, gardening, and bathing."
+      "events_summary_line": "The floodgate chose between drowning, gardening, and shame."
     }
   },
   {
     "storylet_id": "the_alarm_that_cries_wolf",
-    "title": "The Alarm That Cries Wolf",
+    "title": "Bells That Cried at Rats",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "minTurn": 8,
@@ -591,7 +591,7 @@
     "priority": 69,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your alarm bells have rung so often at rats that the intruder now ignores them \u2014 including the real one.",
+    "scene_goal": "Bells cried at rats too often. He ignores the true alarm, ringing now. Retrain, exploit, silence, or add a second.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -618,12 +618,12 @@
         "alarm_ignored"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The alarm cried wolf once too often, then told the truth."
+      "events_summary_line": "The bells lied too often, then told the truth to deaf ears."
     }
   },
   {
     "storylet_id": "bridge_of_questionable_rope",
-    "title": "Bridge of Questionable Rope",
+    "title": "Rope, Rot, and a Long Drop",
     "category": "traps_puzzles_ambush",
     "conditions": {
       "roomKinds": [
@@ -635,7 +635,7 @@
     "priority": 72,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "A rope bridge sways over your deepest pit while the intruder negotiates with gravity out loud.",
+    "scene_goal": "A rotten rope bridge sways over your deepest pit. He bargains with gravity aloud. Cut, steady, toll, or shake it.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -663,7 +663,7 @@
         "rope_bridge"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Gravity won the negotiation at the rope bridge."
+      "events_summary_line": "Gravity kept its side of the bargain at the bridge."
     }
   }
 ]

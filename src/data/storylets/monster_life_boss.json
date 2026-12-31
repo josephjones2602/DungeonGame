@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "slime_first_words",
-    "title": "The Slime's First Words",
+    "title": "One Word, Chosen",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 1
@@ -9,7 +9,7 @@
     "priority": 52,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your oldest slime has learned one word and is using it on everyone; the word matters less than that it chose it.",
+    "scene_goal": "Your oldest slime learned one word and uses it on everyone. Teach a second, celebrate, ask its source, or keep it secret.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -36,12 +36,12 @@
         "slime_spoke"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The slime spoke its first word, and the dungeon listened."
+      "events_summary_line": "The slime spoke one word. The whole dungeon stopped to listen."
     }
   },
   {
     "storylet_id": "skeleton_dental_plan",
-    "title": "The Skeleton's Dental Plan",
+    "title": "The Jaw Keeps Falling",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 2
@@ -49,7 +49,7 @@
     "priority": 55,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Your skeleton's jaw keeps falling off mid-threat, undermining morale and menace in equal measure.",
+    "scene_goal": "Your skeleton's jaw falls mid-threat, clattering on stone. Fix it, feature it, order spares, or promote it anyway.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -76,12 +76,12 @@
         "skeleton_jaw"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The skeleton's jaw was fixed, and threats improved immediately."
+      "events_summary_line": "The jaw was wired shut. Threats improved at once."
     }
   },
   {
     "storylet_id": "boss_promotion_ceremony",
-    "title": "Boss Promotion Ceremony",
+    "title": "A Banner, Spelled Almost Right",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 4,
@@ -90,7 +90,7 @@
     "priority": 58,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "A monster has earned boss status and expects a ceremony; the other monsters have made a banner, spelled almost right.",
+    "scene_goal": "A new boss expects ceremony. The banner is spelled almost right. Hold the rite, promote quiet, test them, or let them choose.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -117,12 +117,12 @@
         "boss_promoted"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A boss was crowned under a banner spelled almost right."
+      "events_summary_line": "A boss was crowned under a banner with one letter wrong."
     }
   },
   {
     "storylet_id": "the_wraiths_day_off",
-    "title": "The Wraith's Day Off",
+    "title": "Thirty Nights Without Rest",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 3,
@@ -131,7 +131,7 @@
     "priority": 61,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Your wraith has haunted for thirty straight nights and is requesting one evening to simply drift and think.",
+    "scene_goal": "Your wraith haunted thirty nights straight and asks one evening to drift. Grant, refuse, haunt together, or hire a substitute.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -158,12 +158,12 @@
         "wraith_rest"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The wraith took a night off and came back spookier."
+      "events_summary_line": "The wraith took a night off and came back colder."
     }
   },
   {
     "storylet_id": "spore_priest_sermon",
-    "title": "The Spore Priest's Sermon",
+    "title": "Compost, Preached as Gospel",
     "category": "monster_life_boss",
     "conditions": {
       "affinities": {
@@ -174,7 +174,7 @@
     "priority": 64,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your spore priest is preaching compost theology to the goblins, and attendance is becoming mandatory.",
+    "scene_goal": "Your spore priest preaches compost to goblins; attendance hardens into duty. Endorse, limit, attend, or redirect the faith.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -201,12 +201,12 @@
         "spore_sermon"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Compost theology gained converts among the goblins."
+      "events_summary_line": "Compost theology took root among the goblins."
     }
   },
   {
     "storylet_id": "goblin_cooking_contest",
-    "title": "Goblin Cooking Contest",
+    "title": "Judging the Goblin Pot",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 3,
@@ -217,7 +217,7 @@
     "priority": 52,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "The goblins are holding a cooking contest with ingredients best left unexamined; you are the judge, somehow.",
+    "scene_goal": "Goblins cook with ingredients best unexamined. You must judge. Judge fair, ban the secret, eat nothing, or open a tavern.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -246,12 +246,12 @@
       "items_absorbed": [
         "mystery_stew"
       ],
-      "events_summary_line": "The goblin cooking contest produced one winner and several questions."
+      "events_summary_line": "One dish won. Several questions were buried with the leftovers."
     }
   },
   {
     "storylet_id": "the_mimics_identity_crisis",
-    "title": "The Mimic's Identity Crisis",
+    "title": "A Chest Too Long",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 2,
@@ -262,7 +262,7 @@
     "priority": 55,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Your mimic has been a treasure chest so long it has forgotten the other shapes and is quietly panicking.",
+    "scene_goal": "The mimic wore a chest so long it forgot other shapes. Teach forms, reassure it, retire it, or let it be a door.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -289,12 +289,12 @@
         "mimic_crisis"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The mimic remembered it could be a door, and wept with hinges."
+      "events_summary_line": "The mimic remembered doors and wept through its hinges."
     }
   },
   {
     "storylet_id": "spider_silk_economy",
-    "title": "Spider Silk Economy",
+    "title": "Silk Worth Silver Above",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 2,
@@ -303,7 +303,7 @@
     "priority": 58,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Your spider's silk is suddenly valuable to tailors above; a trade route could fund the dungeon or expose it.",
+    "scene_goal": "Tailors above pay silver for your spider's silk. Sell it, hide the trade, raise prices, or weave armor instead.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -332,12 +332,12 @@
       "items_absorbed": [
         "spider_silk"
       ],
-      "events_summary_line": "Spider silk funded the dungeon and worried the tailors."
+      "events_summary_line": "Spider silk bought lamp oil above and questions below."
     }
   },
   {
     "storylet_id": "the_skeletons_old_name",
-    "title": "The Skeleton's Old Name",
+    "title": "The Dent in the Skull",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 2,
@@ -346,7 +346,7 @@
     "priority": 61,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "A visitor recognizes your skeleton \u2014 by the dent in its skull \u2014 and says a name the bones clearly remember.",
+    "scene_goal": "A visitor knows your skeleton by its dented skull and says its name. Let them talk, hide it, ask the bones, or send her away.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -371,12 +371,12 @@
         "skeleton_named"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A visitor named the skeleton, and the bones stood straighter."
+      "events_summary_line": "Someone named the skeleton. The bones remembered being alive."
     }
   },
   {
     "storylet_id": "monster_talent_show",
-    "title": "Monster Talent Show",
+    "title": "Morale, Performed Badly",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 5
@@ -384,7 +384,7 @@
     "priority": 64,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Morale is low, so the monsters have organized a talent show; the wraith's interpretive haunting is the early favorite.",
+    "scene_goal": "Morale is low; monsters staged a talent show. The wraith leads early. Judge, cancel, join the act, or invite an audience.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -411,12 +411,12 @@
         "talent_show"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The talent show raised morale and lowered the wraith's dignity."
+      "events_summary_line": "The talent show raised morale and cost the wraith its dignity."
     }
   },
   {
     "storylet_id": "the_gargoyles_pigeons",
-    "title": "The Gargoyle's Pigeons",
+    "title": "Six Pigeons, All Named",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 1,
@@ -428,7 +428,7 @@
     "priority": 52,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Pigeons have nested on your gargoyle, who pretends to hate it and has named all six.",
+    "scene_goal": "Pigeons nest on your gargoyle, who named all six and denies it. Protect, evict, train messengers, or look away.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -455,12 +455,12 @@
         "gargoyle_pigeons"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The gargoyle named all six pigeons and denied everything."
+      "events_summary_line": "The gargoyle named six pigeons and denied it to everyone."
     }
   },
   {
     "storylet_id": "boss_wants_a_throne_room",
-    "title": "The Boss Wants a Throne Room",
+    "title": "A Moat, Indoors",
     "category": "monster_life_boss",
     "conditions": {
       "requiredTags": [
@@ -471,7 +471,7 @@
     "priority": 55,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Your promoted boss has drawn up throne-room plans in crayon, including a moat, indoors, for 'ambiance'.",
+    "scene_goal": "Your boss drew a throne room in crayon, indoor moat included. Build it, scale it down, refuse the moat, or put it to vote.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -498,12 +498,12 @@
         "boss_throne"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The boss got a throne room; the indoor moat was negotiated down."
+      "events_summary_line": "The boss got a throne. The indoor moat was argued down to a puddle."
     }
   },
   {
     "storylet_id": "the_slime_divides",
-    "title": "The Slime Divides",
+    "title": "One Slime, Now Two",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 2,
@@ -514,7 +514,7 @@
     "priority": 58,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your slime has split into two smaller slimes, both claiming seniority, both answering to the same name.",
+    "scene_goal": "Your slime split overnight. Both halves claim seniority and one name. Name both, let them settle, celebrate, or merge them.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -541,12 +541,12 @@
         "slime_divided"
       ],
       "items_absorbed": [],
-      "events_summary_line": "One slime became two, and seniority remains disputed."
+      "events_summary_line": "One slime became two. Seniority is still disputed."
     }
   },
   {
     "storylet_id": "monsters_on_strike",
-    "title": "Monsters on Strike",
+    "title": "Tools Down",
     "category": "monster_life_boss",
     "conditions": {
       "minMonsters": 6,
@@ -557,7 +557,7 @@
     "priority": 61,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "The monsters have downed tools over hazard pay, and Grubnak is arriving with a stamp and a smile.",
+    "scene_goal": "Monsters downed tools over pay and rations. Grubnak approaches, stamp ready. Meet demands, break it, bargain, or work yourself.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -584,12 +584,12 @@
         "monster_strike"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The monsters struck, and the dungeon learned to negotiate."
+      "events_summary_line": "The monsters struck. The dungeon learned what labor costs."
     }
   },
   {
     "storylet_id": "the_old_boss_retires",
-    "title": "The Old Boss Retires",
+    "title": "The Old Boss Asks for Moss",
     "category": "monster_life_boss",
     "conditions": {
       "requiredTags": [
@@ -600,7 +600,7 @@
     "priority": 64,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Your first boss, scarred and tired, asks to retire to the mossy ruins and tend the mushrooms.",
+    "scene_goal": "Your first boss, scarred and tired, asks to retire and tend mushrooms. Honor it, ask one last fight, make it teacher, or refuse.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -627,7 +627,7 @@
         "boss_retired"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The old boss retired to the moss and tended mushrooms."
+      "events_summary_line": "The old boss retired to the moss and tended quiet things."
     }
   }
 ]

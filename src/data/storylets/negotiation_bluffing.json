@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "tribute_or_teeth",
-    "title": "Tribute or Teeth",
+    "title": "Tribute, at Swordpoint",
     "category": "negotiation_bluffing",
     "conditions": {
       "minTurn": 3
@@ -9,7 +9,7 @@
     "priority": 58,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "An intruder offers tribute at swordpoint \u2014 theirs or yours is genuinely unclear; set the terms of your dungeon's economy.",
+    "scene_goal": "Tribute laid down, sword still drawn. Whose threat is it? Accept, demand double, refuse with warning, or give a receipt.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -36,12 +36,12 @@
       "items_absorbed": [
         "tribute_pouch"
       ],
-      "events_summary_line": "Tribute changed hands, and the dungeon issued a receipt."
+      "events_summary_line": "Tribute changed hands. Nobody lowered a weapon."
     }
   },
   {
     "storylet_id": "the_core_is_not_home",
-    "title": "The Core Is Not Home",
+    "title": "An Empty Ruin, Allegedly",
     "category": "negotiation_bluffing",
     "conditions": {
       "affinities": {
@@ -51,7 +51,7 @@
     "priority": 61,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "You pretend to be an empty ruin while an intruder talks to your walls about the 'legendary talking dungeon' they hope to meet.",
+    "scene_goal": "You play dead ruin while she seeks the legendary talking dungeon. Stay in character, break it, haunt politely, or leave a note.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -78,12 +78,12 @@
         "core_played_dumb"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The core played dumb, and the ruin got a five-star review."
+      "events_summary_line": "The core played dumb. She left disappointed in the legend."
     }
   },
   {
     "storylet_id": "bluffing_the_inquisitor",
-    "title": "Bluffing the Inquisitor",
+    "title": "The Knight-Shaped Scorch Mark",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -96,7 +96,7 @@
     "priority": 64,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Seraphine is asking pointed questions about the knight-shaped scorch mark; your answer will be entered into evidence.",
+    "scene_goal": "Seraphine asks about the knight-shaped scorch mark. It goes in her ledger. Confess, blame a rival, plant proof, or audit her.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -123,12 +123,12 @@
         "inquisitor_bluffed"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The inquisitor's questions met answers with trapdoors in them."
+      "events_summary_line": "Her questions met answers with trapdoors under them."
     }
   },
   {
     "storylet_id": "a_debt_in_fingers",
-    "title": "A Debt in Fingers",
+    "title": "What Sable Owes, and Why",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -139,7 +139,7 @@
     "priority": 67,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Sable confesses why she steals: her brother's debt, due soon, to people who collect creatively. Help, hire, or exploit.",
+    "scene_goal": "Sable steals for her brother's debt, owed to men who collect in fingers. Pay, hire her, lend at interest, or turn her away.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -164,12 +164,12 @@
         "sable_debt"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Sable's brother's debt became the dungeon's business."
+      "events_summary_line": "Sable's debt came due in your halls, and stayed."
     }
   },
   {
     "storylet_id": "the_goblin_union_local_404",
-    "title": "The Goblin Union, Local 404",
+    "title": "Local 404 Presents Terms",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -180,7 +180,7 @@
     "priority": 70,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Grubnak presents a contract: weekends, hazard pay, and a dental plan for skeletons, who need it most and least.",
+    "scene_goal": "Grubnak brings terms: rest days, hazard pay, jaw-wire for skeletons. Sign, haggle, refuse, or share the loot.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -207,12 +207,12 @@
         "goblin_union"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The monsters unionized, and morale ate better than the adventurers."
+      "events_summary_line": "The monsters organized. Rations improved before the ink dried."
     }
   },
   {
     "storylet_id": "ransom_for_a_plume",
-    "title": "Ransom for a Plume",
+    "title": "Bram's Plume, Caught Fast",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -225,7 +225,7 @@
     "priority": 58,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Bram's magnificent plume is stuck in your portcullis and he would rather negotiate than lose it or his dignity.",
+    "scene_goal": "Bram's plume is snagged in your portcullis. He would bargain before losing dignity. Free, ransom, keep, or trade it for a quest.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -252,12 +252,12 @@
       "items_absorbed": [
         "knight_plume"
       ],
-      "events_summary_line": "A knight ransomed his plume with a promise."
+      "events_summary_line": "A knight ransomed his plume with a promise and red ears."
     }
   },
   {
     "storylet_id": "the_mages_invoice",
-    "title": "The Mage's Invoice",
+    "title": "Orin's Bill, Itemized",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -270,7 +270,7 @@
     "priority": 61,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Orin has itemized your dungeon's inefficiencies and offers to fix three of them for a price that includes 'one small explosion, for science'.",
+    "scene_goal": "Orin itemized your faults and offers three fixes, one small explosion included. Hire, haggle, steal plans, or show him out.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -299,12 +299,12 @@
       "items_absorbed": [
         "rune_blueprint"
       ],
-      "events_summary_line": "Orin's invoice included one small explosion, for science."
+      "events_summary_line": "Orin's bill included one explosion, carefully itemized."
     }
   },
   {
     "storylet_id": "selling_the_map_back",
-    "title": "Selling the Map Back",
+    "title": "Wren Sells You Your Own Halls",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -315,7 +315,7 @@
     "priority": 64,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Wren offers to sell you her own map of your dungeon, including the parts she got wrong on purpose.",
+    "scene_goal": "Wren sells you her map of your halls, deliberate errors included. Buy, correct it free, feed false routes, or refuse.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -344,12 +344,12 @@
       "items_absorbed": [
         "guild_map"
       ],
-      "events_summary_line": "The dungeon bought its own map and found deliberate errors."
+      "events_summary_line": "The dungeon bought its own map and found the lies marked."
     }
   },
   {
     "storylet_id": "the_bards_exclusive",
-    "title": "The Bard's Exclusive",
+    "title": "Lila Wants the Only Song",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -360,7 +360,7 @@
     "priority": 67,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Lila wants exclusive rights to your legend and offers fame management, including a catchier name for your worst trap.",
+    "scene_goal": "Lila wants sole rights to your legend and a new name for your worst trap. Grant, auction, demand approval, or rename it yourself.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -387,12 +387,12 @@
         "bard_exclusive"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Lila secured exclusive rights and renamed the worst trap."
+      "events_summary_line": "Lila took the legend in hand and renamed the worst trap."
     }
   },
   {
     "storylet_id": "spore_trade_embargo",
-    "title": "Spore Trade Embargo",
+    "title": "Signed in Mycelium",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -405,7 +405,7 @@
     "priority": 70,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Mirela proposes a spore-trading partnership, but her society wants exclusivity and your fungi have opinions.",
+    "scene_goal": "Mirela offers spore trade; her society wants exclusivity, your fungi object. Sign, stay open, demand more, or consult fungi.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -434,12 +434,12 @@
       "items_absorbed": [
         "rare_reagent"
       ],
-      "events_summary_line": "A spore partnership was signed in triplicate and mycelium."
+      "events_summary_line": "The spore bargain was signed in ink and living thread."
     }
   },
   {
     "storylet_id": "the_choirs_gift",
-    "title": "The Choir's Gift",
+    "title": "A Gift, Hook Polished",
     "category": "negotiation_bluffing",
     "conditions": {
       "characterIds": [
@@ -450,7 +450,7 @@
     "priority": 58,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Vesper offers a forbidden blueprint wrapped in silk; the hook inside it is polished to a mirror shine.",
+    "scene_goal": "Vesper offers a forbidden blueprint in silk, hook polished bright. Accept, inspect the hook, refuse politely, or counter-gift.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -479,12 +479,12 @@
       "items_absorbed": [
         "forbidden_blueprint"
       ],
-      "events_summary_line": "The Choir's gift arrived with its hook polished bright."
+      "events_summary_line": "The Choir's gift arrived silk-wrapped, hook bright."
     }
   },
   {
     "storylet_id": "hostage_exchange_at_dawn",
-    "title": "Hostage Exchange at Dawn",
+    "title": "Exchange at Dawn",
     "category": "negotiation_bluffing",
     "conditions": {
       "requiredTags": [
@@ -495,7 +495,7 @@
     "priority": 61,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "The guild holds your captured goblin; you hold their scout's map case and pride. Dawn, neutral corridor, no funny business.",
+    "scene_goal": "Guild holds your goblin; you hold their scout's map case and pride. Dawn exchange: honor, ambush, raise price, or free both.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -520,12 +520,12 @@
         "hostage_exchange"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A dawn exchange traded a goblin for a map case and pride."
+      "events_summary_line": "At dawn, a goblin walked one way and pride the other."
     }
   },
   {
     "storylet_id": "the_toll_of_three_truths",
-    "title": "The Toll of Three Truths",
+    "title": "Three Truths at the Gate",
     "category": "negotiation_bluffing",
     "conditions": {
       "roomKinds": [
@@ -538,7 +538,7 @@
     "priority": 64,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Your gate demands three true statements from the intruder, and the third one is clearly going to hurt.",
+    "scene_goal": "Gate toll: three truths. Two cheap ones paid. The third will hurt. Collect, waive, trade truth, or close the gate.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -565,12 +565,12 @@
         "three_truths"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Three truths paid the toll, and the third one hurt."
+      "events_summary_line": "Three truths paid the toll. The third left a mark."
     }
   },
   {
     "storylet_id": "mercy_with_a_receipt",
-    "title": "Mercy, With a Receipt",
+    "title": "Mercy, Witnessed",
     "category": "negotiation_bluffing",
     "conditions": {
       "minKills": 1
@@ -578,7 +578,7 @@
     "priority": 67,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "A defeated intruder begs mercy and offers to spread word of your restraint \u2014 or your cruelty, depending on the next minute.",
+    "scene_goal": "A beaten intruder begs life, offering word of your restraint or cruelty. Spare loudly, spare secretly, make example, or recruit.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -603,12 +603,12 @@
         "merciful_core"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Mercy was granted, receipted, and advertised."
+      "events_summary_line": "Mercy was granted where the village would hear of it."
     }
   },
   {
     "storylet_id": "the_fake_core_gambit",
-    "title": "The Fake Core Gambit",
+    "title": "He Killed You, Triumphantly",
     "category": "negotiation_bluffing",
     "conditions": {
       "affinities": {
@@ -621,7 +621,7 @@
     "priority": 70,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "You have built a decoy core of crystal and confidence; an intruder is about to 'destroy' you triumphantly.",
+    "scene_goal": "Your decoy core glows. He raises his sword to kill you triumphantly. Let him win, reveal it, burst it, or charge for portraits.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -650,7 +650,7 @@
       "items_absorbed": [
         "decoy_crystal"
       ],
-      "events_summary_line": "An adventurer destroyed the fake core and posed for a portrait."
+      "events_summary_line": "He slew the false core and posed over the shards."
     }
   }
 ]

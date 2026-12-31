@@ -657,7 +657,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const result = recordInteraction(state.avatar, biome, amount);
     state.avatar = result.state;
     if (result.evolved) {
-      const message = `The wisp changes: it is a ${state.avatar.formName} now. The dungeon is teaching it what to be.`;
+      const message = `The wisp changes. It is a ${state.avatar.formName} now, and it does not blink first anymore.`;
       pushEvent('avatar_evolved', message, state.coreRoomId, { form: state.avatar.form });
       log(state, message, 'narrative');
       storyletDue = true;
@@ -689,7 +689,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const message = `The surface names the dungeon: ${def.epithet}. ${def.blurb}`;
       pushEvent('title_earned', message, ENTRANCE_ROOM_ID, { titleId: id });
       log(state, message, 'narrative');
-      postVillageNotice(`Notice: the dungeon below is now called ${def.epithet}. Act accordingly.`);
+      postVillageNotice(
+        `Notice: the dungeon below is now called ${def.epithet}. Price your rooms accordingly.`,
+      );
       storyletDue = true;
     }
     for (const id of evaluateAchievements(state.titles, d, state.time)) {
@@ -896,12 +898,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     );
     if (deadMate) state.nemesis = recordGrudge(state.nemesis, 'the_dungeon');
     const message =
-      `${survivor.name} escapes — and remembers. The village starts calling them ` +
-      `${state.nemesis.name} ${state.nemesis.title}. They will be back.`;
+      `${survivor.name} escapes, bleeding and memorizing. The village starts calling them ` +
+      `${state.nemesis.name} ${state.nemesis.title}. The innkeeper keeps their room. They will be back.`;
     pushEvent('nemesis_created', message, ENTRANCE_ROOM_ID, { name: state.nemesis.name });
     log(state, message, 'narrative');
     postVillageNotice(
-      `Warning: ${state.nemesis.name} ${state.nemesis.title} survived the dungeon and swears to return.`,
+      `Warning: ${state.nemesis.name} ${state.nemesis.title} survived, and swore an oath at the inn. Oaths here get kept.`,
     );
     storyletDue = true;
   }
@@ -927,12 +929,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             : '';
     const message =
       outcome === 'killed'
-        ? `${nemesis.name} ${nemesis.title} dies in the dungeon they could not leave alone.`
+        ? `${nemesis.name} ${nemesis.title} dies in the dungeon they could not leave alone. The inn finally rents the room.`
         : outcome === 'converted'
-          ? `${nemesis.name} ${nemesis.title} stops fighting the dungeon and joins it. "${line}"`
+          ? `${nemesis.name} ${nemesis.title} stops fighting the dungeon and joins it. The village updates the board, slowly. "${line}"`
           : outcome === 'champion'
-            ? `${nemesis.name} ${nemesis.title} becomes the Concord's champion against the dungeon. "${line}"`
-            : `${nemesis.name} ${nemesis.title} escapes again (raid ${state.nemesis.raids}). "${line}"`;
+            ? `${nemesis.name} ${nemesis.title} takes the Concord's coin and title: champion against the dungeon. Personal, now with a seal. "${line}"`
+            : `${nemesis.name} ${nemesis.title} escapes again (raid ${state.nemesis.raids}), carrying names out like loot. "${line}"`;
     pushEvent('nemesis_outcome', message, ENTRANCE_ROOM_ID, { outcome });
     log(state, message, 'narrative');
     postVillageNotice(`Notice: ${nemesis.name} ${nemesis.title} — ${outcome}.`);
@@ -996,12 +998,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.possessionAvailable = false;
     const message =
       reason === 'boss_dead'
-        ? `The boss falls and the Core is thrown back into the stone. Possession ends.`
+        ? `The boss falls. The Core is thrown back into cold stone. Possession ends.`
         : reason === 'party_dead'
-          ? `The locked-in party is dead. ${boss?.name ?? 'The boss'} shakes off the Core's grip, pleased.`
+          ? `The locked-in party is dead. ${boss?.name ?? 'The boss'} shakes off the Core's grip and settles, pleased and fed.`
           : reason === 'timeout'
-            ? `The Core drifts; ${boss?.name ?? 'the boss'} fights on alone.`
-            : `The Core releases ${boss?.name ?? 'the boss'} to its own instincts.`;
+            ? `The Core drifts loose. ${boss?.name ?? 'The boss'} fights on alone, and does not miss it.`
+            : `The Core lets go. ${boss?.name ?? 'The boss'} returns to its own instincts, which were never gentle.`;
     pushEvent('possession_ended', message, state.coreRoomId, { reason });
     log(state, message, 'event');
     refreshPossessionAvailability();
@@ -1332,11 +1334,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     state.mode = 'dungeon';
     const message =
-      `${adv.name} cracks the core and walks out rich in story. ` +
-      `Victories: ${state.adventurerMeta.victories}. The dungeon, embarrassed, reforms.`;
+      `${adv.name} cracks the core and walks out bleeding, rich in story. ` +
+      `Victories: ${state.adventurerMeta.victories}. The dungeon reforms in the dark, and remembers the face.`;
     pushEvent('adventurer_victory', message, state.coreRoomId);
     log(state, message, 'ending');
-    postVillageNotice(`Notice: ${adv.name} beat the dungeon. Drinks are on the hill.`);
+    postVillageNotice(
+      `Notice: ${adv.name} beat the dungeon and lived. Drinks are on the hill. The innkeeper is doing arithmetic.`,
+    );
     // The core reforms for dungeon play; the raid was a raid, not an ending.
     state.coreHp = Math.max(state.coreHp, Math.ceil(state.coreMaxHp / 2));
   }
@@ -1365,7 +1369,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         room.trapCooldownUntil = Math.min(room.trapCooldownUntil, state.time);
         log(
           state,
-          `Somewhere, traps re-arm themselves in ${room.name}. The dungeon is awake.`,
+          `Somewhere in ${room.name}, traps re-arm with small iron clicks. The dungeon is awake.`,
           'event',
         );
       }
@@ -1375,14 +1379,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       log(
         state,
-        'The dungeon whispers orders. Its monsters turn, as one, toward the intruder.',
+        'The dungeon whispers. Every monster turns, as one, toward the intruder. The torch notices first.',
         'event',
       );
     } else if (advRoom && advRoom.kind !== 'entrance') {
       const kind: TerrainKind =
         advRoom.kind === 'fungal_cavern' ? 'spores' : state.dungeonLevel >= 3 ? 'fire' : 'oil';
       seedTerrainInRoom(advRoom, kind, 1, { x: Math.round(adv.x), z: Math.round(adv.z) });
-      log(state, `The floor of ${advRoom.name} changes its mind (${kind}).`, 'event');
+      log(
+        state,
+        `The floor of ${advRoom.name} changes its mind (${kind}). Stone is allowed.`,
+        'event',
+      );
     }
   }
 
@@ -1452,11 +1460,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         state.contractsCompleted += 1;
         gainReputation('contract_complete');
         const message =
-          `Contract fulfilled: ${next.title}. The Concord pays ${next.rewardDp} DP ` +
-          'and stamps the ledger with something almost like respect.';
+          `Contract fulfilled: ${next.title}. The Concord pays ${next.rewardDp} DP, counted twice, ` +
+          'and stamps the ledger. From that office, a stamp is almost respect.';
         pushEvent('contract_complete', message, ENTRANCE_ROOM_ID, { contractId: next.id });
         log(state, message, 'system');
-        postVillageNotice(`Contract fulfilled: ${next.title}. The Concord pays its debts.`);
+        postVillageNotice(
+          `Contract fulfilled: ${next.title}. The Concord pays. It always pays. That is the threat and the comfort.`,
+        );
         refreshVillage();
         storyletDue = true;
       }
@@ -1563,7 +1573,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       log(
         state,
-        `Rival raid! ${raiders} servants of a neighboring core pour through a breach in ${breach.name}.`,
+        `Rival raid. ${raiders} servants of a neighboring core pour through the breach in ${breach.name}, hungry and uninvited.`,
         'combat',
       );
     } else if (kind === 'earthquake') {
@@ -1583,16 +1593,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           room.discovery = room.discovery ?? 'minerals';
           log(
             state,
-            `The earthquake cracks ${room.name} open — minerals glint in the wound.`,
+            `The earthquake cracks ${room.name} open. Minerals glint in the wound like teeth.`,
             'event',
           );
         } else {
           room.traps = Math.max(0, room.traps - 1);
-          log(state, `The earthquake shakes ${room.name}; dust, rubble, one trap fewer.`, 'event');
+          log(
+            state,
+            `The earthquake shakes ${room.name}: dust, rubble, one trap fewer. The hill clears its throat.`,
+            'event',
+          );
         }
         pushEvent('earthquake', `Earthquake in ${room.name}.`, room.id);
       }
-      if (affected === 0) log(state, 'The hill shudders, but the dungeon holds.', 'event');
+      if (affected === 0)
+        log(state, 'The hill shudders. Cups rattle in the inn. The dungeon holds.', 'event');
     } else if (kind === 'festival') {
       state.festivalUntil = state.time + def.durationSeconds;
       festivalPostponements = 0;
@@ -1605,7 +1620,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       gainReputation('festival_hosted');
       log(
         state,
-        `Surface festival! ${tourists} tourists queue at the threshold, tolls in hand.`,
+        `Surface festival. ${tourists} tourists queue at the threshold, tolls in hand, children on shoulders. The innkeeper smiles with all her teeth.`,
         'event',
       );
     } else if (kind === 'merchant') {
@@ -1624,7 +1639,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       gainReputation('pilgrim_hosted');
       log(
         state,
-        `${count} pilgrims descend to contemplate the core. They leave offerings.`,
+        `${count} pilgrims descend to contemplate the core. They leave offerings, and take nothing. The monsters watch, confused.`,
         'event',
       );
     } else if (kind === 'mana_storm') {
@@ -1632,7 +1647,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.mana += 15;
       log(
         state,
-        'A mana storm breaks over the hill: the dungeon glows twice as bright, and parties will notice.',
+        'A mana storm breaks over the hill. The dungeon glows twice as bright. Every party for miles will notice, and some will come.',
         'event',
       );
     }
@@ -1763,7 +1778,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         };
         log(
           state,
-          `${state.village.name} looks at the sky and postpones the festival. Sensible people.`,
+          `${state.village.name} looks at the sky and postpones the festival. The innkeeper keeps the deposits. Sensible people.`,
           'event',
         );
         due = null;
@@ -1835,7 +1850,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.pacing = onDiscovered(state.pacing, state.time);
       addMemoryTag(state, 'dungeon_discovered');
       const message =
-        'The dungeon is discovered: 67 mana spent, and the surface has found the hill. Parties will come now.';
+        'The dungeon is discovered: 67 mana spent, and the surface has found the hill. Word travels. Parties will come now, with debts and torches.';
       pushEvent('dungeon_discovered', message, ENTRANCE_ROOM_ID, {
         manaSpentTotal: Math.round(after),
       });
@@ -1885,7 +1900,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     state.dungeonLevel = level;
     const message =
-      `The dungeon deepens to level ${level}. The surface re-grades it: ` +
+      `The dungeon deepens to level ${level}. Above, a clerk re-grades it in red ink: ` +
       `parties will now arrive at threat level ${level} (${threatScaling(level).gear}).`;
     pushEvent('dungeon_level_up', message, state.coreRoomId, { dungeonLevel: level });
     log(state, message, 'system');
@@ -1948,8 +1963,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     addMemoryTag(state, `guild_breach_${ruleId}`);
     if (!hadWarning) {
       const message =
-        `${GUILD_NAME} formally warns the dungeon: "${title}" broken — ${detail} ` +
-        'Once is an education. Twice is a decision.';
+        `${GUILD_NAME} formally warns the dungeon: "${title}" broken — ${detail} Maud's seal, Maud's hand. ` +
+        'Once is an education. Twice is a decision. She does not write that part. She does not have to.';
       pushEvent('guild_warning', message, ENTRANCE_ROOM_ID, { ruleId });
       log(state, message, 'system');
       fireStoryBeat(state, 'first_warning');
@@ -1965,13 +1980,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     } else if (state.guild.enforcementActive) {
       log(
         state,
-        'The enforcement team is already in the dungeon. The Concord takes notes.',
+        'The enforcement team is already in the dungeon. Above them, the Concord takes notes and sharpens pencils.',
         'system',
       );
     } else {
       log(
         state,
-        `The Concord is still regrouping; enforcement cannot return for ${Math.ceil(enforcementCooldownUntil - state.time)}s. This breach is filed, not forgotten.`,
+        `The Concord is still regrouping; enforcement cannot return for ${Math.ceil(enforcementCooldownUntil - state.time)}s. This breach is filed. Filed things in Maud's office do not get forgotten. They get scheduled.`,
         'system',
       );
     }
@@ -2553,8 +2568,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       member.path = [];
       member.fear = clamp(member.fear + 30, 0, 100);
       member.emotionalState = 'terrified';
-      log(state, `${member.name}'s party is broken; they flee for the entrance!`, 'event');
-      pushEvent('fleeing', `${member.name} flees with the broken party.`, member.roomId);
+      log(
+        state,
+        `${member.name}'s party breaks. Boots, dropped torches, running for the entrance!`,
+        'event',
+      );
+      pushEvent(
+        'fleeing',
+        `${member.name} flees with the broken party, not looking back. Looking back is how you fall.`,
+        member.roomId,
+      );
       noteFleeing(member);
     }
   }
@@ -2579,9 +2602,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     enforcementCooldownUntil = state.time + GUILD_TUNING.enforcementCooldownSeconds;
     addMemoryTag(state, 'enforcement_repelled');
     const message = mercyWithdrawal
-      ? "The Concord enforcement team withdraws under the dungeon's mercy. " +
-        'Counted as repelled; no reputation hit. Maud will hear of this.'
-      : 'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. ' +
+      ? "The Concord enforcement team withdraws, alive, under the dungeon's mercy. " +
+        'Counted as repelled; no reputation hit. Maud will hear of this. Maud hears of everything; this, she will underline.'
+      : 'The Concord enforcement team is repelled. The stone keeps their gear. Salvage: +40 mana, +25 DP. ' +
         `Guild reputation falls to ${state.reputation}; threat rises. ` +
         `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
     pushEvent('guild_enforcement_repelled', message, ENTRANCE_ROOM_ID, {
@@ -2615,8 +2638,16 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.deedStats.sparedParties += 1;
     }
     if (intruder.isVisitor) {
-      log(state, `${intruder.name} leaves happy, telling everyone.`, 'event');
-      pushEvent('intruder_left', `${intruder.name} leaves happy.`, intruder.roomId);
+      log(
+        state,
+        `${intruder.name} leaves happy, telling everyone. The innkeeper charges for the story's first hearing.`,
+        'event',
+      );
+      pushEvent(
+        'intruder_left',
+        `${intruder.name} leaves happy, unbitten, already exaggerating.`,
+        intruder.roomId,
+      );
       refreshRoomLocks();
       return;
     }
@@ -2643,7 +2674,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.infamy += 2;
     state.threat = clamp(state.threat + 3, 0, 100);
     if (rng() < 0.6) addMemoryTag(state, 'survivor_told_tales');
-    log(state, `${intruder.name} ${reason}. Tales will spread above.`, 'event');
+    log(
+      state,
+      `${intruder.name} ${reason}. By supper, the tale will have grown teeth of its own.`,
+      'event',
+    );
     pushEvent('intruder_left', `${intruder.name} ${reason}.`, intruder.roomId);
     refreshRoomLocks();
     storyletDue = true;
@@ -2666,8 +2701,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // boss room. The stair is never left unguarded for long.
       bossRespawnAt.set(monster.id, state.time + FLOOR_BOSS_RESPAWN_SECONDS);
       const message =
-        `${monster.name}, guardian of the stair, is slain (${cause})! The boss room ` +
-        `holds its breath: the guardian will reform in ${FLOOR_BOSS_RESPAWN_SECONDS}s ` +
+        `${monster.name}, guardian of the stair, is slain (${cause}). The boss room ` +
+        `holds its breath. Stone remembers the shape: the guardian will reform in ${FLOOR_BOSS_RESPAWN_SECONDS}s ` +
         `at a cost of ${FLOOR_BOSS_RESPAWN_MANA} mana / ${FLOOR_BOSS_RESPAWN_DP} DP.`;
       pushEvent('floor_boss_slain', message, monster.roomId, { monsterId: monster.id });
       log(state, message, 'combat');
@@ -2687,10 +2722,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
     }
     if (monster.faction === 'rival') {
-      log(state, `${monster.name} (${cause}) crumbles — the rival core loses a servant.`, 'combat');
+      log(
+        state,
+        `${monster.name} (${cause}) crumbles. Somewhere, a rival core feels the loss like a pulled tooth.`,
+        'combat',
+      );
       pushEvent('rival_slain', `${monster.name} is destroyed.`, monster.roomId);
     } else {
-      log(state, `${monster.name} has fallen (${cause}). The dungeon mourns, briefly.`, 'combat');
+      log(
+        state,
+        `${monster.name} has fallen (${cause}). The dungeon mourns the way stone mourns: briefly, and forever.`,
+        'combat',
+      );
       pushEvent('monster_slain', `${monster.name} has fallen.`, monster.roomId);
       addMemoryTag(state, 'monster_mourned');
     }
@@ -2739,7 +2782,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       } else {
         log(
           state,
-          `${intruder.name} is unmoved and unharmed. The brass key at her throat glows, briefly.`,
+          `${intruder.name} does not flinch. The brass key at her throat glows, briefly. "Noted," the glow says.`,
           'system',
         );
       }
@@ -2807,7 +2850,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.stats.bossPromotions += 1;
     gainAffinity(state, 'Dungeon_Ecology', 5);
     addMemoryTag(state, 'boss_risen');
-    log(state, `${monster.name} evolves into a boss! The den erupts in tiny cheers.`, 'event');
+    log(
+      state,
+      `${monster.name} evolves into a boss. The den goes quiet first. Then the small cheers, like rain on stone.`,
+      'event',
+    );
     pushEvent('boss_promoted', `${monster.name} evolves into a boss!`, monster.roomId);
     storyletDue = true;
   }
@@ -3470,7 +3517,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         kind: 'trap_kit',
         label: 'Night Trap Kits',
         strength: 1,
-        reason: 'Dark parties pack for the traps they expect in the dark.',
+        reason: 'Dark parties pack for traps, and for witnesses. Mostly traps.',
       });
     }
     const roles = composePartyRoles(partySize, threatLevel, countermeasures);
@@ -3496,7 +3543,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (countermeasures.length > 0) {
       log(
         state,
-        `They came prepared: ${countermeasures.map((c) => c.label).join(', ')}. ` +
+        `They came prepared, and paid guild prices for it: ${countermeasures.map((c) => c.label).join(', ')}. ` +
           countermeasures[0].reason,
         'event',
       );
@@ -3510,10 +3557,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (resAtLeast('threshold_entrance', 'attuned') && rng() < 0.5) tollDp += 5;
     if (tollDp > 0) {
       collectToll(tollDp);
-      log(state, `The threshold collects its due: +${tollDp} DP in tolls.`, 'event');
+      log(state, `The threshold collects its due, coin by coin: +${tollDp} DP in tolls.`, 'event');
       pushEvent(
         'resonance_verb',
-        `The gatekeeper collects +${tollDp} DP in tolls.`,
+        `The gatekeeper collects +${tollDp} DP in tolls and does not say thank you.`,
         ENTRANCE_ROOM_ID,
       );
     }
@@ -3528,7 +3575,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state,
       `${partyName} (threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}) ` +
         `descends from ${state.village.name}, led by ${leader.name}.` +
-        (isDark ? ' They did not knock. Dark party — prepared, quiet, wrong.' : ''),
+        (isDark
+          ? ' They did not knock. Dark party: prepared, quiet, wrong in a way the watchtower will write down.'
+          : ''),
       'event',
     );
     refreshRoomLocks();
@@ -3571,7 +3620,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         kind: 'trap_kit',
         label: 'Nemesis Trap Kit',
         strength: 2,
-        reason: `${nemesis.name} remembers the traps personally.`,
+        reason: `${nemesis.name} remembers the traps personally. Names them in the dark.`,
       });
     }
     if (
@@ -3582,7 +3631,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         kind: 'spore_mask',
         label: 'Nemesis Spore Mask',
         strength: 2,
-        reason: `${nemesis.name} breathes through waxed cloth now.`,
+        reason: `${nemesis.name} breathes through waxed cloth now. Lessons, worn on the face.`,
       });
     }
     const roles = composePartyRoles(partySize, Math.max(threatLevel, 3), countermeasures);
@@ -3646,7 +3695,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     pushEvent('nemesis_raid', message, ENTRANCE_ROOM_ID, { partyId, champion });
     log(state, message, 'narrative');
     postVillageNotice(
-      `Warning: ${nemesis.name} ${nemesis.title} has come back down the hill. Lock the good silver.`,
+      `Warning: ${nemesis.name} ${nemesis.title} has come back down the hill. Lock the good silver. Open the inn ledger.`,
     );
     refreshRoomLocks();
     storyletDue = true;
@@ -3688,7 +3737,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.guild.inspectorPresent = true;
     inspectorPhase = 'arriving';
     inspectorDeliverAt = state.time + 20;
-    const message = `${INSPECTOR_NAME} of ${GUILD_NAME} arrives at the entrance, alone, ledger in hand.`;
+    const message = `${INSPECTOR_NAME} of ${GUILD_NAME} arrives at the entrance alone, ledger chained at her waist. The village goes quiet in the right places.`;
     pushEvent('guild_inspector', message, ENTRANCE_ROOM_ID, { partyId });
     refreshRoomLocks();
     log(state, message, 'system');
@@ -3711,7 +3760,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         inspector.goal = 'explore';
         inspector.path = [];
         const lines = GUILD_RULES.map((r) => `${r.title}: ${r.text}`).join(' ');
-        const message = `${INSPECTOR_NAME} lays out the rules of ${GUILD_NAME}. ${lines}`;
+        const message = `${INSPECTOR_NAME} reads the rules of ${GUILD_NAME} to the stone, slowly, like a sentence. ${lines}`;
         pushEvent('guild_rules', message, inspector.roomId);
         log(state, message, 'narrative');
         state.narrativeFeed.push({
@@ -3719,11 +3768,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           time: state.time,
           storyletId: 'guild_inspection',
           title: 'The Inspector Calls',
-          narration: `${INSPECTOR_NAME} reads the Concord's rules aloud to the stone.`,
+          narration: `${INSPECTOR_NAME} reads the Concord's rules aloud to the stone. The stone, wisely, does not interrupt.`,
           dialogue: [
             {
               speakerName: INSPECTOR_NAME,
-              text: 'The way stays open. The fleeing go free. Envoys are sacred. Tolls stay fair. The dead are not used. Break one and we warn you; break another and Captain Brandt comes to unmake you.',
+              text: 'The way stays open. The fleeing go free. Envoys are sacred. Tolls stay fair. The dead are not used. Break one, and I warn you. Break another, and Captain Brandt comes to unmake you. I would rather file you than bury you.',
               emotionalState: 'wary',
             },
           ],
@@ -3751,7 +3800,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       inspector.path = bfsPath(inspector.roomId, ENTRANCE_ROOM_ID);
       log(
         state,
-        `${INSPECTOR_NAME} closes the ledger and leaves. The dungeon is registered.`,
+        `${INSPECTOR_NAME} closes the ledger. The sound carries. The dungeon is registered now, which is protection and a leash.`,
         'system',
       );
     } else if (inspectorPhase === 'leaving') {
@@ -3766,10 +3815,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         inspectorPhase = 'done';
         pushEvent(
           'guild_inspector_left',
-          `${INSPECTOR_NAME} departs into the daylight.`,
+          `${INSPECTOR_NAME} departs into the daylight, unhurried. Nobody on the path meets her eye.`,
           ENTRANCE_ROOM_ID,
         );
-        log(state, `${INSPECTOR_NAME} departs into the daylight.`, 'system');
+        log(
+          state,
+          `${INSPECTOR_NAME} departs into the daylight, unhurried. Nobody on the path meets her eye.`,
+          'system',
+        );
       }
     }
   }
@@ -3977,7 +4030,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       intruder.path = [];
       if (newGoal === 'flee') {
         intruder.emotionalState = 'terrified';
-        log(state, `${intruder.name} breaks and flees for the entrance!`, 'event');
+        log(
+          state,
+          `${intruder.name} breaks and runs for the entrance, torch dropped, dignity optional!`,
+          'event',
+        );
         pushEvent('fleeing', `${intruder.name} flees for the entrance.`, intruder.roomId);
         noteFleeing(intruder);
       }
@@ -4045,7 +4102,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       intruder.emotionalState = 'greedy';
       state.infamy += 1;
       addMemoryTag(state, 'vault_looted');
-      log(state, `${intruder.name} stuffs their pockets in ${currentRoom.name} and runs!`, 'event');
+      log(
+        state,
+        `${intruder.name} stuffs their pockets in ${currentRoom.name} and runs, coins singing against their ribs!`,
+        'event',
+      );
       pushEvent(
         'loot_stolen',
         `${intruder.name} loots ${currentRoom.name} and flees.`,
@@ -4077,7 +4138,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       if (!mercy && gate.mode === 'tolled' && state.time < gate.until && !intruder.isInspector) {
         collectToll(4);
-        log(state, `${intruder.name} pays the gatekeeper's toll to leave: +4 DP.`, 'event');
+        log(
+          state,
+          `${intruder.name} pays the gatekeeper's toll to leave, hands shaking: +4 DP.`,
+          'event',
+        );
       }
       repelIntruder(
         intruder,
@@ -4453,10 +4518,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       gate.until = 0;
       pushEvent(
         'resonance_verb',
-        'The gatekeeper relents; the entrance stands open again.',
+        'The gatekeeper relents. Iron sighs. The entrance stands open again.',
         ENTRANCE_ROOM_ID,
       );
-      log(state, 'The gatekeeper relents; the entrance stands open again.', 'system');
+      log(state, 'The gatekeeper relents. Iron sighs. The entrance stands open again.', 'system');
     }
     if (bandAtLeast(fungalResonance(), 'obsessed')) {
       state.resonance.mycelialSightUntil = Math.max(
@@ -4503,7 +4568,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         intruder.fear = clamp(intruder.fear + 0.1 * dt, 0, 100);
       }
       if (stepCount % 100 === 0 && aliveIntruders().length > 0) {
-        log(state, 'Somewhere, an intruder looks up at the ceiling. They all do, now.', 'event');
+        log(
+          state,
+          'Somewhere, an intruder looks up at the ceiling. They all do, now. Necks remember.',
+          'event',
+        );
       }
     }
     if (!aliveIntruders().some((i) => i.roomId === state.coreRoomId && !i.isInspector)) {
@@ -4587,8 +4656,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const offset = offsetFor(boss.id);
       boss.pos = { x: home.x + offset.x, z: home.z + offset.z };
       const message =
-        `${boss.name} reforms in ${home.name}, knitting itself back together ` +
-        `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} DP). The stair is guarded again.`;
+        `${boss.name} reforms in ${home.name}, stone knitting to stone, patient as debt ` +
+        `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} DP). The stair is guarded again. It always is, eventually.`;
       pushEvent('floor_boss_reformed', message, home.id, { monsterId: boss.id });
       log(state, message, 'event');
       storyletDue = true;
@@ -4622,7 +4691,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           if (neighbours.length > 0) {
             const dest = neighbours[Math.floor(rng() * neighbours.length)];
             monster.homeRoomId = dest.id;
-            log(state, `${monster.name} wanders off hungry toward ${dest.name}.`, 'event');
+            log(
+              state,
+              `${monster.name} wanders off hungry toward ${dest.name}, nose first, dignity later.`,
+              'event',
+            );
           }
         }
         gainMonsterXp(monster, xpForSurvival(1));
@@ -6080,14 +6153,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             const cooling = manipulateCooldown(`whisper_${intruder.id}`, 8);
             if (cooling) return fail(cooling);
             if (intruder.isInspector) {
-              const message = `You whisper to ${intruder.name}. She makes a note. "Noted," she says, "in ink."`;
+              const message = `You whisper to ${intruder.name}. She makes a note without looking up. "Noted," she says. "In ink. Yours, eventually."`;
               log(state, message, 'narrative');
               return finish(ok(message));
             }
             intruder.fear = clamp(intruder.fear + 5, 0, 100);
             intruder.suspicion = clamp(intruder.suspicion + 8, 0, 100);
             intruder.trust = clamp(intruder.trust + 3, 0, 100);
-            const message = `The walls whisper to ${intruder.name}. They stop, listening, afraid and intrigued in equal measure.`;
+            const message = `The walls whisper to ${intruder.name}. They stop. Torch up. Listening the way prey listens, and the way debtors do.`;
             pushEvent('whisper', message, intruder.roomId);
             log(state, message, 'narrative');
             accrueResonanceAction('watching_adventurers', 0.8);
@@ -6111,7 +6184,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             spendMana(2);
             intruder.marked = true;
             intruder.fear = clamp(intruder.fear + 10, 0, 100);
-            const message = `${intruder.name} is marked. Every monster in the dungeon knows that smell now.`;
+            const message = `${intruder.name} is marked. Every monster in the dungeon knows that smell now. So does the dark.`;
             pushEvent('marked', message, intruder.roomId);
             log(state, message, 'event');
             return finish(ok(message));
@@ -6133,8 +6206,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             intruder.fear = clamp(intruder.fear + gain, 0, 100);
             intruder.emotionalState = intruder.fear >= 70 ? 'terrified' : 'wary';
             const message = intruder.isEnforcement
-              ? `The stone groans at ${intruder.name}. Concord training holds; they only grip their shield tighter.`
-              : `The dark leans in on ${intruder.name}. Their torch shakes.`;
+              ? `The stone groans at ${intruder.name}. Concord training holds. Their knuckles go white on the shield.`
+              : `The dark leans in on ${intruder.name}. Their torch shakes. So does the hand holding it.`;
             pushEvent('frighten', message, intruder.roomId);
             log(state, message, 'event');
             return finish(ok(message));
@@ -6162,12 +6235,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             spendMana(8);
             intruder.trust = clamp(intruder.trust + 15, 0, 100);
             intruder.greed = clamp(intruder.greed - 10, 0, 100);
-            let message = `Coins spill from a crack for ${intruder.name}, with a whispered offer of safe passage. Trust rises.`;
+            let message = `Coins spill from a crack for ${intruder.name}, with a whispered offer: safe passage, fair price. Trust rises, against their better judgment.`;
             if (intruder.trust >= 65 && intruder.goal !== 'flee') {
               intruder.goal = 'flee';
               intruder.path = [];
               noteFleeing(intruder);
-              message += ` ${intruder.name} takes the deal and heads for daylight, alive and owing you.`;
+              message += ` ${intruder.name} takes the deal and heads for daylight, alive, owing you, and knowing it.`;
               accrueResonanceAction('sparing_intruders', 2);
             }
             pushEvent('bargain', message, intruder.roomId);
@@ -6199,7 +6272,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             const victims = aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector);
             room.trapCooldownUntil = state.time + 8;
             if (victims.length === 0) {
-              const message = `The traps in ${room.name} snap shut on empty air. The floor is embarrassed.`;
+              const message = `The traps in ${room.name} snap shut on empty air. Iron rings. Nothing bleeds. The floor keeps its counsel.`;
               pushEvent('trap_triggered', message, room.id);
               return finish(ok(message));
             }
@@ -6225,7 +6298,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
               verb === 'arm' ? true : verb === 'disarm' ? false : room.trapArmed === false;
             room.trapArmed = armed;
             const message = armed
-              ? `The traps in ${room.name} are armed and listening.`
+              ? `The traps in ${room.name} are armed and listening. Iron has good ears.`
               : `The traps in ${room.name} are disarmed. Safe passage, for now.`;
             pushEvent(armed ? 'trap_armed' : 'trap_disarmed', message, room.id);
             log(state, message, 'event');
@@ -6296,8 +6369,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             frightened += 1;
           }
           const message =
-            `The core pulses, light running through the stone like a heartbeat. +3 core HP` +
-            (frightened > 0 ? `; ${frightened} adventurer(s) nearby feel it in their teeth.` : '.');
+            `The core pulses, light running through stone like a slow heart. +3 core HP` +
+            (frightened > 0
+              ? `; ${frightened} adventurer(s) nearby feel it in their teeth and stop talking.`
+              : '.');
           pushEvent('core_pulse', message, coreRoom.id);
           log(state, message, 'event');
           accrueResonanceAction('core_chamber', 1.2);
@@ -6356,7 +6431,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           accrueResonanceAction(vectorId, 1.5);
           const message =
             `You touch the ${target.id ? target.id.replace(/_/g, ' ') : 'decoration'} in ${decorRoom.name}. ` +
-            'The dungeon notices the habit. It always notices.';
+            'The dungeon notices the habit. It always notices. That is the whole arrangement.';
           pushEvent('decoration_touched', message, decorRoom.id, { vectorId });
           return finish(ok(message));
         }
@@ -6518,7 +6593,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       contract.status = 'active';
       const message = `Contract accepted: ${contract.title} — ${contract.description} Reward ${contract.rewardDp} DP.`;
       pushEvent('contract_accepted', message, ENTRANCE_ROOM_ID, { contractId });
-      postVillageNotice(`Contract accepted: ${contract.title}. The dungeon signed. In ink.`);
+      postVillageNotice(
+        `Contract accepted: ${contract.title}. The dungeon signed. In ink. Maud's clerk filed it without blinking.`,
+      );
       log(state, message, 'system');
       notify();
       return ok(message);
@@ -6635,7 +6712,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       } else if (id === 'village_monument') {
         setReputation(state.reputation + 2);
         postVillageNotice(
-          `A new monument rises above ${state.village.name}. The festival fund grows.`,
+          `A new monument rises above ${state.village.name}, stone still pale. The festival fund grows. So does the graveyard, slower.`,
         );
         extra = ' The village notices. Reputation +2.';
       } else if (id === 'emission_lens' && tier === 0) {
@@ -6682,7 +6759,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.mercy.guidanceShown = true;
       if (fleeing.length === 0) {
         const message =
-          'Mercy ordered: no one is fleeing right now, but defenses will spare any who break and run.';
+          'Mercy ordered: no one is fleeing yet, but defenses will spare any who break and run. The monsters settle, disappointed.';
         pushEvent('mercy_ordered', message, ENTRANCE_ROOM_ID, { spared: 0 });
         log(state, message, 'system');
         notify();
@@ -6690,8 +6767,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       const names = [...new Set(fleeing.map((i) => i.partyName))].join(', ');
       const message =
-        `Mercy! The dungeon spares the fleeing (${names}): monsters break off, traps stay silent, ` +
-        'the gate stands open. "Go," the walls whisper. "Tell them we let you." ' +
+        `Mercy. The dungeon spares the fleeing (${names}): monsters break off mid-lunge, traps stay silent, ` +
+        'the gate stands open. "Go," the walls whisper. "Tell them we let you. Tell it right." ' +
         'Already-burning ground takes no orders.';
       pushEvent('mercy_ordered', message, fleeing[0].roomId, { spared: fleeing.length });
       for (const i of fleeing) {
@@ -6700,7 +6777,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if (i.isGuest) {
           pushEvent(
             'mercy_guest_spared',
-            `${i.name}: the dungeon spares you. Run — the gate is open, traps are silent.`,
+            `${i.name}: the dungeon spares you. Run. The gate is open, the traps are silent, and everyone will know.`,
             i.roomId,
             { guestId: i.guestId ?? '' },
           );
@@ -6753,8 +6830,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         intruder.fear = clamp(intruder.fear + 15, 0, 100);
       }
       const message =
-        `The Core wears ${boss.name}. The doors of ${room.name} lock behind ` +
-        `${intruders.length} intruder(s) — nobody leaves until the boss or the party is dead.`;
+        `The Core wears ${boss.name} like a heavy coat. The doors of ${room.name} lock behind ` +
+        `${intruders.length} intruder(s). Nobody leaves until the boss or the party is dead. The room understands.`;
       pushEvent('possession_started', message, room.id, { bossMonsterId: boss.id });
       log(state, message, 'event');
       feedAvatarRoom(room, 4);
@@ -6765,7 +6842,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     declineBossPossession() {
       state.possession = declinePossession(state.possession, state.time);
       refreshPossessionAvailability();
-      const message = 'The Core waves the fight off; the boss has it for now.';
+      const message =
+        'The Core waves the fight off. The boss has it for now, and looks almost disappointed.';
       log(state, message, 'event');
       notify();
       return ok(message);
@@ -6840,7 +6918,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           log(state, message, 'combat');
           damageIntruder(nearest, control.attack.damage, `slain by ${boss.name}`, boss);
         } else {
-          message = `${boss.name} swings at empty air. The room shakes anyway.`;
+          message = `${boss.name} swings at empty air. Dust falls. The room shakes anyway.`;
         }
       }
       if (control.ability && state.time >= bossAbilityCooldownUntil) {
@@ -6914,7 +6992,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       feedAvatar('shadow', 4);
       notify();
       return ok(
-        `${nemesis.name} ${nemesis.title} lays down their weapon and stays. The dungeon gains a keeper.`,
+        `${nemesis.name} ${nemesis.title} lays down their weapon and stays. The dungeon gains a keeper. The village gains a story it will charge for.`,
       );
     },
 
@@ -6924,7 +7002,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       const def = titleById(titleId);
       const message = `The dungeon wears its name: ${def?.epithet ?? titleId}.`;
-      postVillageNotice(`Notice: address the dungeon as ${def?.epithet ?? titleId} now.`);
+      postVillageNotice(
+        `Notice: address the dungeon as ${def?.epithet ?? titleId} now. The innkeeper has already repainted the sign.`,
+      );
       log(state, message, 'narrative');
       notify();
       return ok(message);

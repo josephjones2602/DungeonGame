@@ -1042,66 +1042,54 @@ export function lootBiasItems(res: ResonanceState): string[] {
 /** In-character NPC reactions to the player's habits, keyed by habit fact. */
 export const HABIT_CALLBACKS: Record<string, string[]> = {
   constantly_staring_at_ceiling: [
-    'Why does it keep looking at the ceiling? What is UP there? Should I be looking up too?',
-    'The walls keep tilting their gaze upward. I do not like whatever the ceiling is doing.',
+    'It keeps looking at the ceiling. There is nothing up there. I checked twice.',
+    'The whole place tilts its attention up, like it hears weather through stone.',
   ],
   obsessive_rock_handling: [
-    'It keeps picking up rocks. Small ones. One by one. Like it is counting its children.',
-    'Every loose stone down here has been… arranged. Fondled, even. I am leaving the rocks alone.',
+    'It picks up small stones, one by one. Sets them down gentle. I do not touch the stones.',
+    'Every loose stone is arranged. Handled. Warmed. Leave them be.',
   ],
   haunting_the_entrance: [
-    'It waits by the entrance. Always. Like a landlord who can smell rent coming down the stairs.',
-    'The threshold hums when anyone approaches. It has been practicing its welcome.',
+    'It waits by the entrance. Always. You feel it before you see the dark.',
+    'The threshold hums when boots approach. It has been practicing.',
   ],
   dwelling_among_the_fungus: [
-    'The mushrooms lean toward the core like sunflowers. That is not a thing mushrooms should do.',
-    'It lives in the fungus now. The fungus, I think, lives in it back.',
+    'The caps lean toward the core. Mushrooms should not lean toward anything.',
+    'It dwells in the fungus. The fungus dwells back. Neither pays rent.',
   ],
   obsessive_mushroom_tending: [
-    'Someone has been tending these mushrooms. Watering them. Naming them, maybe.',
+    'These mushrooms are tended. Watered. Talked to, maybe. They stand too even.',
   ],
   bouncing_everywhere: [
-    'The whole dungeon thumps. Thump. Thump. Like it is bouncing. Dungeons should not bounce.',
-    'I can feel it jumping somewhere below. The dust falls in rhythm. I hate the rhythm.',
+    'Thump. Thump. Dust off the beams, in rhythm. Stone should not keep time.',
+    'Something below is jumping. The lamp flame jumps with it. I hate that.',
   ],
-  spinning_in_circles: [
-    'The corridors feel… rotated. Like the whole place has been spinning and got dizzy.',
-  ],
+  spinning_in_circles: ['The corridors feel turned, like the hill rolled in its sleep.'],
   crouching_motionless: [
-    'Something crouches in the dark and does not move. It has been there the whole time, hasn’t it?',
+    'Something crouches in the dark. Has not moved in an hour. Neither have I.',
   ],
-  hiding_in_dark_corners: ['Every dark corner down here feels occupied. Personally occupied.'],
-  watching_adventurers: [
-    'It watches. Not the traps, not the monsters — it. I can feel the attention like a hand.',
-  ],
-  standing_uncomfortably_close: [
-    'It stands too close when it talks. There is no face and somehow it is still too close.',
-  ],
-  always_interrupting: ['—and another thing, it never lets me fin— see? SEE?'],
-  walking_away_mid_sentence: [
-    'It walked away while I was still talking. Mid-sentence. The audacity of this architecture.',
-  ],
+  hiding_in_dark_corners: ['Every dark corner feels taken. Sat in. Breathed in.'],
+  watching_adventurers: ['It watches. Not the traps. It. Attention like a hand on the neck.'],
+  standing_uncomfortably_close: ['It talks too close. No face, no breath, still too close.'],
+  always_interrupting: ['—and it never lets a body fin— there. There it is again.'],
+  walking_away_mid_sentence: ['It left mid-sentence. Walls, walking off. I was still talking.'],
   sparing_intruders: [
-    'They say it lets people go. Mercy, from a dungeon. That frightens me more than the traps.',
+    'They say it lets people go. Mercy, from a hill that eats. That scares me worse.',
   ],
   slaughtering_intruders: [
-    'Nobody who comes down here leaves. The bones are… curated. I am not dying as decor.',
+    'Nobody leaves. The bones are sorted by the wall. I will not be sorted.',
   ],
-  fondling_gold_coins: [
-    'The coins down here are warm, like something has been holding them. Fondling them.',
-  ],
-  collecting_bones: [
-    'The bones are sorted. By size. Something down here collects them like stamps.',
-  ],
+  fondling_gold_coins: ['The coins are warm. Held warm. Counted by something with no hands.'],
+  collecting_bones: ['Bones sorted by size along the wall. Somebody collects. Carefully.'],
   staring_into_torch_flame: [
-    'The torch flames lean toward the walls, like the dungeon is staring into them.',
+    'Torch flames lean to the walls, as if the stone were staring into them.',
   ],
-  staring_down_pits: ['It stares down its own pits. Measuring. I am walking very carefully now.'],
+  staring_down_pits: ['It stares down its own pits, measuring. I walk soft and do not look down.'],
 };
 
 export function habitCallbackLine(habit: string, seed: number): string {
   const lines = HABIT_CALLBACKS[habit];
   if (lines && lines.length > 0) return lines[Math.abs(seed) % lines.length];
   const words = habit.replace(/_/g, ' ');
-  return `They say the dungeon has a habit now: ${words}. I believe them. I can feel it.`;
+  return `They say the hill has a habit now: ${words}. Standing here, I believe it.`;
 }

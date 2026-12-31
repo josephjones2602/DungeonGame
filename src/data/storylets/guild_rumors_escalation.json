@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "guild_threat_rating_posted",
-    "title": "Threat Rating: Posted",
+    "title": "Nailed Up in the Tavern",
     "category": "guild_rumors_escalation",
     "conditions": {
       "minThreat": 25,
@@ -12,7 +12,7 @@
     "priority": 62,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "The Guild has posted your official threat rating in the tavern, and it is either insulting or terrifying \u2014 both bring visitors.",
+    "scene_goal": "The guild nailed your threat rating by the ale prices. Own it, contest it, bribe the clerk, or send a correction.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -38,12 +38,12 @@
         "guild_rated"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The Guild posted a threat rating, and the tavern took bets."
+      "events_summary_line": "Your rating went up in the tavern. Betting started before the ink dried."
     }
   },
   {
     "storylet_id": "rumor_of_a_talking_core",
-    "title": "Rumor of a Talking Core",
+    "title": "The Core That Bargains",
     "category": "guild_rumors_escalation",
     "conditions": {
       "requiredTags": [
@@ -54,7 +54,7 @@
     "priority": 65,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Word has spread that your core negotiates, which means every broke adventurer in three counties wants an audience.",
+    "scene_goal": "Word spread that you bargain. Broke swordsmen queue with debts. Hold audience, deny it, charge entry, or hire a door-keeper.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -79,12 +79,12 @@
         "talking_core_rumor"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A talking core drew every broke adventurer in three counties."
+      "events_summary_line": "A bargaining core drew debtors from three counties."
     }
   },
   {
     "storylet_id": "the_bounty_board",
-    "title": "The Bounty Board",
+    "title": "Your Face, Drawn Wrong",
     "category": "guild_rumors_escalation",
     "conditions": {
       "minInfamy": 35,
@@ -93,7 +93,7 @@
     "priority": 68,
     "cooldown": 9,
     "repeatable": true,
-    "scene_goal": "A bounty has been posted for your core shard, with a sketch that makes you look much more sinister and oddly handsome.",
+    "scene_goal": "A bounty poster makes you sinister, handsome, worth silver a shard. Raise it, hunt hunters, forge death, or frame it.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -120,12 +120,12 @@
       "items_absorbed": [
         "bounty_poster"
       ],
-      "events_summary_line": "A bounty poster made the core look sinister and oddly handsome."
+      "events_summary_line": "The poster lied about your face and told the truth about the price."
     }
   },
   {
     "storylet_id": "a_quest_is_issued",
-    "title": "A Quest Is Issued",
+    "title": "A Quest, With a Loot Table",
     "category": "guild_rumors_escalation",
     "conditions": {
       "minThreat": 45,
@@ -136,7 +136,7 @@
     "priority": 71,
     "cooldown": 10,
     "repeatable": true,
-    "scene_goal": "The Guild has issued a formal quest against you, complete with a recommended party size and a loot table.",
+    "scene_goal": "The guild issued a quest against you, loot listed to the candlestick. Welcome them, spoil it, negotiate, or issue your own.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -161,12 +161,12 @@
         "guild_quest_issued"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A formal quest was issued, with a loot table and everything."
+      "events_summary_line": "The guild priced your death and itemized the candlesticks."
     }
   },
   {
     "storylet_id": "the_tavern_bet",
-    "title": "The Tavern Bet",
+    "title": "Odds on the Next Party",
     "category": "guild_rumors_escalation",
     "conditions": {
       "characterIds": [
@@ -177,7 +177,7 @@
     "priority": 74,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "The village tavern is running odds on how the next party fares; Lila is bookmaking and wants inside information.",
+    "scene_goal": "Lila keeps the tavern book on who leaves you alive and wants a tip. Fix odds, bet on yourself, refuse, or make it a festival.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -204,12 +204,12 @@
       "items_absorbed": [
         "betting_slip"
       ],
-      "events_summary_line": "The tavern ran odds on the dungeon, and Lila kept the book."
+      "events_summary_line": "Lila kept the book. The village bet on its own dead."
     }
   },
   {
     "storylet_id": "pilgrims_of_the_spore",
-    "title": "Pilgrims of the Spore",
+    "title": "Offerings at the Gate",
     "category": "guild_rumors_escalation",
     "conditions": {
       "affinities": {
@@ -222,7 +222,7 @@
     "priority": 62,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Mirela's paper has drawn pilgrims who leave offerings at your entrance and ask the mushrooms for guidance.",
+    "scene_goal": "Pilgrims leave bread and sick children's ribbons, asking mushrooms for guidance. Accept, refuse, answer, or charge for blessings.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -251,12 +251,12 @@
       "items_absorbed": [
         "pilgrim_offering"
       ],
-      "events_summary_line": "Spore pilgrims left offerings and asked mushrooms for guidance."
+      "events_summary_line": "Pilgrims left bread at the gate and asked the fungus for mercy."
     }
   },
   {
     "storylet_id": "the_orders_formal_warning",
-    "title": "The Order's Formal Warning",
+    "title": "Sins, in Alphabetical Order",
     "category": "guild_rumors_escalation",
     "conditions": {
       "characterIds": [
@@ -267,7 +267,7 @@
     "priority": 65,
     "cooldown": 9,
     "repeatable": true,
-    "scene_goal": "Seraphine delivers the Order's formal warning, sealed in wax, with a deadline and a list of your sins in alphabetical order.",
+    "scene_goal": "Seraphine brought the Order's warning: seal, deadline, sins A to Z. Comply in part, defy, argue the list, or frame it.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -294,12 +294,12 @@
       "items_absorbed": [
         "formal_warning"
       ],
-      "events_summary_line": "The Order's warning listed the dungeon's sins alphabetically."
+      "events_summary_line": "The Order listed your sins alphabetically. They missed a few."
     }
   },
   {
     "storylet_id": "rival_dungeon_envy",
-    "title": "Rival Dungeon Envy",
+    "title": "The Neighbor Copies Your Traps",
     "category": "guild_rumors_escalation",
     "conditions": {
       "characterIds": [
@@ -310,7 +310,7 @@
     "priority": 68,
     "cooldown": 10,
     "repeatable": true,
-    "scene_goal": "The neighboring dungeon has started copying your traps and undercutting your loot; Vesper is taking notes for both of you.",
+    "scene_goal": "The neighboring dungeon copies your traps and undercuts your loot. Outbuild it, spoil its work, propose merger, or ignore it.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -337,12 +337,12 @@
         "rival_envy"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The rival dungeon copied the traps and undercut the loot."
+      "events_summary_line": "The rival copied your traps and charged less for dying."
     }
   },
   {
     "storylet_id": "the_guild_insurance_adjuster",
-    "title": "The Guild Insurance Adjuster",
+    "title": "The Man With the Clipboard",
     "category": "guild_rumors_escalation",
     "conditions": {
       "minKills": 3,
@@ -351,7 +351,7 @@
     "priority": 71,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "An adjuster has arrived to assess adventurer injuries on your premises, clipboard first, sympathy itemized.",
+    "scene_goal": "A guild adjuster prices broken legs and widows' claims in your halls. Cooperate, hide hazards, charm him, or counterclaim.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -378,12 +378,12 @@
       "items_absorbed": [
         "insurance_form"
       ],
-      "events_summary_line": "An insurance adjuster itemized the dungeon's hazards and sympathy."
+      "events_summary_line": "The adjuster priced every injury, widows included."
     }
   },
   {
     "storylet_id": "songs_in_the_capital",
-    "title": "Songs in the Capital",
+    "title": "Your Song in the Capital",
     "category": "guild_rumors_escalation",
     "conditions": {
       "requiredTags": [
@@ -394,7 +394,7 @@
     "priority": 74,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Lila's ballad reached the capital; now nobles want tours, scholars want samples, and someone important wants you dead or owned.",
+    "scene_goal": "Lila's ballad reached the capital. Nobles, scholars, and one rich enemy follow. Welcome, refuse, sell tours, or ready traps.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -419,7 +419,7 @@
         "capital_famous"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The ballad reached the capital, and importance came knocking."
+      "events_summary_line": "The song reached the capital. Money and trouble followed it home."
     }
   }
 ]

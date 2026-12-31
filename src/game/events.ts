@@ -43,9 +43,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'rival_raid',
     title: 'Rival Raid',
-    omen:
-      'Something is digging toward you with intent. The rock carries a rhythm ' +
-      'that is not yours, and it is getting closer.',
+    omen: 'Something is digging toward you with intent. The rock carries a rhythm that is not yours — pick, pause, pick — and it is getting closer.',
     minLevel: 2,
     weight: 3,
     cooldownSeconds: 900,
@@ -54,9 +52,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'earthquake',
     title: 'Earthquake',
-    omen:
-      'Dust sifts from ceilings that have never shed dust. Deep below, the ' +
-      'stone is clearing its throat.',
+    omen: 'Dust sifts from ceilings that have never shed dust. Deep below, the stone clears its throat, and the village dogs all look at the hill.',
     minLevel: 1,
     weight: 2,
     cooldownSeconds: 1200,
@@ -65,9 +61,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'festival',
     title: 'Threshold Festival',
-    omen:
-      'Bunting. Somewhere above, someone is stringing bunting over your ' +
-      'entrance and arguing about the price of commemorative torches.',
+    omen: 'Bunting. Somewhere above, somebody is stringing bunting over your entrance and arguing about the price of commemorative torches. The village has found a way to charge for you.',
     minLevel: 2,
     weight: 2,
     cooldownSeconds: 1500,
@@ -76,9 +70,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'merchant',
     title: 'The Merchant Calls',
-    omen:
-      'A bell, very small and very smug, rings somewhere up the path. ' +
-      'Commerce is coming down to see you.',
+    omen: 'A bell, very small and very smug, rings up the path. Commerce is coming down to see you, and commerce has already priced the visit.',
     minLevel: 1,
     weight: 3,
     cooldownSeconds: 600,
@@ -87,9 +79,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'pilgrims',
     title: 'Pilgrims',
-    omen:
-      'Candles on the path, in a line, carried by people singing quietly. ' +
-      'They have decided the dungeon means something.',
+    omen: 'Candles on the path, in a line, carried by people singing quietly and meaning it. They have decided the dungeon means something. That is harder to bill for.',
     minLevel: 3,
     weight: 2,
     cooldownSeconds: 1200,
@@ -98,9 +88,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   {
     kind: 'mana_storm',
     title: 'Mana Storm',
-    omen:
-      'The mana in the stone is standing on end. Above the hill, compasses ' +
-      'are about to have a very interesting evening.',
+    omen: 'The mana in the stone stands on end, like hair before lightning. Above the hill, every compass is about to have a bad evening.',
     minLevel: 2,
     weight: 2,
     cooldownSeconds: 900,
@@ -337,49 +325,50 @@ interface OfferTemplate {
 const OFFER_TEMPLATES: OfferTemplate[] = [
   {
     key: 'element',
-    label: 'A sealed vial of something the dungeon has never tasted',
+    label: 'A sealed vial of something your dungeon has never tasted — no refunds, no questions',
     baseCostDp: 45,
     baseCostMana: 0,
     gain: () => 'random_undiscovered_element',
   },
   {
     key: 'blueprint',
-    label: "A rolled blueprint, still warm from somebody else's dungeon",
+    label: "A rolled blueprint, still warm from somebody else's dungeon, scorch marks included",
     baseCostDp: 60,
     baseCostMana: 0,
     gain: () => 'blueprint:random',
   },
   {
     key: 'healing',
-    label: 'Core-suture resin, guaranteed to hold a heart of stone together',
+    label: 'Core-suture resin, guaranteed to hold a heart of stone together or your DP back',
     baseCostDp: 35,
     baseCostMana: 0,
     gain: (tier) => `core_heal:${15 + tier * 10}`,
   },
   {
     key: 'mana_trade',
-    label: 'Bottled mana, vintage unspecified, glow guaranteed',
+    label: 'Bottled mana, vintage unspecified, glow guaranteed, taste not discussed',
     baseCostDp: 30,
     baseCostMana: 0,
     gain: (tier) => `mana:${25 + tier * 15}`,
   },
   {
     key: 'dp_trade',
-    label: 'The merchant buys raw mana and pays in honest DP',
+    label: 'The merchant buys raw mana and pays in honest DP, weighed twice, in front of you',
     baseCostDp: 0,
     baseCostMana: 40,
     gain: (tier) => `dp:${20 + tier * 10}`,
   },
   {
     key: 'trap_kit',
-    label: 'A trap kit: springs, spite, and an instruction leaflet',
+    label: 'A trap kit: springs, spite, and a leaflet somebody died annotating',
     baseCostDp: 25,
     baseCostMana: 10,
     gain: (tier) => `trap_kit:${2 + tier}`,
   },
   {
     key: 'lore',
-    label: "A dead adventurer's journal, sold without questions either way",
+    label:
+      "A dead adventurer's journal, sold without questions either way — the family gets nothing",
     baseCostDp: 20,
     baseCostMana: 0,
     gain: () => 'lore_fragment:random',

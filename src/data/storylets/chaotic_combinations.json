@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "exploding_mushroom_lanterns",
-    "title": "Exploding Mushroom Lanterns",
+    "title": "Lanterns With a Temper",
     "category": "chaotic_combinations",
     "conditions": {
       "affinities": {
@@ -16,7 +16,7 @@
     "priority": 65,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "You fused glowcap mushrooms with alchemist's fire and now the corridor lighting has a temper.",
+    "scene_goal": "Glowcap lanterns pop when startled. Install them anyway, bank the fuse, sell the flash, or feed them to the slime.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -45,12 +45,12 @@
       "items_absorbed": [
         "glowcap_lantern"
       ],
-      "events_summary_line": "The mushroom lanterns lit the corridor and occasionally argued."
+      "events_summary_line": "The glowcap lanterns lit the wet stone and burst whenever a door slammed."
     }
   },
   {
     "storylet_id": "the_skeleton_xylophone",
-    "title": "The Skeleton Xylophone",
+    "title": "Music From the Ribs",
     "category": "chaotic_combinations",
     "conditions": {
       "characterIds": [
@@ -61,7 +61,7 @@
     "priority": 68,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "A ribcage, some runes, and a bard's dare have produced an instrument that plays itself at funerals.",
+    "scene_goal": "A dead ribcage plays itself at funerals, unasked, and well. Perform with it, still it, charge mourners, or teach it songs.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -88,12 +88,12 @@
         "skeleton_xylophone"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The skeleton xylophone played itself, beautifully, at the worst moments."
+      "events_summary_line": "The ribcage played at burials. Nobody had taught it the hymns."
     }
   },
   {
     "storylet_id": "gravity_is_a_suggestion",
-    "title": "Gravity Is a Suggestion",
+    "title": "The Ceiling Is a Floor Now",
     "category": "chaotic_combinations",
     "conditions": {
       "affinities": {
@@ -108,7 +108,7 @@
     "priority": 71,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Your rune-and-spore combination has made one corridor's gravity optional, and the goblins have discovered ceiling naps.",
+    "scene_goal": "One corridor's gravity loosened. Goblins nap on the ceiling. Keep it, mend it, charge for floating, or weaponize the drop.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -135,12 +135,12 @@
         "gravity_optional"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Gravity became a suggestion, and the goblins napped on the ceiling."
+      "events_summary_line": "Gravity loosened in one corridor. The goblins claimed the ceiling."
     }
   },
   {
     "storylet_id": "the_mimic_library",
-    "title": "The Mimic Library",
+    "title": "Books That Bite Back",
     "category": "chaotic_combinations",
     "conditions": {
       "roomKinds": [
@@ -151,7 +151,7 @@
     "priority": 74,
     "cooldown": 9,
     "repeatable": true,
-    "scene_goal": "You combined a mimic with the library; now the books bite, but only the boring ones, which the mage calls peer review.",
+    "scene_goal": "The library mimic bites only dull books. Catalogue bites, feed it worse, warn readers, or give it another shelf.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -181,12 +181,12 @@
       "items_absorbed": [
         "biting_book"
       ],
-      "events_summary_line": "The library began biting boring books, to critical acclaim."
+      "events_summary_line": "The library ate its dullest books and left the good ones dog-eared."
     }
   },
   {
     "storylet_id": "potion_of_polite_explosions",
-    "title": "Potion of Polite Explosions",
+    "title": "Sorry, in a Small Voice",
     "category": "chaotic_combinations",
     "conditions": {
       "roomKinds": [
@@ -199,7 +199,7 @@
     "priority": 77,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "The alchemy lab has produced a potion that explodes apologetically, in a small voice, saying sorry each time.",
+    "scene_goal": "A draught bursts and apologizes in a small voice. Bottle it, weaken it, gift it to Cassian, or ban it from the lab.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -229,12 +229,12 @@
       "items_absorbed": [
         "polite_potion"
       ],
-      "events_summary_line": "The potion exploded apologetically, in a small voice."
+      "events_summary_line": "The potion burst, said sorry, and scorched the bench anyway."
     }
   },
   {
     "storylet_id": "the_wraith_in_the_mirror",
-    "title": "The Wraith in the Mirror",
+    "title": "The Face in the Shield",
     "category": "chaotic_combinations",
     "conditions": {
       "minMonsters": 3,
@@ -245,7 +245,7 @@
     "priority": 65,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "A polished shield, a wraith, and a spore cloud have trapped a reflection that now gives advice and demands rent.",
+    "scene_goal": "A wraith in a polished shield gives advice and demands rent. Consult it, cover it, charge it back, or free it.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -274,12 +274,12 @@
       "items_absorbed": [
         "haunted_shield"
       ],
-      "events_summary_line": "The reflection in the shield started giving advice and demanding rent."
+      "events_summary_line": "The shield's reflection gave counsel and demanded rent in candles."
     }
   },
   {
     "storylet_id": "trap_that_tells_jokes",
-    "title": "The Trap That Tells Jokes",
+    "title": "The Punchline Before the Dart",
     "category": "chaotic_combinations",
     "conditions": {
       "roomKinds": [
@@ -293,7 +293,7 @@
     "priority": 68,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Your dart trap's trigger plate now delivers a punchline before firing; intruders are laughing and dodging better.",
+    "scene_goal": "The dart trap tells a joke before firing. Intruders laugh and dodge better. Improve it, cut it, add drums, or tour it.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -321,12 +321,12 @@
         "joke_trap"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The joke trap got laughs and, somehow, fewer hits."
+      "events_summary_line": "The trap told jokes before it fired. More people laughed. Fewer bled."
     }
   },
   {
     "storylet_id": "the_core_dreams_in_color",
-    "title": "The Core Dreams in Color",
+    "title": "Weather in the Core",
     "category": "chaotic_combinations",
     "conditions": {
       "affinities": {
@@ -337,7 +337,7 @@
     "priority": 71,
     "cooldown": 9,
     "repeatable": true,
-    "scene_goal": "A chaos surge has given you dreams \u2014 actual dreams, with weather \u2014 and the monsters can hear you mumbling through the walls.",
+    "scene_goal": "Chaos gave you dreams of rain. Monsters hear you mutter through stone. Share, bury, dream on purpose, or ask them.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -364,12 +364,12 @@
         "core_dreamed"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The core dreamed in color, and the walls mumbled along."
+      "events_summary_line": "The core dreamed of rain. The walls repeated it, badly."
     }
   },
   {
     "storylet_id": "goblin_powered_elevator",
-    "title": "The Goblin-Powered Elevator",
+    "title": "The Lift, Goblin-Powered",
     "category": "chaotic_combinations",
     "conditions": {
       "minMonsters": 4,
@@ -378,7 +378,7 @@
     "priority": 74,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "The goblins have built a lift between levels powered by enthusiasm, a treadmill, and one very committed slime.",
+    "scene_goal": "Goblins built a lift: rope, treadmill, one tireless slime. Approve it, rail it, charge a fare, or test it on a knight.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -406,12 +406,12 @@
         "goblin_elevator"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The goblin elevator worked, mostly, and morale soared with it."
+      "events_summary_line": "The goblin lift rose, creaking. The slime kept its post."
     }
   },
   {
     "storylet_id": "the_door_that_opens_sideways",
-    "title": "The Door That Opens Sideways",
+    "title": "Yesterday, Through That Door",
     "category": "chaotic_combinations",
     "conditions": {
       "affinities": {
@@ -425,7 +425,7 @@
     "priority": 77,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "A combination misfire has made a door that opens into yesterday's corridor, where an intruder is still deciding to enter.",
+    "scene_goal": "A door opens into yesterday, where a man still decides to enter. Use the loop, seal it, warn him, or study the hinges.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -452,7 +452,7 @@
         "sideways_door"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The sideways door opened into yesterday, where someone was still deciding."
+      "events_summary_line": "The sideways door opened on yesterday. He was still deciding."
     }
   }
 ]

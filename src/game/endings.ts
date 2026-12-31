@@ -47,61 +47,37 @@ export const ENDINGS: Record<EndingId, EndingDef> = {
     id: 'slaughterhouse',
     title: 'The Slaughterhouse Throne',
     epilogue:
-      'The parties stopped coming in threes and fives; they come in companies now, ' +
-      "or not at all. Maud Vellum's ledger has a page for this dungeon, and the page " +
-      'is mostly names crossed out in red. Whatever sits on the throne at the bottom ' +
-      'of the hill, it is fed, it is patient, and it has never once been hungry for ' +
-      'anything but more.',
+      "Parties stopped coming in threes and fives. They come in companies now, or the path stays empty and the village eats thin. Maud Vellum's ledger holds a page for this dungeon, and the page is mostly names in red. What sits at the bottom of the hill is fed, and patient, and has never wanted anything but more.",
   },
   respectable_institution: {
     id: 'respectable_institution',
     title: 'A Respectable Institution',
     epilogue:
-      'There is a plaque by the entrance now, brass, Concord-issued, polished by ' +
-      'tourist hands. Contracts are renewed by post; the toll receipts are stamped; ' +
-      'the boss room has a viewing gallery and a small, tasteful gift stall. The core ' +
-      'still dreams in the dark below, but it dreams like a landlord: contentedly, ' +
-      'and in triplicate.',
+      'There is a plaque by the entrance now, brass, Concord-issued, polished bright by tourist hands. Contracts renew by post, toll receipts get stamped, and the boss room has a viewing gallery with a small gift stall that does very well. The village has opinions about all of it and takes the money anyway. Below, the core dreams like a landlord: contentedly, and in triplicate.',
   },
   obsession_mutation: {
     id: 'obsession_mutation',
     title: 'The Habit That Ate the Dungeon',
     epilogue:
-      "Nobody can say when the keeper's habits became the dungeon's anatomy — the " +
-      "ceilings watched back, the gates learned their keeper's moods, the stone " +
-      "arranged itself around rituals no one chose. The Concord's file ends with a " +
-      'single underlined sentence: "It is not haunted. It is habitual." Deep below, ' +
-      'something repeats itself, forever, perfectly.',
+      'Nobody can say when the keeper\'s habits became the dungeon\'s anatomy. Ceilings learned to watch back, gates learned moods, and the stone arranged itself around rituals nobody chose. The Concord file ends on one underlined line: "It is not haunted. It is habitual." Deep below, something repeats itself, perfect and patient, forever.',
   },
   concord_ally: {
     id: 'concord_ally',
     title: 'Ally of the Open Threshold',
     epilogue:
-      "The brass key arrived by courier, with a letter in Maud Vellum's terrifying " +
-      "handwriting: the dungeon is entered in the Concord's rolls not as a hazard " +
-      'but as a colleague. Parties descend with letters of introduction now, and ' +
-      'more of them walk back up than the averages allow. The threshold stays open, ' +
-      'by treaty and by choice, and both sides pretend that was always the plan.',
+      "The brass key came by courier, with a letter in Maud Vellum's hand: this dungeon is entered in the Concord rolls not as a hazard but as a colleague. Parties descend with letters of introduction now, and more of them walk back up than the averages allow. Their families write thank-you notes the guild does not know how to file. The threshold stays open, by treaty and by choice, and both sides pretend that was always the plan.",
   },
   condemned: {
     id: 'condemned',
     title: 'Condemned by the Concord',
     epilogue:
-      'The order was signed, dated, and carried out in silence, the way Captain ' +
-      'Brandt does everything. The hill is quiet now; grass is doing its slow ' +
-      'paperwork over the entrance. In a sunlit office, a ledger closes on a dungeon ' +
-      'that was warned — and somewhere under the stone, a few embers of mana refuse, ' +
-      'stubbornly, to go out.',
+      'The order was signed, dated, and carried out in silence, the way Captain Brandt does everything. Grass is doing its slow paperwork over the entrance, and the village is learning to live off a quieter hill. In a sunlit office a ledger closes on a dungeon that was warned. Under the stone, a few embers of mana refuse to go out.',
   },
   core_ascension: {
     id: 'core_ascension',
     title: 'Ascension of the Core',
     epilogue:
-      'Floor below floor, the dungeon outgrew the hill, the map, and finally the ' +
-      "category. Surveyors' compasses point down now, all of them, everywhere, like " +
-      'a field of needles bowing. The Concord does not send parties or inspectors ' +
-      'anymore; it sends questions, written carefully, and waits — because whatever ' +
-      'the core became at the bottom of the world, it is no longer entirely a place.',
+      "Floor below floor, the dungeon outgrew the hill, then the map, then the word for it. Surveyors' compasses point down now, all of them, everywhere, like needles bowing. The Concord sends no parties and no inspectors anymore; it sends questions, written carefully, and waits. Whatever the core became at the bottom of the world, it is no longer entirely a place.",
   },
 };
 
@@ -191,8 +167,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'butchers_inheritance',
     label: "Butcher's Inheritance",
     description:
-      'The next core wakes with the smell of the old one still in the stone. ' +
-      'Monsters are eager; the surface, eventually, will be too.',
+      'The next core wakes with the smell of the old one still in the stone: iron, smoke, old blood in the seams. Monsters come eager. So, eventually, will the surface.',
     startingManaBonus: 0,
     startingDpBonus: 30,
     scarFloorBonus: 0.1,
@@ -203,8 +178,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'chartered_threshold',
     label: 'Chartered Threshold',
     description:
-      'The plaque survives, even if the dungeon does not. The next core ' +
-      'inherits the charter, the credit line, and the gift stall.',
+      'The plaque outlives the dungeon. The next core inherits the charter, the credit line, and a gift stall with excellent margins.',
     startingManaBonus: 20,
     startingDpBonus: 20,
     scarFloorBonus: 0.05,
@@ -215,8 +189,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'the_habit_remains',
     label: 'The Habit Remains',
     description:
-      'The rituals outlive the dungeon that grew them. The next keeper ' +
-      'will find the stone already leaning toward old routines.',
+      'The rituals outlive the place that grew them. The next keeper finds the stone already leaning toward old routines, the way a path leans downhill.',
     startingManaBonus: 10,
     startingDpBonus: 0,
     scarFloorBonus: 0.2,
@@ -227,8 +200,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'brass_key_of_welcome',
     label: 'Brass Key of Welcome',
     description:
-      'The Concord remembers a colleague. The next dungeon starts with ' +
-      'a letter of introduction and a small, official endowment.',
+      'The Concord remembers a colleague. The next dungeon starts with a letter of introduction, a small official endowment, and expectations.',
     startingManaBonus: 15,
     startingDpBonus: 15,
     scarFloorBonus: 0.05,
@@ -239,8 +211,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'ashes_remember',
     label: 'Ashes Remember',
     description:
-      'They signed, they sealed, they filled it in — and the embers ' +
-      'waited. The next core wakes angry, and rich in leftover mana.',
+      'They signed, they sealed, they filled it in. The embers waited anyway. The next core wakes angry, and rich in leftover mana.',
     startingManaBonus: 25,
     startingDpBonus: 0,
     scarFloorBonus: 0.15,
@@ -251,8 +222,7 @@ const LEGACY_BASES: Record<EndingId, LegacyBase> = {
     id: 'heart_of_the_deep',
     label: 'Heart of the Deep',
     description:
-      'What ascended left a heart behind. The next dungeon starts deep ' +
-      'in credit with the stone itself, and the compasses twitch.',
+      'What ascended left a heart behind in the deep rock. The next dungeon starts in credit with the stone itself, and the compasses twitch.',
     startingManaBonus: 40,
     startingDpBonus: 25,
     scarFloorBonus: 0.1,

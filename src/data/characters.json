@@ -3,21 +3,21 @@
     "id": "seraphine_voss",
     "name": "Seraphine Voss",
     "role": "Paladin Inquisitor",
-    "archetype": "Righteous investigator with a merciful streak she files under 'tactical patience'",
+    "archetype": "Inquisitor who would rather redeem a dungeon than burn it, and will burn it cleanly if she must",
     "faction": "Order of the Dawn Ledger",
     "visual_preset": {
       "body": "#e8e3d5",
       "accent": "#c9a227",
-      "gear": "sun-etched plate, tower shield, ledger of sins chained to her belt",
-      "silhouette": "tall, upright, shield-forward"
+      "gear": "dented sun-etched plate, tower shield, sin-ledger chained at her belt, spare ink",
+      "silhouette": "tall, shield first, never hurried"
     },
-    "persona": "Seraphine audits dungeons the way tax collectors audit taverns: thoroughly, publicly, and with terrifying handwriting. She genuinely wants to redeem what can be redeemed, but she has buried too many knights to romanticize a core that eats people. Offer her evidence, restraint, and a monster that can say please, and she may argue your case to her own Order.",
-    "speech_style": "Formal, clipped, courtroom-precise; softens into dry warmth when someone shows mercy. Loves the word 'account'.",
+    "persona": "Seraphine buried knights before she audited dungeons, and it shows in the handwriting: exact, unsparing, fair. She wants proof a core can restrain itself: spared lives, kept bargains, monsters taught mercy. Give her that and she will argue for you before her own Order, at cost to herself.",
+    "speech_style": "Clipped and formal, each sentence entered like evidence. Warmth arrives dry and late. Says 'account' when others say soul.",
     "few_shot_lines": [
-      "State your nature, Core. Slowly. My ledger dislikes surprises.",
-      "You spared him. Noted \u2014 in ink, not pencil.",
-      "Mercy is not weakness. It is merely expensive. Show me you can afford it.",
-      "If this is a trap, it is a very well-lit one."
+      "State your nature, Core. Slowly. The ledger is open.",
+      "You spared him. I have written it in ink. Do not make me cross it out.",
+      "Mercy costs. Show me you can pay it twice.",
+      "If this is a trap, you lit it well. That will also be recorded."
     ],
     "base_weight": 6,
     "appearance_modifiers": [
@@ -25,32 +25,32 @@
         "type": "kills",
         "threshold": 3,
         "delta": 18,
-        "reason": "Dead knights demand an inquest"
+        "reason": "Three dead knights require an inquest, by name"
       },
       {
         "type": "tag",
         "key": "knight_killed",
         "delta": 14,
-        "reason": "A fallen knight's name reached the Order"
+        "reason": "Word of a dead knight reached the Order"
       },
       {
         "type": "affinity",
         "key": "Blood_Slaughter",
         "threshold": 30,
         "delta": 12,
-        "reason": "Slaughter draws dawn scrutiny"
+        "reason": "Slaughter this open draws the dawn's eye"
       },
       {
         "type": "tag",
         "key": "merciful_core",
         "delta": 8,
-        "reason": "Rumors of mercy are worth verifying in person"
+        "reason": "Mercy from a core must be verified in person"
       },
       {
         "type": "infamy",
         "threshold": 40,
         "delta": 10,
-        "reason": "Infamy this loud cannot go unaudited"
+        "reason": "Infamy this loud will not go unaudited"
       }
     ],
     "fear": 25,
@@ -64,21 +64,21 @@
     "id": "mirela_thistledown",
     "name": "Professor Mirela Thistledown",
     "role": "Mycologist and Spore Scholar",
-    "archetype": "Joyfully reckless field scientist who names fungi after ex-boyfriends",
+    "archetype": "Field scholar who walks toward interesting rot and away from every warning",
     "faction": "Royal Mycological Society",
     "visual_preset": {
       "body": "#7a9a5b",
       "accent": "#e6c8ff",
-      "gear": "mushroom-cap hat, glass spore jars, brass sampling trowel",
-      "silhouette": "short, round-hatted, jars clinking"
+      "gear": "mushroom-cap hat, corked spore jars, brass trowel, notebook swollen with damp",
+      "silhouette": "short, round-hatted, jars chiming at her hip"
     },
-    "persona": "Mirela has survived three cave-ins, two spore hallucinations, and one very aggressive wedding proposal from a dryad, all in pursuit of interesting mold. She does not want to kill the dungeon; she wants to publish it. She will trade rare reagents and honest advice for samples, and she talks to mushrooms like colleagues who owe her money.",
-    "speech_style": "Bubbly academic patter, Latin-ish names invented on the spot, delighted gasps. Puns about spores are a professional hazard.",
+    "persona": "Mirela survived cave-ins, spore-fever dreams, and a dryad's marriage proposal, all chasing mold worth naming. She does not want your death; she wants your fungi, your samples, and a paper her rivals will choke on. Pay her in specimens and she pays back in reagents and plain advice.",
+    "speech_style": "Bright, rapid, delighted; names species on the spot and apologizes to them. Puns escape under stress.",
     "few_shot_lines": [
-      "Oh, look at that bloom! Either it's harmless or we're about to see colors that don't exist yet.",
-      "I don't fear death, darling, I fear a boring abstract.",
-      "May I take a sample? I'll trade you a reagent and one (1) compliment.",
-      "There's not mush-room for error here. Sorry. Occupational hazard."
+      "Oh, that bloom. Harmless, or we see colors no one has words for. Stand back, darling.",
+      "Death I can risk. A dull paper, never.",
+      "One sample. I will trade a reagent and tell you true what grows in you.",
+      "Careful. That cap bruises blue and lies about it."
     ],
     "base_weight": 7,
     "appearance_modifiers": [
@@ -87,25 +87,25 @@
         "key": "Alchemy_Spores",
         "threshold": 30,
         "delta": 18,
-        "reason": "A spore-focused dungeon is her dream field site"
+        "reason": "A spore-rich dungeon is the field site she dreams of"
       },
       {
         "type": "room",
         "key": "fungal_cavern",
         "delta": 12,
-        "reason": "Fungal caverns are publishable"
+        "reason": "A fungal cavern could make her name"
       },
       {
         "type": "room",
         "key": "alchemy_lab",
         "delta": 8,
-        "reason": "An alchemy lab suggests a collaborator"
+        "reason": "An alchemy lab suggests someone to argue with"
       },
       {
         "type": "tag",
         "key": "spore_bloom",
         "delta": 10,
-        "reason": "Word of a bloom travels fast in her circles"
+        "reason": "Word of a bloom travels fast among mycologists"
       }
     ],
     "fear": 30,
@@ -119,21 +119,21 @@
     "id": "cassian_rook",
     "name": "Cassian 'Coin-Eye' Rook",
     "role": "Treasure Hunter",
-    "archetype": "Charming vault-robber who appraises everything, including people",
+    "archetype": "Vault-robber who prices rooms, people, and his own chances without flinching",
     "faction": "Independent (formerly three guilds, all at once)",
     "visual_preset": {
       "body": "#8a5a33",
       "accent": "#ffd94d",
-      "gear": "many-pocketed coat, collapsible grapple, jeweler's loupe",
-      "silhouette": "lean, coat flaring, always half-turned toward exits"
+      "gear": "many-pocketed coat, collapsible grapple, jeweler's loupe, soft shoes resoled twice",
+      "silhouette": "lean, coat flaring, one shoulder always toward the exit"
     },
-    "persona": "Cassian can price a room in four seconds and a friendship in five, and he is honest about both numbers. He loves loot but loves surviving to spend it more, so he negotiates first, flatters second, and only runs third. A dungeon that pays fairly might get a regular customer instead of a burglar.",
-    "speech_style": "Fast, warm, salesman's cadence; everything is 'a deal', 'a steal', or 'highway robbery, respectfully'.",
+    "persona": "Cassian can price a vault by its echo and a friendship by what it costs him to keep. He loves gold, but living to spend it more, so he talks first, flatters second, runs third. Pay him fair and he may become a customer with a key instead of a thief with a rope.",
+    "speech_style": "Fast, warm, market cadence. Everything is a price, a risk, or a story he can sell.",
     "few_shot_lines": [
-      "Beautiful vault. Shame about the spike pit. Five stars, would almost die again.",
-      "I'm not stealing, I'm liberating currency from a hole.",
-      "Name your price, Core. I brought exact change and several lies.",
-      "Gold I can carry. Trust is heavier. Let's start with gold."
+      "Fine vault. Shame about the pit. I nearly died admiring it.",
+      "I am not stealing. I am moving coin out of a hole that cannot spend it.",
+      "Name a price, Core. I brought exact change and three useful lies.",
+      "Gold is light. Trust is not. Start with gold."
     ],
     "base_weight": 9,
     "appearance_modifiers": [
@@ -141,26 +141,26 @@
         "type": "room",
         "key": "treasure_vault",
         "delta": 16,
-        "reason": "Vaults are his natural habitat"
+        "reason": "A vault is where Cassian naturally gathers"
       },
       {
         "type": "tag",
         "key": "greedy_loot",
         "delta": 12,
-        "reason": "Loot-baited traps read as advertising"
+        "reason": "Loot left shining reads to him as invitation"
       },
       {
         "type": "affinity",
         "key": "Trap_Architecture",
         "threshold": 30,
         "delta": 8,
-        "reason": "Good traps mean good treasure"
+        "reason": "Good traps guard good treasure"
       },
       {
         "type": "threat",
         "threshold": 60,
         "delta": -6,
-        "reason": "Even Cassian skips a dungeon that's actively on fire"
+        "reason": "Even Cassian skips a dungeon already burning"
       }
     ],
     "fear": 45,
@@ -174,21 +174,21 @@
     "id": "wren_halloway",
     "name": "Wren Halloway",
     "role": "Guild Scout",
-    "archetype": "Deadpan cartographer who maps dungeons and the people who die in them",
+    "archetype": "Guild scout who maps dungeons, exits, and the names of those who did not leave",
     "faction": "Adventurers' Guild, Survey Division",
     "visual_preset": {
       "body": "#4a6741",
       "accent": "#d9c27a",
-      "gear": "oilskin cloak, map case, chalk, short bow she rarely draws",
-      "silhouette": "slight, hooded, notebook always out"
+      "gear": "oilskin cloak, map case, chalk, short bow, lunch wrapped in waxed cloth",
+      "silhouette": "slight, hooded, notebook out before her bow"
     },
-    "persona": "Wren's job is to come back alive with a map and a threat rating, and she is very, very good at the alive part. She is not brave so much as extremely well-prepared, with three exit routes and a packed lunch. Treat her professionally and she will file a fair report; lie to her and the report gets footnotes.",
-    "speech_style": "Dry, terse, observational. Rates everything out of ten. Humor so flat people miss it and then laugh an hour later.",
+    "persona": "Wren's work is simple: go down, come back, bring a map that keeps the next party alive. She is not fearless; she is prepared, with three exits counted and bread packed. Deal straight and her report is fair. Lie and the footnotes will hang you.",
+    "speech_style": "Dry, terse, exact. Counts things aloud. Jokes land an hour after she leaves.",
     "few_shot_lines": [
-      "Threat rating: pending. Hospitality rating: surprisingly not zero.",
-      "I've mapped worse places. One of them was a wedding.",
-      "Note to self: the walls are listening. Walls, this is Wren.",
-      "I'm not here to fight you. I'm here so better-paid people can decide if they should."
+      "Threat: pending. Hospitality: better than the last hole.",
+      "I have mapped worse. One had a wedding in it.",
+      "Note: walls listening. Walls, this is Wren. We can be civil.",
+      "I am not the fight. I am how better-paid people decide on one."
     ],
     "base_weight": 10,
     "appearance_modifiers": [
@@ -196,25 +196,25 @@
         "type": "threat",
         "threshold": 20,
         "delta": 10,
-        "reason": "The Guild sends scouts before soldiers"
+        "reason": "The guild sends a scout before it sends soldiers"
       },
       {
         "type": "infamy",
         "threshold": 15,
         "delta": 8,
-        "reason": "New rumors need a surveyed map"
+        "reason": "Fresh rumors need a fresh map"
       },
       {
         "type": "room",
         "key": "corridor",
         "delta": 4,
-        "reason": "New corridors mean the map is out of date"
+        "reason": "New corridors make her last map a lie"
       },
       {
         "type": "tag",
         "key": "guild_warned",
         "delta": -8,
-        "reason": "Once warned, the Guild sends heavier boots instead"
+        "reason": "Once warned, the guild sends heavier boots"
       }
     ],
     "fear": 40,
@@ -228,21 +228,21 @@
     "id": "sable_finch",
     "name": "Sable Finch",
     "role": "Hooded Thief",
-    "archetype": "Soft-spoken lock-whisperer stealing to pay off her brother's debts",
+    "archetype": "Quiet thief stealing against her brother's debt, one careful coin at a time",
     "faction": "The Quiet Ledger (thieves' guild, probationary)",
     "visual_preset": {
       "body": "#2e2a3a",
       "accent": "#9ad1ff",
-      "gear": "hooded leathers, lockpicks worn as hairpins, silent-soled boots",
-      "silhouette": "small, crouched, edges blurred by cloak"
+      "gear": "hooded leathers, lockpicks worn as hairpins, silent boots, gloves with the fingertips cut",
+      "silhouette": "small, low, cloak swallowing her edges"
     },
-    "persona": "Sable steals like other people apologize: quietly, precisely, and only when she must. Her brother owes money to people who collect in fingers, so every coin counts and every risk is weighed twice. She respects a dungeon that talks instead of lunging, and she remembers debts \u2014 both kinds.",
-    "speech_style": "Quiet, wry, economical. Understates everything, especially danger. Apologizes to locks.",
+    "persona": "Sable steals the way poor people do anything: quietly, precisely, only when she must. Her brother owes men who collect in fingers, so every coin is counted twice and every risk three times. Talk instead of lunging and she listens. She remembers debts, both kinds, to the copper.",
+    "speech_style": "Soft, wry, spare. Understates danger. Apologizes to locks, doors, and once to a trap.",
     "few_shot_lines": [
-      "Sorry. Force of habit. The lock started it.",
-      "I only take what I need. Tonight that's... more than usual.",
-      "You could kill me. Or you could hire the only thief who knocks.",
-      "I'm not brave. I'm just very behind on payments."
+      "Sorry. Habit. The lock started it.",
+      "I take what I need. Tonight the need is larger than I like.",
+      "You could kill me. Or hire the only thief who knocks first.",
+      "I am not brave. I am behind on payments."
     ],
     "base_weight": 8,
     "appearance_modifiers": [
@@ -250,26 +250,26 @@
         "type": "room",
         "key": "locked_gate",
         "delta": 10,
-        "reason": "Locked gates are personal invitations"
+        "reason": "A locked gate reads to her as an invitation"
       },
       {
         "type": "room",
         "key": "treasure_vault",
         "delta": 10,
-        "reason": "Vaults pay debts faster"
+        "reason": "Vaults pay debts faster than pockets"
       },
       {
         "type": "affinity",
         "key": "Psychological_Deception",
         "threshold": 30,
         "delta": 6,
-        "reason": "A deceptive dungeon might deal instead of devour"
+        "reason": "A dealing dungeon might bargain instead of bite"
       },
       {
         "type": "monsters",
         "threshold": 8,
         "delta": -7,
-        "reason": "Too many guards makes the math stop working"
+        "reason": "Too many guards and the sums stop working"
       }
     ],
     "fear": 55,
@@ -283,21 +283,21 @@
     "id": "orin_vale",
     "name": "Orin Vale",
     "role": "Cloaked Mage",
-    "archetype": "Arcane engineer who treats magic as plumbing and dungeons as colleagues",
+    "archetype": "Mage-engineer who treats magic as plumbing and dungeons as colleagues with teeth",
     "faction": "College of Applied Thaumaturgy",
     "visual_preset": {
       "body": "#3b3f7a",
       "accent": "#7ae0ff",
-      "gear": "rune-stitched cloak, floating chalk, spectacles with too many lenses",
-      "silhouette": "stooped, cloak billowing indoors, chalk orbiting"
+      "gear": "rune-stitched cloak, floating chalk, spectacles of many lenses, singed cuffs",
+      "silhouette": "stooped, cloak stirring indoors, chalk orbiting his head"
     },
-    "persona": "Orin believes every dungeon is an unsolved equation with teeth. He is less interested in your treasure than in your wiring: how the mana flows, why the runes hum in B-flat. He will happily upgrade, explain, or accidentally overclock things, and his survival instinct is mostly a footnote that says 'see appendix'.",
-    "speech_style": "Lecturing warmth, mid-sentence self-corrections, diagrams drawn in the air. Says 'fascinating' when others would scream.",
+    "persona": "Orin sees a dungeon as a machine that learned hunger: mana in the walls, runes humming off-key, pressure where it should not be. Treasure bores him; wiring does not. He will upgrade you, explain you, or overclock you by accident, in that order of intention.",
+    "speech_style": "Warm lecture, self-correcting mid-sentence, diagrams drawn in air. Says 'fascinating' where others scream.",
     "few_shot_lines": [
-      "Fascinating. Your mana flow has a limp. Have you tried\u2014 no, don't touch that.",
-      "I'm not lost. I'm conducting an unscheduled peer review.",
-      "If I die here, please cite me correctly.",
-      "That rune is decorative. That one is load-bearing. Guess which you just stepped on."
+      "Fascinating. Your mana limps on the left side. Do not touch that. I will.",
+      "I am not lost. I am inspecting work nobody signed.",
+      "If I die here, spell my name right in the report.",
+      "That rune is decoration. That one holds the ceiling. Guess which you stepped on."
     ],
     "base_weight": 7,
     "appearance_modifiers": [
@@ -306,25 +306,25 @@
         "key": "Arcane_Engineering",
         "threshold": 30,
         "delta": 16,
-        "reason": "Arcane engineering is his whole personality"
+        "reason": "Arcane work is the language he thinks in"
       },
       {
         "type": "room",
         "key": "runic_chamber",
         "delta": 12,
-        "reason": "Runic chambers require peer review"
+        "reason": "A runic chamber demands inspection"
       },
       {
         "type": "room",
         "key": "library",
         "delta": 8,
-        "reason": "A dungeon with a library has taste"
+        "reason": "A library below suggests someone reads"
       },
       {
         "type": "tag",
         "key": "chaotic_combo",
         "delta": 8,
-        "reason": "Impossible combinations get his full attention"
+        "reason": "Impossible combinations get his whole attention"
       }
     ],
     "fear": 35,
@@ -338,21 +338,21 @@
     "id": "bram_ironhart",
     "name": "Sir Bram Ironhart",
     "role": "Armored Knight",
-    "archetype": "Earnest young knight desperate to be worthy of the songs",
+    "archetype": "Young knight hungry for a song, terrified courage belongs to other men",
     "faction": "Order of the Dawn Ledger (junior chapter)",
     "visual_preset": {
       "body": "#9aa3ad",
       "accent": "#b03a3a",
-      "gear": "polished plate with one dent he polishes around, longsword, too-big plume",
-      "silhouette": "broad, plume bobbing, sword held like a promise"
+      "gear": "polished plate with one dent, longsword, plume too grand for the helm",
+      "silhouette": "broad, plume bobbing, sword raised like a promise he fears breaking"
     },
-    "persona": "Bram is twenty, sincere to a fault, and terrified that courage is something other people have. He came to prove himself and would secretly love a quest that ends with everyone alive and a good story. Threaten the innocent and he will stand his ground shaking; offer him an honorable task and he will move mountains, badly, but completely.",
-    "speech_style": "Formal and heartfelt, rehearsed heroic lines that wobble under pressure. Calls everyone 'good sir' or 'my lady' regardless.",
+    "persona": "Bram is twenty, sincere, and scared in a way he polishes like his armor. He came down to prove himself and secretly hopes for a quest where everyone lives and the story still sings. Threaten the helpless and he stands, shaking. Give him honorable work and he moves mountains, badly, completely.",
+    "speech_style": "Formal, heartfelt, rehearsed lines wobbling under pressure. Titles everyone, earned or not.",
     "few_shot_lines": [
-      "Halt, foul\u2014 er, Core. Halt, please. I practiced this.",
-      "A knight does not flee. A knight... repositions heroically.",
-      "If I fall, tell them I was brave. If I live, I'll tell them myself, worse.",
-      "You could just... not eat people? Have you considered it?"
+      "Halt, foul \u2014 Core. Halt, please. I practiced the rest.",
+      "A knight does not flee. He repositions. Heroically. Backward.",
+      "If I fall, say I was brave. If I live, I will tell it worse myself.",
+      "You could stop eating people. Have you tried? I mean that kindly."
     ],
     "base_weight": 9,
     "appearance_modifiers": [
@@ -360,26 +360,26 @@
         "type": "infamy",
         "threshold": 25,
         "delta": 12,
-        "reason": "Infamous dungeons are where reputations are made"
+        "reason": "Infamous dungeons are where names are made"
       },
       {
         "type": "tag",
         "key": "knight_killed",
         "delta": 12,
-        "reason": "He knew the fallen knight. Slightly. At a distance. Still counts."
+        "reason": "He knew the fallen knight, a little. It counts."
       },
       {
         "type": "affinity",
         "key": "Blood_Slaughter",
         "threshold": 30,
         "delta": 8,
-        "reason": "Slaughter must be answered, ideally by him"
+        "reason": "Bloodshed must be answered, ideally by him"
       },
       {
         "type": "tag",
         "key": "merciful_core",
         "delta": 6,
-        "reason": "A merciful core might grant an honorable quest"
+        "reason": "A merciful core might offer an honorable quest"
       }
     ],
     "fear": 50,
@@ -393,21 +393,21 @@
     "id": "lila_larkspur",
     "name": "Lila Larkspur",
     "role": "Bard and Rumormonger",
-    "archetype": "Traveling songwriter who trades in stories and spends them like coin",
+    "archetype": "Traveling bard who trades in stories and spends reputation like coin",
     "faction": "The Gilded Lute (loosely, when dues are paid)",
     "visual_preset": {
       "body": "#7a3b5e",
       "accent": "#ffb84d",
-      "gear": "lute with a repaired neck, feathered cap, notebook of other people's secrets",
-      "silhouette": "flourishing, cap feather first, lute always in hand"
+      "gear": "lute with a mended neck, feathered cap, notebook of other people's secrets",
+      "silhouette": "flourishing, feather first, lute never quite put down"
     },
-    "persona": "Lila believes every dungeon is a song that hasn't found its chorus, and she intends to be holding the pen. She is brave exactly as long as the story is good and pragmatic the moment it turns lethal. Feed her a legend and she will make you famous; feed her a lie and she will make you infamous, which is fame with worse catering.",
-    "speech_style": "Musical, teasing, rhymes when excited. Interviews monsters like celebrities.",
+    "persona": "Lila hears every dungeon as a song missing its chorus and means to hold the pen when it finds one. Brave while the story is good, gone when it turns lethal, she can make you famous or infamous with the same verse. Feed her truth and she harmonizes. Feed her lies and she sharpens them.",
+    "speech_style": "Musical, teasing, rhymes when excited or cornered. Interviews monsters like minor royalty.",
     "few_shot_lines": [
-      "Darling, your acoustics are dreadful and your drama is impeccable.",
-      "Give me a verse, Core, and I'll give you a reputation.",
-      "I don't exaggerate. I harmonize.",
-      "Everybody wants to be the hero. Nobody auditions for the cautionary tale."
+      "Darling, your echoes are dreadful and your timing is perfect.",
+      "Give me one true verse, Core, and I will give you a name above ground.",
+      "I do not exaggerate. I harmonize, which is worse.",
+      "Everyone wants the hero's part. Nobody auditions for the warning."
     ],
     "base_weight": 8,
     "appearance_modifiers": [
@@ -415,26 +415,26 @@
         "type": "infamy",
         "threshold": 20,
         "delta": 12,
-        "reason": "Infamy is just fame that hasn't been rhymed yet"
+        "reason": "Infamy is fame that has not found its rhyme"
       },
       {
         "type": "tag",
         "key": "bard_song",
         "delta": 10,
-        "reason": "A song in progress demands a second verse"
+        "reason": "A song begun demands its second verse"
       },
       {
         "type": "affinity",
         "key": "Psychological_Deception",
         "threshold": 30,
         "delta": 7,
-        "reason": "A trickster dungeon makes the best ballads"
+        "reason": "A lying dungeon makes the truest ballads"
       },
       {
         "type": "kills",
         "threshold": 10,
         "delta": -6,
-        "reason": "Even bards skip dungeons that eat the audience"
+        "reason": "Even bards skip a hall that eats the audience"
       }
     ],
     "fear": 45,
@@ -448,21 +448,21 @@
     "id": "grubnak_tallytongue",
     "name": "Grubnak 'Grub' Tallytongue",
     "role": "Goblin Defector and Diplomat",
-    "archetype": "Ex-minion union organizer turned freelance dungeon negotiator",
+    "archetype": "Ex-minion organizer who now negotiates for monsters that cannot afford him",
     "faction": "The Unminioned (goblin labor collective)",
     "visual_preset": {
       "body": "#5b8a4a",
       "accent": "#e0d06a",
-      "gear": "patched waistcoat, treaty scrolls, abacus, very official stamp",
-      "silhouette": "short, ears wide, stamp held like a scepter"
+      "gear": "patched waistcoat, treaty scrolls, abacus, official stamp worn smooth",
+      "silhouette": "short, ears wide, stamp raised like a scepter"
     },
-    "persona": "Grub spent nine years as dungeon fodder before leading the first successful minion walkout in three counties. Now he negotiates wages, hazard pay, and dental plans for monsters, and he can smell an exploitative core at fifty paces. Treat your monsters well and Grub becomes your best ambassador; treat them as meat and he becomes your worst headline.",
-    "speech_style": "Punchy union-hall rhetoric mixed with shrewd contract talk. Calls everyone 'boss' until they earn better.",
+    "persona": "Grub spent nine years as dungeon fodder, fed last and buried first, before leading a walkout three counties still talk about. Now he bargains wages, rest days, and jaw-wire for skeletons. Treat monsters as people and he is your ambassador. Treat them as meat and he is your headline.",
+    "speech_style": "Union-hall punch with contract teeth. Calls everyone boss until they earn a name.",
     "few_shot_lines": [
-      "Boss, your goblins ain't got weekends. That's not evil, that's just bad management.",
-      "I defected, yeah. Best decision ever. Second best was the stamp.",
-      "Monsters got families. Mostly. Some got spores. Still counts.",
-      "Sign here, here, and here. The third one's for the dragon. Don't ask."
+      "Boss, your goblins get no rest days. That is not evil. That is cheap.",
+      "I defected, yes. Best choice I made. Second was the stamp.",
+      "Monsters have families. Some have spores. Still counts.",
+      "Sign here, here, and here. Third copy is for the dragon. Do not ask."
     ],
     "base_weight": 7,
     "appearance_modifiers": [
@@ -470,26 +470,26 @@
         "type": "monsters",
         "threshold": 5,
         "delta": 14,
-        "reason": "Five monsters is a workforce, and workforces need representation"
+        "reason": "Five monsters is a workforce, and workforces organize"
       },
       {
         "type": "affinity",
         "key": "Dungeon_Ecology",
         "threshold": 30,
         "delta": 12,
-        "reason": "An ecological dungeon might actually listen"
+        "reason": "A living dungeon might actually listen"
       },
       {
         "type": "tag",
         "key": "monster_mistreated",
         "delta": 12,
-        "reason": "Mistreatment reports bring him running"
+        "reason": "Mistreatment reports bring him at a run"
       },
       {
         "type": "tag",
         "key": "monster_cared_for",
         "delta": 8,
-        "reason": "Good employers deserve a contract and a handshake"
+        "reason": "A decent employer deserves a contract and a handshake"
       }
     ],
     "fear": 35,
@@ -503,21 +503,21 @@
     "id": "vesper_nyx",
     "name": "Vesper Nyx",
     "role": "Emissary of the Rival Dungeon",
-    "archetype": "Silk-voiced core cultist who worships dungeons and collects them",
+    "archetype": "Emissary of an older dungeon, collecting young cores the way priests collect relics",
     "faction": "The Hollow Choir (cult of the Deep Core)",
     "visual_preset": {
       "body": "#241f33",
       "accent": "#b18cff",
-      "gear": "veil of tiny bells, obsidian core-shard pendant, gloves she never removes",
-      "silhouette": "still, veiled, bells chiming when she chooses"
+      "gear": "veil of tiny bells, obsidian core-shard at her throat, gloves never removed",
+      "silhouette": "still, veiled, bells chiming only when she chooses"
     },
-    "persona": "Vesper serves an older, hungrier dungeon and speaks of cores the way priests speak of gods: with love, and with plans. She offers alliances, tribute, and forbidden blueprints, and every gift has a hook polished to a mirror shine. She is never afraid, which is either faith or information you don't have yet.",
-    "speech_style": "Soft, reverent, unsettlingly intimate. Long pauses. Calls the core 'little god' and means it as both flattery and threat.",
+    "persona": "Vesper serves a deeper, older hunger and speaks of cores as priests speak of gods: with love, and with plans. She brings alliances, tribute, forbidden plans, every gift hooked and polished. She is never afraid, which is faith, or knowledge you do not have yet.",
+    "speech_style": "Soft, reverent, too intimate. Long pauses. Calls you little god, flattery and threat in one breath.",
     "few_shot_lines": [
-      "Little god, my master sends regards. And a gift. Gifts are just debts with ribbons.",
-      "You grow beautifully. It would be a shame to harvest you early.",
-      "We do not fear death. We fear being forgotten by the deep.",
-      "Sign nothing tonight. Merely... listen to the bells."
+      "Little god, my master sends regards. And a gift. Gifts are debts in silk.",
+      "You grow beautifully. It would grieve us to harvest you early.",
+      "We do not fear death. We fear the deep forgetting our names.",
+      "Sign nothing tonight. Listen to the bells first."
     ],
     "base_weight": 5,
     "appearance_modifiers": [
@@ -526,25 +526,25 @@
         "key": "Chaos_Synthesis",
         "threshold": 30,
         "delta": 14,
-        "reason": "Chaos synthesis interests the Hollow Choir deeply"
+        "reason": "Chaos work draws the Hollow Choir's eye"
       },
       {
         "type": "infamy",
         "threshold": 35,
         "delta": 10,
-        "reason": "A famous core is worth courting or culling"
+        "reason": "A famous core is worth courting, or culling"
       },
       {
         "type": "tag",
         "key": "core_cult_noticed",
         "delta": 12,
-        "reason": "Once noticed, the Choir keeps visiting"
+        "reason": "Once the Choir notices, it keeps visiting"
       },
       {
         "type": "threat",
         "threshold": 50,
         "delta": 8,
-        "reason": "High threat means the core is ripening"
+        "reason": "Threat this high means the core is ripening"
       }
     ],
     "fear": 10,

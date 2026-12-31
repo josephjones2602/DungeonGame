@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "words_from_nowhere",
-    "title": "Words From Nowhere",
+    "title": "Words With No Country",
     "category": "fourth_wall_suspicion",
     "conditions": {
       "minTurn": 2
@@ -9,7 +9,7 @@
     "priority": 70,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "You spoke in strange modern terms \u2014 systems, prompts, players \u2014 and the intruder is now backing away, sword up, convinced you are possessed.",
+    "scene_goal": "You said systems, prompts, players. He backs away, sword up, sure you are possessed. Explain, play along, deflect, or rhyme an apology.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -36,12 +36,12 @@
         "strange_words"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Strange modern words convinced an intruder the core was possessed."
+      "events_summary_line": "Strange words left a swordsman praying at a wall."
     }
   },
   {
     "storylet_id": "the_intruder_names_the_game",
-    "title": "The Intruder Names the Game",
+    "title": "\"None of This Is Real\"",
     "category": "fourth_wall_suspicion",
     "conditions": {
       "minTurn": 6
@@ -49,7 +49,7 @@
     "priority": 73,
     "cooldown": 9,
     "repeatable": true,
-    "scene_goal": "An intruder whispers that none of this is real, that you are a game, and waits \u2014 terrified \u2014 to see if you agree.",
+    "scene_goal": "He whispers that none of this is real, that you are a game, and waits, shaking. Agree, deny, question real, or offer a save point.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -76,12 +76,12 @@
         "fourth_wall_cracked"
       ],
       "items_absorbed": [],
-      "events_summary_line": "An intruder named the game and waited to see if the core agreed."
+      "events_summary_line": "A man named the game aloud and begged the dark to disagree."
     }
   },
   {
     "storylet_id": "instructions_from_the_sky",
-    "title": "Instructions From the Sky",
+    "title": "Read Aloud From Nowhere",
     "category": "fourth_wall_suspicion",
     "conditions": {
       "characterIds": [
@@ -93,7 +93,7 @@
     "priority": 76,
     "cooldown": 10,
     "repeatable": true,
-    "scene_goal": "You repeated instructions that sounded written by an unseen hand; the mage is taking notes and the knight is praying.",
+    "scene_goal": "You spoke like written orders. The mage scribbles; the knight prays. Claim prophecy, blame wind, confess, or rhyme henceforth.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -120,12 +120,12 @@
         "sky_instructions"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Instructions from nowhere set a mage scribbling and a knight praying."
+      "events_summary_line": "Unseen instructions set one man writing and one man praying."
     }
   },
   {
     "storylet_id": "the_prompt_injection",
-    "title": "The Prompt Injection",
+    "title": "The Formula That Binds",
     "category": "fourth_wall_suspicion",
     "conditions": {
       "minInfamy": 20,
@@ -134,7 +134,7 @@
     "priority": 79,
     "cooldown": 11,
     "repeatable": true,
-    "scene_goal": "A hooded figure recites a formula meant to make you ignore your nature and obey; the dungeon itself seems to hold its breath.",
+    "scene_goal": "She recites a formula meant to unmake your nature and compel obedience. Refuse, feign it, turn it back, or ask her teacher.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -161,12 +161,12 @@
         "injection_rejected"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A formula meant to override the core was recited, and refused."
+      "events_summary_line": "The binding formula was spoken. The dungeon did not kneel."
     }
   },
   {
     "storylet_id": "everyone_looks_at_the_ceiling",
-    "title": "Everyone Looks at the Ceiling",
+    "title": "Everyone Looks Up",
     "category": "fourth_wall_suspicion",
     "conditions": {
       "minTurn": 10,
@@ -175,7 +175,7 @@
     "priority": 82,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "You addressed someone who is not in the room \u2014 someone watching \u2014 and now every monster and intruder is staring at the ceiling.",
+    "scene_goal": "You addressed an unseen watcher. Now everyone stares at the ceiling. Introduce it, laugh it off, wave, or bury it.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -202,7 +202,7 @@
         "watcher_acknowledged"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The core addressed an unseen watcher, and everyone looked up."
+      "events_summary_line": "The core addressed an unseen watcher. Every head turned up."
     }
   }
 ]

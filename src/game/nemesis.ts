@@ -249,76 +249,76 @@ function humanize(cause: string): string {
 const DIALOGUE: Record<NemesisSituation, { grudge: string[]; plain: string[] }> = {
   arrival: {
     grudge: [
-      'Back again. Your {grudge} owes me a rematch.',
-      'I brought notes this time. Mostly about your {grudge}.',
-      'Miss me? Your {grudge} certainly did. Left a mark.',
+      'Back again. Your {grudge} took a piece of me. I have come to collect.',
+      'I brought notes. Page one is your {grudge}. Page two is names.',
+      'Remember me? Your {grudge} does. It left its name in my skin.',
     ],
     plain: [
-      'Back again. Try to make it interesting this time.',
-      'Knock knock. Yes, it is me. No, I am not lost.',
-      'I told the guild I would be back. I keep my appointments.',
+      'Back again. I told the innkeeper to keep my room. Optimism, or spite.',
+      'Knock knock. Yes, me. No, the map is fine. I am the problem.',
+      'I told the guild I would be back. Debts and appointments. I keep both.',
     ],
   },
   taunt: {
     grudge: [
-      'That all your {grudge} has got? I have been practicing.',
-      'Careful. Last time your {grudge} got lucky. Luck runs out.',
-      'I dream about your {grudge} now. That should worry you.',
+      'That is your {grudge}? I practiced on worse. I practiced on the memory of it.',
+      'Careful. Your {grudge} got lucky once. I have buried luckier things.',
+      'I dream about your {grudge}. Teeth, mostly. That should worry you.',
     ],
     plain: [
-      'That all you have got? I have been practicing.',
-      'Careful. I am not the same adventurer you met last time.',
-      'The guild has a file on you now. I wrote most of it.',
+      'That all? I sold my winter coat for this gear. Make it worth the cold.',
+      'Careful. The one you met last time is dead. I am what climbed out.',
+      'The guild has a file on you. I wrote it. The blood on page three is mine.',
     ],
   },
   wounded: {
     grudge: [
-      'Your {grudge} again. Fine. Fine! I am writing this down.',
-      'Okay, that {grudge} still works. Noted. Bleeding, but noted.',
+      'Your {grudge}. Again. Fine. Fine! Somebody write this down. I am busy bleeding.',
+      'Okay. The {grudge} still works. Noted. In red, apparently.',
     ],
     plain: [
-      'Okay. That still works. Noted. Bleeding, but noted.',
-      'I have had worse. Not much worse, but worse.',
+      'Okay. That still works. Noted. The blood is just emphasis.',
+      'Had worse. Once. I do not talk about that winter.',
     ],
   },
   fleeing: {
     grudge: [
-      'Your {grudge} wins this round. I will be back with friends.',
-      'Leaving! Tell your {grudge} I said see you soon.',
+      'Your {grudge} wins. Enjoy it. Next time I bring friends and a longer memory.',
+      'Leaving. Tell your {grudge} I will see it soon. Tell it I said its name.',
     ],
     plain: [
-      'Leaving! This is a tactical retreat, not running. Mostly.',
-      'You win this round. I will be back with friends.',
+      'Leaving! Tactical retreat. The running is just... emphasis. Shut up.',
+      'You win this one. I will be back with friends, or with fewer friends and better ones.',
     ],
   },
   victory: {
     grudge: [
-      'Even your {grudge} could not stop me this time.',
-      'For every scar your {grudge} gave me: paid in full.',
+      'Even your {grudge} could not stop me. I checked. Twice. With my hands.',
+      'Every scar your {grudge} gave me. Count them. Paid.',
     ],
     plain: [
-      'Told you I would be back. Told you how it would end, too.',
-      'That is for every scar. Paid in full.',
+      'Told you I would be back. Told the innkeeper, too. She owes me a drink.',
+      'That is for the scars. And the names. Paid in full.',
     ],
   },
   converted: {
     grudge: [
-      'Fine. Your {grudge} can keep me. It was winning anyway.',
-      'I came to kill your {grudge}. Staying to feed it instead.',
+      'Fine. Your {grudge} can keep me. It has been keeping pieces of me for years.',
+      'I came to kill your {grudge}. Staying to feed it. Life is a poor joke, well told.',
     ],
     plain: [
-      'Fine. You can keep me. You were winning anyway.',
-      'I came to loot this place. Staying to live in it instead.',
+      'Fine. Keep me. The surface had a room, a debt, and opinions. You just have teeth.',
+      'I came to loot this place. Staying to live in it. Tell the guild the rent is better.',
     ],
   },
   spared: {
     grudge: [
-      'You are letting me go? After your {grudge} did all that?',
-      'Mercy. Huh. Tell your {grudge} we are even. For now.',
+      'You are letting me go? After your {grudge}? After everything? ...Huh.',
+      'Mercy. Huh. Tell your {grudge} we are even. I will tell the graves.',
     ],
     plain: [
-      'You are letting me go? That is... new. I will remember it.',
-      'Mercy. Huh. We are even. For now.',
+      'You are letting me go. That is new. I remember everything. This too.',
+      'Mercy. Huh. We are even. Do not make me regret owing a hole in the ground.',
     ],
   },
 };

@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "mutation_trap_architecture",
-    "title": "The Walls Learn Geometry",
+    "title": "The Walls Draft Their Own Traps",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -14,7 +14,7 @@
     "priority": 80,
     "cooldown": 999,
     "repeatable": false,
-    "scene_goal": "Your traps have begun designing themselves in your sleep; the dungeon is becoming a machine that dreams in angles.",
+    "scene_goal": "Traps redesign themselves while you sleep, angles breeding angles. Embrace the geometry, rein it in, or let traps vote.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -40,12 +40,12 @@
         "mutated_trap_architecture"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The walls learned geometry and began drafting their own traps."
+      "events_summary_line": "The walls learned angles and began drafting without you."
     }
   },
   {
     "storylet_id": "mutation_alchemy_spores",
-    "title": "The Mycelium Thinks Back",
+    "title": "The Mycelium Answers Back",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -58,7 +58,7 @@
     "priority": 83,
     "cooldown": 1000,
     "repeatable": false,
-    "scene_goal": "The fungal network now finishes your sentences and has started voting on dungeon policy.",
+    "scene_goal": "The mycelium finishes your sentences and has begun voting. Merge, prune the voices, or give it a seat.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -84,12 +84,12 @@
         "mutated_alchemy_spores"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The mycelium started finishing the core's sentences."
+      "events_summary_line": "The mycelium finished your sentences, then started its own."
     }
   },
   {
     "storylet_id": "mutation_blood_slaughter",
-    "title": "The Hunger Gets a Name",
+    "title": "The Hunger Has Preferences",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -103,7 +103,7 @@
     "priority": 86,
     "cooldown": 1001,
     "repeatable": false,
-    "scene_goal": "The killing has fed something in you that now has preferences, a voice, and a favorite corridor.",
+    "scene_goal": "Killing fed a hunger in you. It has tastes and a favorite corridor. Feed it, starve it, or bargain with it.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -129,12 +129,12 @@
         "mutated_blood_slaughter"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The hunger got a name and a favorite corridor."
+      "events_summary_line": "The hunger learned your name and chose a corridor."
     }
   },
   {
     "storylet_id": "mutation_psychological_deception",
-    "title": "A Thousand Polite Lies",
+    "title": "A False Dungeon, Worn Over the Real",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -147,7 +147,7 @@
     "priority": 89,
     "cooldown": 1002,
     "repeatable": false,
-    "scene_goal": "Your deceptions have woven into a second, false dungeon that intruders navigate while the real one watches.",
+    "scene_goal": "Your lies grew a false dungeon over the real one. Perfect it, let one intruder see truth, or retire a lie.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -173,12 +173,12 @@
         "mutated_psychological_deception"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A false dungeon grew over the real one like a polite skin."
+      "events_summary_line": "A false dungeon settled over the real one like skin."
     }
   },
   {
     "storylet_id": "mutation_arcane_engineering",
-    "title": "The Core, Overclocked",
+    "title": "Runes Rewriting Themselves",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -191,7 +191,7 @@
     "priority": 92,
     "cooldown": 999,
     "repeatable": false,
-    "scene_goal": "Your runes have begun rewriting themselves faster than Orin can transcribe, and the mana hums in harmony.",
+    "scene_goal": "Runes rewrite themselves faster than Orin can copy. Push further, fit a governor, or invite his judgment.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -219,12 +219,12 @@
       "items_absorbed": [
         "overclocked_rune"
       ],
-      "events_summary_line": "The core overclocked itself and hummed in harmony."
+      "events_summary_line": "The core ran hot and bright, and the runes kept pace."
     }
   },
   {
     "storylet_id": "mutation_chaos_synthesis",
-    "title": "Rules Are a Rumor Here",
+    "title": "Cause and Effect, Estranged",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -237,7 +237,7 @@
     "priority": 80,
     "cooldown": 1000,
     "repeatable": false,
-    "scene_goal": "Cause and effect have filed for divorce in your dungeon; combinations now invent their own ingredients.",
+    "scene_goal": "Cause and effect no longer speak here; combinations invent ingredients. Ride it, anchor one rule, or ask its terms.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -263,12 +263,12 @@
         "mutated_chaos_synthesis"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Cause and effect filed for divorce inside the dungeon."
+      "events_summary_line": "Cause parted from effect somewhere below the third door."
     }
   },
   {
     "storylet_id": "mutation_dungeon_ecology",
-    "title": "The Dungeon Is a Garden",
+    "title": "The Dungeon Breathes as One Beast",
     "category": "playstyle_mutation",
     "conditions": {
       "affinities": {
@@ -281,7 +281,7 @@
     "priority": 83,
     "cooldown": 1001,
     "repeatable": false,
-    "scene_goal": "Your ecosystem now regulates itself: monsters farm, fungi filter, and the whole dungeon breathes like one animal.",
+    "scene_goal": "Monsters farm, fungi filter, the dungeon breathes as one beast. Tend it, let it run wild, or invite the village.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -307,12 +307,12 @@
         "mutated_dungeon_ecology"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The dungeon became a garden that breathed as one animal."
+      "events_summary_line": "The dungeon became a garden with teeth, breathing slow."
     }
   },
   {
     "storylet_id": "mutation_second_heart",
-    "title": "A Second Heartbeat",
+    "title": "Something Beats Back",
     "category": "playstyle_mutation",
     "conditions": {
       "minRooms": 10,
@@ -324,7 +324,7 @@
     "priority": 86,
     "cooldown": 1002,
     "repeatable": false,
-    "scene_goal": "Deep in the newest room, something has started beating in time with your core \u2014 a child, a rival, or a tumor of mana.",
+    "scene_goal": "Something in the newest room beats in time with you. Child, rival, or growth? Nurture, reclaim, or wall it off.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -352,12 +352,12 @@
       "items_absorbed": [
         "core_shard"
       ],
-      "events_summary_line": "A second heartbeat answered the core from the newest room."
+      "events_summary_line": "A second heartbeat answered yours through new stone."
     }
   },
   {
     "storylet_id": "mutation_the_walls_grow_eyes",
-    "title": "The Walls Grow Eyes",
+    "title": "Eyes in the Stonework",
     "category": "playstyle_mutation",
     "conditions": {
       "minRooms": 8,
@@ -371,7 +371,7 @@
     "priority": 89,
     "cooldown": 999,
     "repeatable": false,
-    "scene_goal": "Your dungeon has grown eyes in the stonework; intruders feel watched because, now, they provably are.",
+    "scene_goal": "Eyes opened in your stonework, wet and patient. Open them all, keep them half-closed, or blind the walls.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -397,12 +397,12 @@
         "walls_have_eyes"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Eyes opened in the stonework, and intruders felt it."
+      "events_summary_line": "Eyes opened in the stone. Torches started guttering early."
     }
   },
   {
     "storylet_id": "mutation_voice_of_the_deep",
-    "title": "The Voice of the Deep",
+    "title": "The Village Answers at Night",
     "category": "playstyle_mutation",
     "conditions": {
       "minInfamy": 40,
@@ -414,7 +414,7 @@
     "priority": 92,
     "cooldown": 1000,
     "repeatable": false,
-    "scene_goal": "Your whisper has become a voice that carries to the surface on still nights; the village has started answering.",
+    "scene_goal": "Your whisper reaches the village through wells and cellars. It answers. Speak, whisper only, or sing with Lila.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -441,7 +441,7 @@
         "voice_of_the_deep"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The dungeon's voice reached the village, and the village answered."
+      "events_summary_line": "Your voice reached the village. After a silence, it answered."
     }
   }
 ]

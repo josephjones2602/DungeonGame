@@ -1,7 +1,7 @@
 [
   {
     "storylet_id": "first_footsteps",
-    "title": "First Footsteps",
+    "title": "First Boots on Your Stone",
     "category": "intrusion_exploration",
     "conditions": {
       "maxTurn": 6,
@@ -12,7 +12,7 @@
     "priority": 55,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "A lone scout crosses your threshold for the first time; decide whether your dungeon whispers, watches, or bares its teeth.",
+    "scene_goal": "A scout crosses your threshold, lamp low. First living warmth in a long dark. Watch, whisper, rattle the dark, or leave a gift.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -37,12 +37,12 @@
         "first_visitor"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The first visitor crossed the threshold and lived to describe it."
+      "events_summary_line": "The first visitor crossed your threshold and lived to tell it."
     }
   },
   {
     "storylet_id": "torchlight_arithmetic",
-    "title": "Torchlight Arithmetic",
+    "title": "Counting Doors, Counting Exits",
     "category": "intrusion_exploration",
     "conditions": {
       "roomKinds": [
@@ -54,7 +54,7 @@
     "priority": 58,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "An intruder counts doors, torches, and exits with professional care; mislead the count or earn respect by being honestly labyrinthine.",
+    "scene_goal": "He counts doors and exits twice, chalk ticking. Shift a corridor, let him map, kill a torch, or add a false door.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -81,12 +81,12 @@
         "mapped"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A careful mapper left with a map that was almost true."
+      "events_summary_line": "The mapper left with a careful map of a place that had moved."
     }
   },
   {
     "storylet_id": "the_polite_knock",
-    "title": "The Polite Knock",
+    "title": "Someone Knocked",
     "category": "intrusion_exploration",
     "conditions": {
       "minTurn": 2
@@ -94,7 +94,7 @@
     "priority": 61,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Someone knocks on your entrance arch and waits, which is either diplomacy or the setup to a very good trap.",
+    "scene_goal": "Three knocks. Then waiting. Diplomacy, or a mannerly trap. Answer in riddle, open grandly, stay silent, or knock back.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -119,12 +119,12 @@
         "polite_visitor"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A visitor knocked, and the dungeon, astonishingly, answered."
+      "events_summary_line": "A visitor knocked and waited. The dungeon answered."
     }
   },
   {
     "storylet_id": "lost_and_lying_about_it",
-    "title": "Lost, and Lying About It",
+    "title": "Lost, Loudly Confident",
     "category": "intrusion_exploration",
     "conditions": {
       "roomKinds": [
@@ -135,7 +135,7 @@
     "priority": 64,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "A boastful adventurer is hopelessly lost but performing confidence for an audience of nobody; guide, mock, or quietly rearrange the way out.",
+    "scene_goal": "A lost swordsman performs confidence for empty stone, torch dying. Guide, mock, loop him, or charge for directions.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -162,12 +162,12 @@
         "lost_adventurer"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A lost adventurer exited insisting it was all part of the plan."
+      "events_summary_line": "He walked out insisting the long way had been the plan."
     }
   },
   {
     "storylet_id": "boot_prints_in_the_moss",
-    "title": "Boot Prints in the Moss",
+    "title": "Prints in the Moss",
     "category": "intrusion_exploration",
     "conditions": {
       "roomKinds": [
@@ -178,7 +178,7 @@
     "priority": 67,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Fresh prints cross the mossy ruins toward your heart; the intruder is moving fast and light, and someone taught them your layout.",
+    "scene_goal": "Fresh prints cross the moss toward your heart. Someone taught her your layout. Follow, cover them, ambush, or confront her.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -203,12 +203,12 @@
         "layout_leaked"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Boot prints in the moss suggested somebody had been talking."
+      "events_summary_line": "Boot prints in the moss meant somebody above had been talking."
     }
   },
   {
     "storylet_id": "a_childs_drawing_on_the_wall",
-    "title": "A Child's Drawing on the Wall",
+    "title": "Chalk, Low on the Wall",
     "category": "intrusion_exploration",
     "conditions": {
       "minTurn": 3,
@@ -220,7 +220,7 @@
     "priority": 55,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Someone small left a chalk drawing of you \u2014 a smiling orb with too many doors; decide what kind of monster gets drawn that way.",
+    "scene_goal": "Small hands chalked you smiling, with too many doors. Keep it, add a door, rub it out, or leave chalk behind.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -247,12 +247,12 @@
         "chalk_drawing"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A chalk drawing of the core appeared, smiling, with far too many doors."
+      "events_summary_line": "A child drew the core smiling, with more doors than it had."
     }
   },
   {
     "storylet_id": "the_cartographers_lunch",
-    "title": "The Cartographer's Lunch",
+    "title": "Wren Eats Lunch Underground",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -263,7 +263,7 @@
     "priority": 58,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Wren Halloway sits down mid-dungeon, unpacks a sandwich, and waits to see if you are the talkative kind of threat.",
+    "scene_goal": "Wren sits on your stone with hard bread and cheese, waiting to see if you talk. Join, steal, bargain, or scare her off.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -288,12 +288,12 @@
         "guild_scout_met"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The guild scout ate lunch in the dungeon and rated it a six."
+      "events_summary_line": "The guild scout ate lunch in the dark and left crumbs for the rats."
     }
   },
   {
     "storylet_id": "smell_of_rain_and_iron",
-    "title": "Smell of Rain and Iron",
+    "title": "Rain, Iron, a Missing Bell",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -306,7 +306,7 @@
     "priority": 61,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "A knight enters dripping rainwater, sword sheathed, looking for a monster that stole a village bell \u2014 which your goblins absolutely did.",
+    "scene_goal": "A rain-soaked knight seeks the stolen village bell. Your goblins took it. Return, deny, blame them, or trade.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -331,12 +331,12 @@
         "stolen_bell"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A rain-soaked knight came asking after a stolen village bell."
+      "events_summary_line": "A wet knight came asking after the bell. It rang, faintly, below."
     }
   },
   {
     "storylet_id": "the_vaults_first_customer",
-    "title": "The Vault's First Customer",
+    "title": "Cassian Applauds the Vault",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -349,7 +349,7 @@
     "priority": 64,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Cassian Rook finds your treasure vault and applauds, slowly, like a man reviewing a restaurant he intends to rob.",
+    "scene_goal": "Cassian found your vault and applauds, pricing locks by ear. Charge entry, bait it, deal, or spring the trap.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -376,12 +376,12 @@
         "greedy_loot"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Cassian Rook appraised the vault and found it rob-worthy."
+      "events_summary_line": "Cassian priced the vault and found it worth the risk."
     }
   },
   {
     "storylet_id": "spores_on_the_wind",
-    "title": "Spores on the Wind",
+    "title": "Jars, Questions, No Fear",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -394,7 +394,7 @@
     "priority": 67,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "A sweet, sleepy scent drifts from the fungal cavern as Professor Thistledown arrives with jars, questions, and no survival instinct whatsoever.",
+    "scene_goal": "Professor Thistledown arrives through sweet rot with jars and no fear. Offer a sample, warn her, let spores talk, or trade.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -423,12 +423,12 @@
       "items_absorbed": [
         "spore_sample"
       ],
-      "events_summary_line": "The mycologist arrived with empty jars and left with full ones."
+      "events_summary_line": "The mycologist came with empty jars and left with full ones."
     }
   },
   {
     "storylet_id": "a_thief_in_the_walls",
-    "title": "A Thief in the Walls",
+    "title": "Movement Inside the Walls",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -439,7 +439,7 @@
     "priority": 55,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Something moves inside your walls \u2014 Sable Finch has found the maintenance gaps you didn't know you had.",
+    "scene_goal": "Sable moves inside your walls, through gaps you never knew. Seal them, hire her, follow quiet, or rattle the stone.",
     "relevant_facts_keys": [
       "mana",
       "threat",
@@ -464,12 +464,12 @@
         "wall_gaps_found"
       ],
       "items_absorbed": [],
-      "events_summary_line": "A thief traveled through the walls like a rumor with lockpicks."
+      "events_summary_line": "A thief moved through your walls like water through cracked mortar."
     }
   },
   {
     "storylet_id": "the_mage_measures_twice",
-    "title": "The Mage Measures Twice",
+    "title": "Chalk Equations on Your Floor",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -483,7 +483,7 @@
     "priority": 58,
     "cooldown": 8,
     "repeatable": true,
-    "scene_goal": "Orin Vale is chalking equations on your runic chamber floor and muttering about your mana flow's posture.",
+    "scene_goal": "Orin chalks equations on your floor, muttering your mana limps. Let him measure, correct him, spark a warning, or ask for upgrades.",
     "relevant_facts_keys": [
       "threat",
       "infamy",
@@ -510,12 +510,12 @@
         "mage_peer_review"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Orin Vale peer-reviewed the dungeon and found it fascinating."
+      "events_summary_line": "Orin measured the dungeon twice and argued with both answers."
     }
   },
   {
     "storylet_id": "dawn_at_the_gate",
-    "title": "Dawn at the Gate",
+    "title": "Seraphine at First Light",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -526,7 +526,7 @@
     "priority": 61,
     "cooldown": 5,
     "repeatable": true,
-    "scene_goal": "Seraphine Voss arrives at first light with a ledger, a shield, and questions phrased like verdicts.",
+    "scene_goal": "Seraphine waits at dawn, ledger chained, questions like verdicts. Submit, keep silent, show mercy, or hide the bodies.",
     "relevant_facts_keys": [
       "mana",
       "dp",
@@ -551,12 +551,12 @@
         "paladin_audit"
       ],
       "items_absorbed": [],
-      "events_summary_line": "The paladin inquisitor opened her ledger at the dungeon gate."
+      "events_summary_line": "The inquisitor opened her ledger where the light could reach it."
     }
   },
   {
     "storylet_id": "the_bards_first_verse",
-    "title": "The Bard's First Verse",
+    "title": "Lila Rhymes Your Name",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -567,7 +567,7 @@
     "priority": 64,
     "cooldown": 6,
     "repeatable": true,
-    "scene_goal": "Lila Larkspur is already composing in your entry hall, rhyming your name with something unflattering.",
+    "scene_goal": "Lila composes in your hall, rhyming your name unkindly. Feed her legend, fix the rhyme, charge her, or chase her out.",
     "relevant_facts_keys": [
       "memory_tags",
       "affinity_dominant",
@@ -594,12 +594,12 @@
         "bard_song"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Lila Larkspur began a ballad the dungeon would have to live up to."
+      "events_summary_line": "Lila's first verse promised more than the dungeon had done."
     }
   },
   {
     "storylet_id": "bells_without_wind",
-    "title": "Bells Without Wind",
+    "title": "Bells, Then Vesper",
     "category": "intrusion_exploration",
     "conditions": {
       "characterIds": [
@@ -610,7 +610,7 @@
     "priority": 67,
     "cooldown": 7,
     "repeatable": true,
-    "scene_goal": "Tiny bells chime in an empty corridor, and Vesper Nyx is simply there, veiled, patient, and far too pleased with you.",
+    "scene_goal": "Bells chime in an empty corridor. Vesper is simply there, veiled and pleased. Hear her, refuse, ask of her master, or drive her out.",
     "relevant_facts_keys": [
       "mana",
       "memory_tags",
@@ -637,7 +637,7 @@
         "core_cult_noticed"
       ],
       "items_absorbed": [],
-      "events_summary_line": "Vesper Nyx arrived with bells, gifts, and hooks."
+      "events_summary_line": "Vesper arrived with bells, gifts, and hooks in both."
     }
   }
 ]

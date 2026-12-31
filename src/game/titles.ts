@@ -96,122 +96,135 @@ export const TITLES: TitleDef[] = [
   {
     id: 'one_under_the_hill',
     epithet: 'the One Under the Hill',
-    blurb: 'First blood. Somebody came down and did not come up, and now the hill has a name.',
+    blurb:
+      'First blood. Somebody came down, did not come up, and now the hill has a name and a stone.',
     check: (s) => s.kills >= 1,
   },
   {
     id: 'toll_taker',
     epithet: 'the Toll-Taker',
-    blurb: 'Charges at the door like it owns the place. Which, to be fair, it does.',
+    blurb:
+      'Charges at the door like it owns the place. To be fair, it does. The receipts are stamped.',
     check: (s) => s.tollIncome >= 100,
   },
   {
     id: 'mushroom_room',
     epithet: 'yeah, the mushroom room one',
-    blurb: 'You know the one. Bring a mask. Bring two. The spores get a vote.',
+    blurb: 'You know the one. Bring a mask. Bring two. Your lungs will vote, and lose.',
     check: (s) => s.sporeKills >= 5,
   },
   {
     id: 'landlord',
     epithet: 'the Landlord',
-    blurb: 'Signs contracts, collects rent, enforces clauses. The guild has a file and a tab.',
+    blurb:
+      'Signs contracts, collects rent, enforces clauses. The guild has a file, a tab, and a headache.',
     check: (s) => s.contracts >= 5,
   },
   {
     id: 'tourist_trap',
     epithet: 'the Tourist Trap (affectionate)',
-    blurb: 'People pay to look at it now. There is a queue. There are souvenirs.',
+    blurb:
+      'People pay to look at it now. There is a queue. There are souvenirs. Nobody is proud of this.',
     check: (s) => s.tourists >= 50,
   },
   {
     id: 'respectable',
     epithet: 'the Respectable One',
-    blurb: 'Good standing, clean paperwork, only mildly haunted. The Concord is confused.',
+    blurb: 'Good standing, clean paperwork, only mildly haunted. Maud checks twice. It holds.',
     check: (s) => s.reputation >= 50 && s.contracts >= 3,
   },
   {
     id: 'licensed_menace',
     epithet: 'the Licensed Menace',
-    blurb: 'Fully permitted to be terrifying. The permit is framed by the entrance.',
+    blurb:
+      'Fully permitted to be terrifying. The permit is framed by the entrance, next to the toll bell.',
     check: (s) => s.reputation >= 25 && s.tollIncome >= 50,
   },
   {
     id: 'mauds_headache',
     epithet: "Maud's Headache",
-    blurb: 'Inspector-General Vellum has a drawer with this name on it. The drawer is full.',
+    blurb:
+      'Inspector-General Vellum has a drawer with this name on it. The drawer will not shut anymore.',
     check: (s) => s.kills >= 20 || s.maudAudits >= 2,
   },
   {
     id: 'deep_one',
     epithet: 'the Deep One',
-    blurb: 'Three floors down and still digging. The maps just say "further".',
+    blurb:
+      'Three floors down and still digging. The guild map just says "further" and then stops, politely.',
     check: (s) => s.floors >= 3,
   },
   {
     id: 'downstairs_neighbour',
     epithet: 'the Downstairs Neighbour',
-    blurb: 'Five floors of somebody living under the hill, and the stomping is getting worse.',
+    blurb:
+      'Five floors of somebody living under the hill. The stomping is getting worse. So is the rent above.',
     check: (s) => s.floors >= 5,
   },
   {
     id: 'party_wiper',
     epithet: 'the Party-Wiper',
-    blurb: 'Whole parties go in. The guild sends a form letter out. Nobody signs for it.',
+    blurb:
+      'Whole parties go in. The guild sends form letters out. The innkeeper keeps the unclaimed boots.',
     check: (s) => s.partyWipes >= 5,
   },
   {
     id: 'back_shooter',
     epithet: 'the Back-Shooter',
-    blurb: 'Kills them running. Legal, technically. The bards have opinions.',
+    blurb:
+      'Kills them running. Legal, technically. The bards have opinions and a new verse every week.',
     check: (s) => s.fleeingKills >= 10,
   },
   {
     id: 'reasonable_negotiator',
     epithet: 'the Reasonable Negotiator',
-    blurb: 'Everything is negotiable, apparently, including the price of walking away.',
+    blurb: 'Everything is negotiable, apparently. Walking away has a price. So does staying.',
     check: (s) => s.bribes >= 5,
   },
   {
     id: 'show_off',
     epithet: 'the Show-Off',
-    blurb: 'Could just eat people. Chooses theatre. Honestly? Respect.',
+    blurb: 'Could just eat people. Chooses theatre. Honestly? Respect. Terrified respect.',
     check: (s) => s.impresses >= 10,
   },
   {
     id: 'mad_alchemist',
     epithet: 'the Mad Alchemist',
-    blurb: 'Keeps combining things that should not be combined. The scorch marks form a pattern.',
+    blurb:
+      'Keeps combining things that should not be combined. The scorch marks form a pattern. Nobody likes the pattern.',
     check: (s) => s.combinations >= 20,
   },
   {
     id: 'reads_the_mail',
     epithet: 'the One Who Reads the Mail',
-    blurb: 'Collects every dropped letter and ledger. Knows things about you. All of you.',
+    blurb:
+      'Collects every dropped letter and ledger. Knows your debts, your sweetheart, your handwriting.',
     check: (s) => s.loreCollected >= 15,
   },
   {
     id: 'nemesis_maker',
     epithet: 'the Nemesis-Maker',
-    blurb:
-      'People leave swearing oaths about this place. Then they come back. Then it gets personal.',
+    blurb: 'People leave swearing oaths. Then they come back with notes. Then it gets personal.',
     check: (s) => s.nemesisOutcomes >= 3,
   },
   {
     id: 'merciful_allegedly',
     epithet: 'the Merciful One (allegedly)',
-    blurb: 'Lets parties walk away. Nobody knows why. That is somehow worse.',
+    blurb: 'Lets parties walk away. Nobody knows why. The walking-away part is somehow worse.',
     check: (s) => s.sparedParties >= 10,
   },
   {
     id: 'five_star',
     epithet: 'the Five-Star Dungeon',
-    blurb: 'Graded, rated, reviewed. The review just says "bring exactly this strong a party".',
+    blurb:
+      'Graded, rated, reviewed. The review says: bring exactly this strong a party. Not stronger. It notices.',
     check: (s) => s.dungeonLevel >= 5,
   },
   {
     id: 'account_opener',
     epithet: 'the Account-Opener',
-    blurb: 'A hundred dead and the roster page still just says: account open.',
+    blurb:
+      'A hundred dead, and the roster page still just says: account open. The clerk has stopped adding lines.',
     check: (s) => s.kills >= 100,
   },
 ];
@@ -249,7 +262,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'first_blood',
     'First Blood',
-    'The hill is awake, and it is hungry.',
+    'The hill is awake. It is hungry. First name on the stone.',
     'Kill 1 adventurer',
     (s) => s.kills,
     1,
@@ -257,7 +270,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'audit_trigger',
     'Twenty Dead',
-    'Somewhere, a brass key turns in a lock.',
+    'Twenty dead. Somewhere, a brass key turns in a lock.',
     'Reach 20 kills and meet the Inspector-General',
     (s) => s.kills,
     20,
@@ -265,7 +278,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'century',
     'The Century',
-    'A hundred names in red ink.',
+    'A hundred names. The ink ran out. They used red.',
     'Kill 100 adventurers',
     (s) => s.kills,
     100,
@@ -273,7 +286,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'open_for_business',
     'Open for Business',
-    'The toll bell rings. Coin answers.',
+    'The toll bell rings. Coin answers. So does the guild.',
     'Collect 100 toll income',
     (s) => s.tollIncome,
     100,
@@ -281,7 +294,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'paper_trail',
     'Paper Trail',
-    'Contracts, clauses, and one very smug dungeon.',
+    'Contracts, clauses, signatures in something like ink.',
     'Sign 5 contracts',
     (s) => s.contracts,
     5,
@@ -289,7 +302,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'gift_shop',
     'Gift Shop Energy',
-    'Tourists. In a dungeon. Voluntarily.',
+    'Tourists. In a dungeon. Voluntarily. With sandwiches.',
     'Host 50 tourists',
     (s) => s.tourists,
     50,
@@ -297,7 +310,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'good_standing',
     'Good Standing',
-    'The Concord files you under "citizen, probably".',
+    'The Concord files you under "citizen, probably. Watch anyway."',
     'Reach 50 legal reputation',
     (s) => s.reputation,
     50,
@@ -305,7 +318,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'second_floor',
     'Downstairs',
-    'A stair, a guardian, an exam.',
+    'A stair down, a guardian on it, an exam nobody studies for.',
     'Dig a second floor',
     (s) => s.floors,
     2,
@@ -313,7 +326,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'boss_slayer',
     'Guardian Down',
-    'The thing on the stair has been graded. It failed.',
+    'The thing on the stair has been graded. It failed. It reforms anyway.',
     'Have 1 boss slain by a party',
     (s) => s.bossKills,
     1,
@@ -321,7 +334,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'no_survivors',
     'No Survivors',
-    'The form letter goes out unsigned.',
+    'Five parties. Five form letters. Nobody signs for them.',
     'Wipe 5 parties',
     (s) => s.partyWipes,
     5,
@@ -329,7 +342,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'no_mercy',
     'No Mercy',
-    'Running does not help. Word travels.',
+    'Running does not help. Word travels faster than the runners did.',
     'Kill 10 fleeing adventurers',
     (s) => s.fleeingKills,
     10,
@@ -337,7 +350,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'greased_palms',
     'Greased Palms',
-    'Every lock in the Concord has a price.',
+    'Every lock in the Concord has a price. You have paid five.',
     'Pay 5 bribes',
     (s) => s.bribes,
     5,
@@ -345,7 +358,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'standing_ovation',
     'Standing Ovation',
-    'They came to loot. They stayed to applaud.',
+    'They came to loot. They stayed to applaud, hands shaking.',
     'Impress visitors 10 times',
     (s) => s.impresses,
     10,
@@ -353,7 +366,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'what_does_this_do',
     'What Does This Do?',
-    'Science, but make it dungeon.',
+    'Science, but make it dungeon. The scorch marks agree.',
     'Discover 20 combinations',
     (s) => s.combinations,
     20,
@@ -361,7 +374,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'archivist',
     'Archivist',
-    'Every dropped letter, kept. Every secret, filed.',
+    'Every dropped letter kept. Every secret filed under your name.',
     'Collect 15 lore fragments',
     (s) => s.loreCollected,
     15,
@@ -369,7 +382,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'personal',
     'It Got Personal',
-    'Nemeses: made, met, and settled.',
+    'Nemeses: made, met, and settled. The inn kept their rooms.',
     'Resolve 3 nemesis storylines',
     (s) => s.nemesisOutcomes,
     3,
@@ -377,7 +390,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'mercy',
     'Mercy, Of A Sort',
-    'They walked away. They will tell everyone.',
+    'They walked away. They will tell everyone. That is the point.',
     'Spare 10 parties',
     (s) => s.sparedParties,
     10,
@@ -385,7 +398,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   counted(
     'graded',
     'Properly Graded',
-    'Level five. The parties arrive exactly this strong now.',
+    'Level five. The parties arrive exactly this strong now. Exactly.',
     'Reach dungeon level 5',
     (s) => s.dungeonLevel,
     5,
@@ -516,42 +529,42 @@ const LETTER_TEMPLATES: LetterTemplate[] = [
   {
     subject: (c) => `do NOT go under the hill near ${c.villageName}`,
     body: (c) =>
-      `Listen. I know the pay looks good. It is not good. We went down past ${c.roomName} and the place — ${c.title}, they are calling it now — ${c.recentDeed}. I am writing this from the inn with my boots still on. Do not go.`,
+      `Listen. I know the pay looks good. It is not good. We went down past ${c.roomName} and the place — ${c.title}, they call it now — ${c.recentDeed}. I am at the inn, boots still on, hands still shaking. The innkeeper charged me for the room anyway. Do not go.`,
   },
   {
     subject: () => 'update: it has a name now',
     body: (c) =>
-      `You asked how the delve went. Badly, but interestingly? The dungeon under ${c.villageName} is ${c.title} now, officially, as of whenever the guild gave up pretending otherwise. It ${c.recentDeed}. I respect it. I hate that I respect it.`,
+      `You asked how the delve went. Badly. Interesting, but badly. The dungeon under ${c.villageName} is ${c.title} now, officially, since whenever the guild gave up pretending. It ${c.recentDeed}. I respect it. I hate that I respect it. Send money, I owe the inn.`,
   },
   {
     subject: (c) => `re: ${c.roomName}`,
     body: (c) =>
-      `Bring a mask for ${c.roomName}. Bring two. Whatever ${c.title} is growing down there, it ${c.recentDeed} and my eyes are still watering. Tell ${c.nemesisName} I said the map is wrong and the hill is rude.`,
+      `Bring a mask for ${c.roomName}. Bring two, bring a priest, bring low expectations. Whatever ${c.title} is growing down there, it ${c.recentDeed} and my eyes still water when I blink. Tell ${c.nemesisName} the map is wrong and the hill is rude.`,
   },
   {
     subject: () => 'the toll situation',
     body: (c) =>
-      `So ${c.title} charges entry now. Actual coin, at an actual door, like a theatre. We paid. Then it ${c.recentDeed}, which I feel was not covered by the ticket. ${c.villageName} is doing great out of this, by the way. Suspiciously great.`,
+      `So ${c.title} charges entry now. Actual coin, at an actual door, like a theatre with teeth. We paid. Then it ${c.recentDeed}, which was not covered by the ticket. ${c.villageName} is doing great out of this. New roof on the inn. Suspiciously great.`,
   },
   {
     subject: (c) => `${c.nemesisName} was right about the hill`,
     body: (c) =>
-      `I owe ${c.nemesisName} a drink and possibly an apology. Went down to prove a point about ${c.title} and instead it ${c.recentDeed} right in front of us, in ${c.roomName}, like it was showing off. Maybe it was. That is the worst part.`,
+      `I owe ${c.nemesisName} a drink and an apology. Went down to prove a point about ${c.title}; instead it ${c.recentDeed} right in front of us in ${c.roomName}, like it was showing off. Maybe it was. That is the worst part. The showing off works.`,
   },
   {
     subject: () => 'if I do not come back, read this',
     body: (c) =>
-      `Standard letter, you know the drill, except this one is about ${c.title} specifically because it ${c.recentDeed} last week and the guild still sent us. If the roster gets a new red line, tell ${c.villageName} the pay was not worth it and the mushrooms were worse.`,
+      `Standard letter, you know the drill, except this one names ${c.title} because it ${c.recentDeed} last week and the guild still sent us, stamped and everything. If the roster gets a new red line, tell ${c.villageName} the pay was not worth it. Tell my mother I paid the inn first.`,
   },
   {
     subject: () => 'good news / bad news',
     body: (c) =>
-      `Good news: we survived ${c.roomName}. Bad news: ${c.title} let us, and nobody lets you leave a dungeon for free, so now I owe a hill a favour. It ${c.recentDeed} on the way out, just to make sure we would talk about it. It worked. I am talking about it.`,
+      `Good news: we survived ${c.roomName}. Bad news: ${c.title} let us, and nobody leaves a dungeon free, so now I owe a hill a favour. It ${c.recentDeed} on the way out, just so we would talk about it. It worked. I am talking about it. I cannot stop.`,
   },
   {
     subject: (c) => `tourist report from ${c.villageName}`,
     body: (c) =>
-      `There is a queue. At the dungeon. Tourists, with sandwiches, waiting to see ${c.title} because it ${c.recentDeed} and now that is apparently an attraction. I used to delve for a living. Now I hold a place in line.`,
+      `There is a queue. At the dungeon. Tourists with sandwiches, waiting to see ${c.title} because it ${c.recentDeed} and now that is an attraction. The innkeeper sells the sandwiches. I used to delve for a living. Now I hold a place in line.`,
   },
 ];
 
@@ -565,7 +578,7 @@ export function generateLetter(rng: () => number, ctx: LetterContext = {}): Lett
     title: ctx.title ?? 'the One Under the Hill',
     villageName: ctx.villageName ?? 'the village',
     nemesisName: ctx.nemesisName ?? 'someone braver than me',
-    recentDeed: ctx.recentDeed ?? 'did something I am still processing',
+    recentDeed: ctx.recentDeed ?? 'did something I am still not sleeping about',
     roomName: ctx.roomName ?? 'the mushroom room',
   };
   const pick = <T>(items: T[]): T =>

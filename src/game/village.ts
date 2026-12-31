@@ -117,7 +117,7 @@ const SEASON_BASE: Record<Season, SeasonBase> = {
     threat: 0,
     dark: 0.08,
     festival: 0.8,
-    note: 'Spring on the hill: the path is mud, the brochures are optimistic.',
+    note: 'Spring on the hill: mud to the ankle, brochures lying through their teeth.',
   },
   summer: {
     tourist: 1.5,
@@ -125,7 +125,7 @@ const SEASON_BASE: Record<Season, SeasonBase> = {
     threat: 0,
     dark: 0.05,
     festival: 1.4,
-    note: 'High summer: long light, short memories, everyone wants a story.',
+    note: 'High summer: long light, short memories. Everyone wants a story; the graveyard provides.',
   },
   autumn: {
     tourist: 0.7,
@@ -133,7 +133,7 @@ const SEASON_BASE: Record<Season, SeasonBase> = {
     threat: 1,
     dark: 0.18,
     festival: 0.6,
-    note: 'Autumn: harvest money in pockets, and a wind that sounds like advice.',
+    note: 'Autumn: harvest money in pockets, graves dug before the ground freezes. Just in case.',
   },
   winter: {
     tourist: 0.35,
@@ -141,7 +141,7 @@ const SEASON_BASE: Record<Season, SeasonBase> = {
     threat: 1,
     dark: 0.25,
     festival: 0.25,
-    note: 'Winter: only the committed, the desperate, and the warmly dressed come up.',
+    note: 'Winter: only the desperate and the well-dressed come up. The desperate are warmer company.',
   },
 };
 
@@ -161,7 +161,7 @@ const PHASE_MOD: Record<DayPhase, PhaseMod> = {
     threat: 0,
     dark: 0.05,
     festival: 0.5,
-    note: 'Dawn arrivals slept badly and mean it.',
+    note: 'Dawn arrivals slept in the inn yard. They mean business, or they owe it.',
   },
   day: {
     tourist: 1.4,
@@ -169,7 +169,7 @@ const PHASE_MOD: Record<DayPhase, PhaseMod> = {
     threat: -1,
     dark: 0,
     festival: 1.2,
-    note: 'Daylight brings sightseers, queues, and reasonable people.',
+    note: 'Daylight brings sightseers and queues. The innkeeper does the arithmetic out loud.',
   },
   dusk: {
     tourist: 0.6,
@@ -177,7 +177,7 @@ const PHASE_MOD: Record<DayPhase, PhaseMod> = {
     threat: 1,
     dark: 0.15,
     festival: 0.7,
-    note: 'Dusk arrivals have timed it this way on purpose.',
+    note: 'Dusk arrivals timed it this way. Nobody honest times it this way.',
   },
   night: {
     tourist: 0.15,
@@ -185,7 +185,7 @@ const PHASE_MOD: Record<DayPhase, PhaseMod> = {
     threat: 2,
     dark: 0.35,
     festival: 0.3,
-    note: 'Night arrivals do not knock. They are braver, or worse, or both.',
+    note: 'Night arrivals do not knock. Braver, or worse. The watchtower writes down both.',
   },
 };
 
@@ -238,49 +238,54 @@ export const VILLAGE_BUILDINGS: VillageBuildingDef[] = [
     id: 'campfire',
     stage: 1,
     label: 'Campfire',
-    blurb: 'One fire, kept lit. Whoever tends it is, technically, the mayor.',
+    blurb:
+      'One fire, kept lit through the night. Whoever tends it is mayor, gravedigger, and witness.',
   },
   {
     id: 'tents',
     stage: 1,
     label: 'Tents',
-    blurb: 'Canvas rows for delvers who would rather sleep near the work.',
+    blurb: 'Canvas rows for delvers sleeping near the work. Rent is cheap. So is the sleep.',
   },
   {
     id: 'inn',
     stage: 2,
     label: 'The Inn',
-    blurb: 'Beds, stew, and a landlord who charges by the scar story.',
+    blurb:
+      'Beds, stew, and an innkeeper who can price a party by its boots. Dead men leave deposits.',
   },
   {
     id: 'guild_hall',
     stage: 3,
     label: 'Guild Hall',
-    blurb: 'A Concord desk, a stamp drawer, and contracts under glass.',
+    blurb: 'A Concord desk, a stamp drawer, and a clerk who has seen the roster page. All of it.',
   },
   {
     id: 'market',
     stage: 4,
     label: 'Market',
-    blurb: 'Stalls selling torches, rope, insurance, and commemorative torches.',
+    blurb: 'Stalls selling torches, rope, insurance, and little stone cores for the children.',
   },
   {
     id: 'shrine',
     stage: 5,
     label: 'Shrine',
-    blurb: 'Candles for the ones who did not come up, and thanks from those who did.',
+    blurb:
+      'Candles for the ones who did not come up. The ones who did leave coin and do not look back.',
   },
   {
     id: 'notice_board',
     stage: 6,
     label: 'Notice Board',
-    blurb: 'Warnings, bounties, lost goats, and very polite threats, pinned daily.',
+    blurb:
+      'Warnings, bounties, lost goats, and threats written very politely. Pinned daily, read aloud at supper.',
   },
   {
     id: 'watchtower',
     stage: 6,
     label: 'Watchtower',
-    blurb: 'Someone is always awake up there now, watching your hill breathe.',
+    blurb:
+      'Someone is always awake up there now. The pay is poor. The view is the dungeon, breathing.',
   },
 ];
 
@@ -468,7 +473,7 @@ export function initialVillage(seed: number, foundedAt = 0): VillageState {
     buildings: [],
     population: 0,
     graveyard: [],
-    noticeBoard: [`${name}: a hill, a hole, and optimistic signage.`],
+    noticeBoard: [`${name}: a hill, a hole, and a sign somebody painted before they knew better.`],
     foundedAt: saneTime(foundedAt),
   };
 }
@@ -505,7 +510,7 @@ export function updateVillage(state: VillageState, input: VillageStageInput): Vi
     for (const b of fresh) {
       noticeBoard = [
         ...noticeBoard,
-        `${state.name} has a ${b.label.toLowerCase()} now. It is a ${villageStageLabel(stage).toLowerCase()}.`,
+        `${state.name} has a ${b.label.toLowerCase()} now. It is a ${villageStageLabel(stage).toLowerCase()}. The dungeon pays for all of it, one way or another.`,
       ].slice(-NOTICE_BOARD_CAP);
     }
   }
@@ -521,16 +526,16 @@ export function updateVillage(state: VillageState, input: VillageStageInput): Vi
  * funny, never cruel. `{cause}` is filled with the humanized cause.
  */
 const EPITAPHS: string[] = [
-  'Went in loud. Came out quiet. ({cause})',
-  'Said "how hard can it be" within earshot of the hill. ({cause})',
-  'Good boots. Better intentions. ({cause})',
-  'The dungeon sends its regards. ({cause})',
-  'Almost had it. The "almost" is doing a lot of work here. ({cause})',
-  'Told everyone at the inn. Everyone at the inn told them not to. ({cause})',
-  'Died as they lived: slightly ahead of the party. ({cause})',
-  'A fine delver. The hill keeps the receipt. ({cause})',
-  'No regrets were found on the body. ({cause})',
-  'Wanted a story. Became one. ({cause})',
+  'Went in loud. The hill sent back the quiet part. ({cause})',
+  'Said "how hard can it be" where the hill could hear. ({cause})',
+  'Good boots. The innkeeper kept them. ({cause})',
+  'Owed the innkeeper money. The dungeon collected first. ({cause})',
+  'Almost had it. Almost is the whole stone. ({cause})',
+  'Told everyone at the inn. Everyone at the inn said no. ({cause})',
+  'Walked ahead of the party. Once too often. ({cause})',
+  'Sent money home every month. Then stopped. ({cause})',
+  'No regrets found on the body. No body, mostly. ({cause})',
+  'Wanted a story to tell at home. Home tells it now. ({cause})',
 ];
 
 function humanizeCause(cause: string): string {

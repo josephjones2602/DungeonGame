@@ -17,11 +17,11 @@ const NAME_POOLS: Record<string, string[]> = {
   slime: [
     'Gloob',
     'Pudding',
-    'Sir Wobbles',
+    'Wobble',
     'Mochi',
     'Blorp',
-    'Jellybean',
-    'Custard',
+    'Dregs',
+    'Sump',
     'Dewdrop',
     'Squelch',
     'Marmalade',
@@ -32,11 +32,11 @@ const NAME_POOLS: Record<string, string[]> = {
     'Rattles',
     'Sir Clacks',
     'Old Marrow',
-    'Bonesy',
+    'Marrow',
     'The Intern',
     'Calcifer',
     'Vertebra',
-    'Dustina',
+    'Dust',
     'Jawbone',
     'Mortimer',
     'Clavicle',
@@ -47,7 +47,7 @@ const NAME_POOLS: Record<string, string[]> = {
     'Eightfold',
     'Widow',
     'Skitter',
-    'Arachne Jr.',
+    'Widow Girl',
     'Longshanks',
     'Velvet',
     'Loom',
@@ -59,7 +59,7 @@ const NAME_POOLS: Record<string, string[]> = {
   goblin: [
     'Nib',
     'Grik',
-    'Boss Jr.',
+    'Little Boss',
     'Snaggle',
     'Pockets',
     'Grubnax',
@@ -68,14 +68,14 @@ const NAME_POOLS: Record<string, string[]> = {
     'Brassknuckle',
     'Mudfoot',
     'Sprocket',
-    'Gobsmack',
+    'Knuckle',
   ],
   mimic: [
     'Treasure',
     'Definitely A Chest',
-    'Chompy',
+    'Teeth',
     'Goldie',
-    'Sir Lootington',
+    'Sir Loot',
     'Boxanne',
     'Keepsake',
     'Dowry',
@@ -89,7 +89,7 @@ const NAME_POOLS: Record<string, string[]> = {
     'Sister Cap',
     'The Mycelium',
     'Brother Spore',
-    'Pontiff Puff',
+    'Pontiff',
     'Mother Mold',
     'Abbot Undercap',
     'Sister Hypha',
@@ -134,8 +134,8 @@ const EPITHETS = [
   'the Damp',
   'the Patient',
   'the Second',
-  'the Unbothered',
-  'the Lesser',
+  'the Scarred',
+  'the Hungry',
   'the Greater',
   'the Younger',
   'the Elder',
@@ -379,12 +379,32 @@ const NEST_BONUSES: Record<
   string,
   { healPerTick: number; loyaltyPerMinute: number; label: string }
 > = {
-  spawner_den: { healPerTick: 1.2, loyaltyPerMinute: 3, label: 'warm nest, familiar smells' },
-  fungal_cavern: { healPerTick: 0.8, loyaltyPerMinute: 2, label: 'soft spores, softer dreams' },
-  mossy_ruins: { healPerTick: 0.5, loyaltyPerMinute: 1, label: 'moss makes a fine mattress' },
-  core_chamber: { healPerTick: 0.6, loyaltyPerMinute: 2, label: 'basking in the Core’s glow' },
-  prison: { healPerTick: 0.2, loyaltyPerMinute: -1, label: 'the bars rattle in its sleep' },
-  library: { healPerTick: 0.3, loyaltyPerMinute: 0.5, label: 'quiet, dusty, safe' },
+  spawner_den: {
+    healPerTick: 1.2,
+    loyaltyPerMinute: 3,
+    label: 'warm nest, old blood, familiar smells',
+  },
+  fungal_cavern: {
+    healPerTick: 0.8,
+    loyaltyPerMinute: 2,
+    label: 'soft spores. It dreams in green.',
+  },
+  mossy_ruins: {
+    healPerTick: 0.5,
+    loyaltyPerMinute: 1,
+    label: 'moss for a mattress, damp for a blanket',
+  },
+  core_chamber: {
+    healPerTick: 0.6,
+    loyaltyPerMinute: 2,
+    label: 'sleeping in the glow of the Core, twitching',
+  },
+  prison: { healPerTick: 0.2, loyaltyPerMinute: -1, label: 'the bars rattle when it dreams' },
+  library: {
+    healPerTick: 0.3,
+    loyaltyPerMinute: 0.5,
+    label: 'quiet, dusty, and nobody eats the books. Mostly.',
+  },
 };
 
 /**
@@ -397,7 +417,8 @@ export function nestBonus(
   monsterCount: number,
 ): { healPerTick: number; loyaltyPerMinute: number; label: string } {
   const base = NEST_BONUSES[roomKind];
-  if (!base) return { healPerTick: 0, loyaltyPerMinute: 0, label: 'no nest to speak of' };
+  if (!base)
+    return { healPerTick: 0, loyaltyPerMinute: 0, label: 'bare stone. It sleeps standing, badly.' };
   const crowd = Math.sqrt(Math.max(1, monsterCount));
   return {
     healPerTick: base.healPerTick / crowd,
@@ -410,13 +431,13 @@ export function nestBonus(
 export function memorialLine(name: string, species: string, level: number, deeds: number): string {
   const kind = species.replace(/_/g, ' ');
   if (level >= 6 || deeds >= 10) {
-    return `${name}, ${kind} of legend (level ${level}, ${deeds} deeds), is carved into the wall. The dungeon hums lower without it.`;
+    return `${name}, ${kind} of legend (level ${level}, ${deeds} deeds). The name is cut into the wall where the party must pass. The dungeon hums lower without it.`;
   }
   if (level >= 3 || deeds >= 3) {
-    return `${name} the ${kind} (level ${level}, ${deeds} deeds) served well. Something small is left at its nest.`;
+    return `${name} the ${kind} (level ${level}, ${deeds} deeds) is dead. Something small and warm is left at its nest. Nobody admits to leaving it.`;
   }
   if (deeds >= 1) {
-    return `${name} the ${kind} died with ${deeds} deed${deeds === 1 ? '' : 's'} to its name. Not bad, for a ${kind}.`;
+    return `${name} the ${kind} died with ${deeds} deed${deeds === 1 ? '' : 's'} to its name. More than most get. The nest is already taken.`;
   }
-  return `${name} the ${kind} is gone before its story started. The dungeon remembers anyway.`;
+  return `${name} the ${kind} is gone before its story started. The dungeon keeps the name anyway. It keeps all of them.`;
 }

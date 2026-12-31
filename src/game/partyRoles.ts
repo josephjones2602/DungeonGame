@@ -317,25 +317,25 @@ export function countermeasuresFor(mem: GuildMemory, threatLevel: number): Count
     'trap_kit',
     'Trap Kits',
     tierFor(sumMatching(mem.trapKills, null), 3),
-    'They carry trap kits now — word of your spike rooms reached the guild.',
+    'Trap kits, guild-issue. Survivors described your spike rooms in detail. Twice.',
   );
   add(
     'iron_shod',
     'Iron-Shod Boots',
     tierFor(sumMatching(mem.trapKills, ['spike', 'pit', 'blade', 'floor']), 3),
-    'Iron-shod boots all round. Your floors have a reputation.',
+    'Iron-shod boots all round. Your floors have a reputation, and it limps.',
   );
   add(
     'fire_oil',
     'Fire Oil',
     tierFor(sumMatching(mem.monsterKills, ['slime', 'spider', 'spore_priest']), 3),
-    'Flasks of fire oil clink at their belts — soft, crawling things burn.',
+    'Fire oil clinks at their belts. Soft things burn. Crawling things burn faster.',
   );
   add(
     'holy_water',
     'Holy Water',
     tierFor(sumMatching(mem.monsterKills, ['skeleton', 'wraith']), 3),
-    'Holy water, stoppered tight. The dead down here do not stay down.',
+    'Holy water, stoppered tight. The dead down here have a habit of standing back up.',
   );
   add(
     'spore_mask',
@@ -344,7 +344,7 @@ export function countermeasuresFor(mem: GuildMemory, threatLevel: number): Count
       tierFor(sumMatching(mem.elementKills, ['spore', 'fungal', 'fungus']), 3),
       tierFor(sumMatching(mem.monsterKills, ['spore_priest']), 2),
     ),
-    'Waxed spore masks — they have heard how the air itself fights here.',
+    'Waxed spore masks. They have heard the air down here fights back.',
   );
   add(
     'antidote',
@@ -353,13 +353,13 @@ export function countermeasuresFor(mem: GuildMemory, threatLevel: number): Count
       tierFor(sumMatching(mem.elementKills, ['poison', 'venom', 'acid']), 3),
       tierFor(sumMatching(mem.monsterKills, ['spider']), 3),
     ),
-    'Antidote vials, guild-issue. Too many came back swelling and green.',
+    'Antidote vials. Too many came back swelling, green, and asking for their mothers.',
   );
   add(
     'boss_bane',
     'Boss-Bane',
     tierFor(mem.bossKills, 1),
-    'Silvered boss-bane on every blade. They know something big lives here.',
+    'Boss-bane on every blade. They know something big lives here. They brought a will, too.',
   );
   candidates.sort((a, b) => b.strength - a.strength || a.kind.localeCompare(b.kind));
   const cap = threat >= 5 ? 5 : Math.min(threat, 3);
