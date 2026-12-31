@@ -126,6 +126,16 @@ describe('serializeSave / parseSave round-trip', () => {
     expect(result.envelope.state).toEqual(state);
   });
 
+  it("legacy aiMode 'live' loads as 'mock' (live LLM layer removed)", () => {
+    const envelope = JSON.parse(serializeSave(progressedState(), CUSTOM_SETTINGS)) as {
+      state: Record<string, unknown>;
+    };
+    envelope.state.aiMode = 'live';
+    const result = parseSave(JSON.stringify(envelope));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.envelope.state.aiMode).toBe('mock');
+  });
+
   it('exportSaveJson is pretty and importSaveJson reads it back', () => {
     const json = exportSaveJson(progressedState(), DEFAULT_SETTINGS);
     expect(json).toContain('\n  "version"');

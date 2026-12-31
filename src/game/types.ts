@@ -22,8 +22,9 @@ import type { VillageState } from './village';
 /**
  * Shared contracts for the Dungeon Core game.
  *
- * The deterministic engine owns all authoritative state. The AI layer (mock or
- * live LLM) only ever *proposes* a {@link NarrativeTurn}; the engine validates
+ * The deterministic engine owns all authoritative state. The narration layer
+ * (deterministic mock, offline) only ever *proposes* a {@link NarrativeTurn};
+ * the engine validates
  * and clamps every field before anything mutates.
  */
 
@@ -631,7 +632,8 @@ export interface GameState {
    * the floor and resets the gate for the floor after.
    */
   bossGate: BossGate;
-  aiMode: 'mock' | 'live';
+  /** Always 'mock': narration is local/offline. Kept for save compatibility. */
+  aiMode: 'mock';
   resonance: ResonanceState;
   /* --- Ten-improvements systems (all plain JSON, save-safe) --- */
   /** Guild reputation -100..100 (reputation.ts); guild.standing mirrors it. */
@@ -985,7 +987,6 @@ export interface GameEngine {
   quickReply(outcome: string): Promise<ActionResult>;
   combine(elementIds: string[], roomId?: string): ActionResult & { result?: CombinationResult };
   promoteBoss(monsterId: string): ActionResult;
-  setAiMode(mode: 'mock' | 'live'): void;
   /** Feed one behavior observation into Total Behavioral Resonance. */
   observeBehavior(sample: BehaviorSample): void;
   /**

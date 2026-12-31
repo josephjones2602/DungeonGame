@@ -2829,8 +2829,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const character =
       characters.find((c) => c.id === (intruder?.characterId ?? state.activeCharacterId)) ?? null;
     const packet = buildContextPacket(state, storylet, character, intruder, '');
-    // Rendered synchronously via mock for the ambient beat, even in live
-    // mode: the sim loop must not block on the network.
+    // Rendered synchronously via the deterministic mock narrator.
     const turn = mockNarrativeTurn(packet);
     state.narrativeFeed.push({
       turn: state.turn,
@@ -6398,11 +6397,6 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return ok(message);
     },
 
-    setAiMode(mode) {
-      state.aiMode = mode;
-      notify();
-    },
-
     setPaused(paused) {
       state.paused = paused;
       notify();
@@ -7239,9 +7233,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       // village/avatar/terrain, titles+meta carried (legacy).
       const titles = clone(state.titles);
       const meta = clone(state.adventurerMeta);
-      const mode = state.aiMode;
       const fresh = initialState(shared.seed || 1337);
-      fresh.aiMode = mode;
       fresh.titles = titles;
       fresh.adventurerMeta = meta;
       fresh.dungeonLevel = Math.max(1, shared.dungeonLevel || 1);
@@ -7401,13 +7393,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     },
 
     reset(seed, legacy) {
-      const mode = state.aiMode;
       // NG+ legacy: titles/achievements + adventurer meta carry over;
       // village/avatar/terrain/nemesis/possession start fresh.
       const carriedTitles = clone(state.titles);
       const carriedMeta = clone(state.adventurerMeta);
       state = initialState(seed ?? 1337);
-      state.aiMode = mode;
       state.titles = carriedTitles;
       state.adventurerMeta = carriedMeta;
       rng = createRng(seed ?? 1337);

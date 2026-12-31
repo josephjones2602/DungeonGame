@@ -157,12 +157,6 @@ export function mountMinimalOverlay(
     engine.setPaused(!engine.getState().paused);
   });
 
-  const ai = button('AI: Mock', 'Toggle narrative AI: offline mock vs live LLM');
-  ai.addEventListener('click', () => {
-    options.onCue?.('ui');
-    engine.setAiMode(engine.getState().aiMode === 'mock' ? 'live' : 'mock');
-  });
-
   const reset = button('New Dungeon', 'Abandon this dungeon and start over (clears the save)');
   reset.addEventListener('click', () => {
     if (
@@ -270,7 +264,6 @@ export function mountMinimalOverlay(
     voice,
     mute,
     pause,
-    ai,
     save,
     exportSave,
     importSave,
@@ -288,7 +281,6 @@ export function mountMinimalOverlay(
   const syncLabels = (): void => {
     const state = engine.getState();
     pause.textContent = state.paused ? 'Resume' : 'Pause';
-    ai.textContent = state.aiMode === 'mock' ? 'AI: Mock' : 'AI: Live';
     if (options.isMuted) {
       muted = options.isMuted();
       mute.textContent = muted ? 'Unmute' : 'Mute';

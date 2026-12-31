@@ -1,11 +1,10 @@
 /**
- * AI layer: intent classification, deterministic mock narration, strict
- * validation of any proposed NarrativeTurn, and the live-LLM client.
+ * Narration layer: intent classification, deterministic mock narration,
+ * and strict validation of any proposed NarrativeTurn. There is no
+ * external AI service: narration is generated locally and offline.
  *
- * Security boundary: the LLM (or mock) only *proposes*. validateNarrativeTurn
+ * Boundary: the narrator only *proposes*. validateNarrativeTurn
  * coerces/clamps everything and never throws; the engine applies the result.
- * No API key ever lives in client code — live mode talks to a same-origin
- * proxy (server/llm-proxy.mjs) that holds the key server-side.
  */
 
 import { hashString, isRecord } from '../util';
@@ -578,61 +577,14 @@ export function validateNarrativeTurn(raw: unknown, storylet: Storylet): Narrati
 }
 
 /* ------------------------------------------------------------------ */
-/* Live mode (via same-origin proxy; falls back to mock)               */
+/* Rendering a turn (mock-only, offline, no network)                   */
 /* ------------------------------------------------------------------ */
 
 /**
- * The live-mode prompt fragment describing the player's habits. Sent with
- * the packet (the proxy also sees habits via packet.facts player_habit_1/2);
- * NPCs must react to habits in-world, never as game mechanics.
+ * Render a narrative turn with the deterministic mock narrator.
+ * The optional mode argument is retained for caller compatibility;
+ * narration is always local and offline.
  */
-export function buildLivePrompt(packet: ContextPacket): string {
-  const habits = packet.playerHabits ?? [];
-  const lines = [
-    `Scene goal: ${packet.storylet.scene_goal}`,
-    `Allowed outcomes: ${(packet.storylet.allowed_outcomes ?? []).join(', ')}`,
-    `Facts: ${JSON.stringify(packet.facts ?? {})}`,
-  ];
-  if (habits.length > 0) {
-    lines.push(
-      `The dungeon core has observable habits the intruders have noticed: ${habits.join(', ')}. ` +
-        'React to these habits in-world and in character (unease, mockery, superstition, ' +
-        'adaptation) when it fits the scene. Never describe them as game mechanics, stats, ' +
-        'or a player; to the NPC this is simply how the dungeon behaves.',
-    );
-  }
-  lines.push(
-    `Player input (the dungeon core speaking/acting): ${JSON.stringify(packet.playerInput ?? '')}`,
-  );
-  return lines.join('\n');
-}
-
-export async function liveNarrativeTurn(packet: ContextPacket): Promise<NarrativeTurn> {
-  const url =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LLM_PROXY_URL) || '/api/narrative';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...packet, livePrompt: buildLivePrompt(packet) }),
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`LLM proxy responded ${response.status}`);
-    const json: unknown = await response.json();
-    return validateNarrativeTurn(json, packet.storylet);
-  } catch {
-    return mockNarrativeTurn(packet);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function renderTurn(
-  packet: ContextPacket,
-  mode: 'mock' | 'live',
-): Promise<NarrativeTurn> {
-  if (mode === 'live') return liveNarrativeTurn(packet);
+export async function renderTurn(packet: ContextPacket, _mode?: 'mock'): Promise<NarrativeTurn> {
   return mockNarrativeTurn(packet);
 }

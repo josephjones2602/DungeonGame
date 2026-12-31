@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyIntent,
-  liveNarrativeTurn,
   mockNarrativeTurn,
+  renderTurn,
   validateNarrativeTurn,
 } from '../src/game/ai';
 import { STORYLETS } from '../src/game/data';
@@ -310,58 +310,24 @@ describe('validateNarrativeTurn (security boundary)', () => {
   });
 });
 
-describe('liveNarrativeTurn', () => {
+describe('renderTurn (mock-only, offline)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('falls back to mock on network failure', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    const turn = await liveNarrativeTurn(fixturePacket('I bluff them.'));
+  it('renders mock narration with no network call', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new Error('must not be called'));
+    vi.stubGlobal('fetch', fetchSpy);
+    const packet = fixturePacket('I bluff them.');
+    const turn = await renderTurn(packet, 'mock');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(turn).toEqual(mockNarrativeTurn(packet));
     expect(turn.intent_classification.matched_outcome).toBe('BLUFF');
   });
 
-  it('falls back to mock on proxy 503 (no key configured)', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
-    const turn = await liveNarrativeTurn(fixturePacket('I threaten them.'));
+  it('works with no mode argument (caller compatibility)', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new Error('must not be called'));
+    vi.stubGlobal('fetch', fetchSpy);
+    const turn = await renderTurn(fixturePacket('I threaten them.'));
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(turn.intent_classification.matched_outcome).toBe('THREATEN');
-  });
-
-  it('validates and clamps a live response', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          narration: 'Live narration.',
-          npc_dialogue: [
-            {
-              npc_id: 'fixture_hero',
-              speaker_name: 'Fixture Hero',
-              text: 'Oh no.',
-              emotional_state: 'terrified',
-            },
-          ],
-          intent_classification: {
-            player_intent_summary: 'bluff',
-            matched_outcome: 'BLUFF',
-            confidence: 0.9,
-            clarifying_question_if_needed: null,
-          },
-          proposed_state_deltas: {
-            mana_change: 9999,
-            dp_change: 0,
-            npc_suspicion_delta: 5,
-            npc_trust_delta: 0,
-            world_threat_delta: 0,
-            affinity_deltas: {},
-            new_memory_tags: ['live_tag'],
-            items_absorbed: [],
-            events_summary_line: 'Live event.',
-          },
-        }),
-      }),
-    );
-    const turn = await liveNarrativeTurn(fixturePacket('I bluff them.'));
-    expect(turn.narration).toBe('Live narration.');
-    expect(turn.proposed_state_deltas.mana_change).toBe(40);
   });
 });

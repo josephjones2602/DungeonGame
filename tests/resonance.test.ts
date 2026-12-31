@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLivePrompt, mockNarrativeTurn } from '../src/game/ai';
+import { mockNarrativeTurn } from '../src/game/ai';
 import { resolveCombination } from '../src/game/combinations';
 import { discoveryForCell, hintForCell } from '../src/game/delving';
 import { checkEndings, createGameEngine, initialState } from '../src/game/engine';
@@ -281,7 +281,7 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
     expect(biasedMinerals).toBeGreaterThan(plainMinerals);
   });
 
-  it('context packet carries habits; mock NPCs callback; live prompt includes them', () => {
+  it('context packet carries habits; mock NPCs callback', () => {
     const state = initialState(1);
     state.resonance.vectors.looking_up_ceiling.value = 45;
     state.resonance.vectors.loose_rocks.value = 35;
@@ -308,10 +308,6 @@ describe('noticed effects: storylets, delving, context, mock AI', () => {
       if (/ceiling|rocks/i.test(text)) callbacks += 1;
     }
     expect(callbacks).toBeGreaterThan(0);
-
-    const prompt = buildLivePrompt(packet);
-    expect(prompt).toContain('constantly_staring_at_ceiling');
-    expect(prompt).toMatch(/in-world/);
   });
 });
 

@@ -1062,7 +1062,8 @@ function hydrate(notes: Notes, partial: unknown): GameState {
     bossName: strOrNull(notes, bossGateRaw.bossName),
     bossTheme: strOrNull(notes, bossGateRaw.bossTheme),
   };
-  out.aiMode = oneOf(notes, raw.aiMode, ['mock', 'live'] as const, 'mock');
+  // Narration is mock-only; legacy saves with aiMode 'live' load as 'mock'.
+  out.aiMode = 'mock';
   out.resonance = hydrateResonance(notes, raw.resonance);
   // Ten-improvements systems: absent in older saves, defaulted here.
   out.reputation = Math.max(

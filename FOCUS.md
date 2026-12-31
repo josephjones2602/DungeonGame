@@ -41,9 +41,11 @@ key placards, and locomotion fighting the player.
   Prestige fixed the sim mana flood (end mana ~2,967 → ~184); mercy
   fixed fleeing-kill reputation collapse (legal rep −40 → −9 full sim).
   Do not expand until VR core is retested.
-- **Storylets + grounded/mock AI.** 100 storylets and dialogue outcomes
+- **Storylets + mock narration.** 100 storylets and dialogue outcomes
   are less visible than their code cost. Measure what players actually
-  see before writing more.
+  see before writing more. (Resolved 2026-12-31: the optional live-LLM
+  layer — proxy, env config, HUD toggle — was removed at Joseph's
+  direction; deterministic mock narration remains, unchanged.)
 - **Boss possession.** A highlight moment with high input cost and low
   frequency (party must reach the boss room, player must accept). Keep
   as a treat; do not build new possession systems.

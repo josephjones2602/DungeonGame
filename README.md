@@ -3,7 +3,7 @@
 You are the sentient **Dungeon Core**: a glowing heart tethered to a voxel
 dungeon. Adventurers, guild scouts, inquisitors, and worse walk your halls.
 Absorb what they drop, build rooms and traps, spawn monsters with
-personalities, bluff and bargain through a grounded AI narrator — and evolve.
+personalities, bluff and bargain through a deterministic mock narrator — and evolve.
 Every playthrough starts identically and bare: one empty Core Chamber, one
 tunnel to the surface entrance, no items, 0 DP, no discovered
 elements, and a 12-mana seed. From
@@ -77,8 +77,8 @@ desktop fov.
 On a Quest: open that URL in Quest Browser and press **Enter VR**. It is
 served over HTTPS (required for WebXR) from GitHub Pages, and every push to
 `main` redeploys it via `.github/workflows/deploy-pages.yml`. The hosted
-build uses the mock/offline AI by default, so it is fully playable with no
-API key; live LLM mode needs the local proxy described below.
+build's narration is deterministic and local (mock narrator, no external
+AI service), so it is fully playable offline with no API key.
 
 ## Run it locally
 
@@ -99,7 +99,7 @@ continually. Edit from inside, keyboard-first (full map below): `1–9` pick
 a tool, `Q`/`E` cycle its selection, click ghost cells to excavate where
 you choose, and click *anything else* to manipulate it (matrix below).
 `Tab`/`G` pulls up the read-only stat screen. The minimal bottom bar holds
-Enter VR, Continue/New Dungeon, whisper text, voice, mute, pause, AI mode,
+Enter VR, Continue/New Dungeon, whisper text, voice, mute, pause,
 Save, Export/Import (save JSON), Comfort, guild actions (Contract, Bribe,
 Impress, Merchant), and — once an ending is reached — Dig On / New Game+.
 
@@ -689,9 +689,11 @@ wrist-wheel comfort page, persisted).
   trait (starting mana/DP, affinity seed, scar-floor bonus) carry into
   the next dungeon and show in the ledger.
 
-## Architecture: storylet skeleton, AI skin
+## Architecture: storylet skeleton, narration skin
 
-The LLM never mutates game state directly.
+The narrator never mutates game state directly. Narration is deterministic
+mock narration generated locally — there is no external AI service, no API
+key, and no network call.
 
 - **Deterministic engine** (`src/game/engine.ts`) owns all state: Mana/DP,
   rooms, monsters, intruders, affinities, threat, memory tags. Seeded RNG;
@@ -701,25 +703,13 @@ The LLM never mutates game state directly.
   (`src/data/storylets/`, 15/15/15/15/10/10/10/5/5 by category) and rolls
   weighted appearances for **10 characters** (`src/data/characters.json`)
   whose likelihood shifts with your affinities, rooms, kills, and memory tags.
-- **Grounded AI** (`src/game/ai.ts`) receives a tight context packet
+- **Mock narrator** (`src/game/ai.ts`) receives a tight context packet
   (storylet, character persona, relevant facts, memory tags, your input) and
-  must return strict JSON: narration, NPC dialogue, intent classification
+  returns a strict-shape turn: narration, NPC dialogue, intent classification
   (one of the storylet's `allowed_outcomes`, or `CLARIFY`, or
-  `OUT_OF_WORLD_VIOLATION`), and proposed state deltas. The engine validates
-  and clamps every field before applying anything.
-- **Mock/offline mode** (default) is a deterministic in-character narrator +
-  intent classifier: the whole game is playable with no API key and no
-  network.
-- **Live mode**: toggle "Live AI" in the bottom bar. The browser calls a small
-  Node proxy (`server/llm-proxy.mjs`) so the key never ships to the client:
-
-  ```sh
-  cp .env.example .env   # fill in LLM_API_KEY (never commit .env)
-  npm run proxy          # http://localhost:8787, POST /api/narrative
-  ```
-
-  Any OpenAI-compatible chat endpoint works via `LLM_API_URL` / `LLM_MODEL`.
-  If the proxy or model fails, the game silently falls back to mock mode.
+  `OUT_OF_WORLD_VIOLATION`), and proposed state deltas. It is a deterministic
+  in-character narrator + intent classifier, fully offline; the engine
+  validates and clamps every field before applying anything.
 
 - **Session + modes** (`src/scene/session.ts`, `src/scene/modes.ts`,
   `src/ui/modeOverlay.ts`): play-mode state machine, body cameras/input
@@ -755,7 +745,7 @@ The LLM never mutates game state directly.
   Mana emission drives the Core glow, motes, and entrance light spill
   diegetically. No external screen and no clickable tool widgets;
   `src/ui/minimalOverlay.ts` is only a tiny flat-page bar (Enter VR,
-  Continue/New Dungeon, whisper text, voice, mute, pause, AI mode, Save,
+  Continue/New Dungeon, whisper text, voice, mute, pause, Save,
   Export/Import, Comfort, guild actions, Dig On/New Game+). VR input is a
   pure state machine (`src/scene/vrControls.ts`) fed by defensive
   xr-standard gamepad snapshots; the wrist wheel is diegetic labels in
@@ -818,8 +808,8 @@ The LLM never mutates game state directly.
   Web Speech API support; freeform typing is the desktop whisper box;
   save-file export/import is desktop-only (VR uses autosave + wheel
   Save).
-- Live AI needs you to run the proxy with your own key; there is no hosted
-  backend. Mock mode is the always-available default.
+- Narration is deterministic mock narration, generated locally; there is
+  no external AI service or hosted backend.
 - **Multiplayer has no TURN relay**: direct P2P only, so strict
   NAT/firewall pairs may fail to connect. Guest room footprints render
   as bounding rectangles. Voice needs a browser with the Web Speech API

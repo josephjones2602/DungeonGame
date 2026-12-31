@@ -271,7 +271,7 @@ export function buildContextPacket(
   for (const key of storylet.relevant_facts_keys ?? []) {
     facts[key] = factValue(key, state, character, intruder);
   }
-  // Grounded-AI habit facts are always present so NPCs can callback the
+  // Narrator habit facts are always present so NPCs can callback the
   // player's behavior even when the storylet didn't ask for them.
   const playerHabits = [...(state.resonance?.habits ?? [])].slice(0, 2);
   if (playerHabits[0]) facts.player_habit_1 = playerHabits[0];
