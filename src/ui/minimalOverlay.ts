@@ -17,6 +17,7 @@
  */
 import type { GameEngine } from '../game/types.js';
 import { KEY_HINT } from '../scene/keymap.js';
+import { VoiceInput } from '../scene/voice.js';
 
 export interface MinimalOverlayOptions {
   onEnterXR: () => void;
@@ -38,40 +39,23 @@ export interface MinimalOverlayOptions {
   onGuild?: (action: 'contract' | 'bribe' | 'impress' | 'merchant') => void;
   onContinueEnding?: () => void;
   onNewGamePlus?: () => void;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start(): void;
-  stop(): void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-}
-
-function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  const w = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionLike;
-    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-  };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+  /** Voice button delegates to session push-to-talk (one recognizer). */
+  onVoiceToggle?: () => void;
 }
 
 const STYLE = `
 .dc-min-bar{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;
- display:flex;align-items:center;gap:6px;max-width:min(96vw,880px);flex-wrap:wrap;justify-content:center;
- padding:6px 8px;border-radius:12px;background:rgba(10,8,20,.62);border:1px solid rgba(127,231,255,.28);
- backdrop-filter:blur(6px);font:13px/1.3 system-ui,"Segoe UI",Roboto,sans-serif;color:#f4ecd8}
+ display:flex;align-items:center;gap:4px;max-width:min(96vw,760px);flex-wrap:wrap;justify-content:center;
+ padding:4px 6px;border-radius:12px;background:rgba(10,8,20,.62);border:1px solid rgba(127,231,255,.28);
+ backdrop-filter:blur(6px);font:11px/1.3 system-ui,"Segoe UI",Roboto,sans-serif;color:#f4ecd8}
 .dc-min-bar button{cursor:pointer;border:1px solid rgba(127,231,255,.35);background:rgba(38,30,64,.85);
- color:#f4ecd8;border-radius:8px;padding:5px 10px;font:inherit;white-space:nowrap}
+ color:#f4ecd8;border-radius:8px;padding:3px 7px;font:inherit;white-space:nowrap}
 .dc-min-bar button:hover{background:rgba(64,48,104,.9)}
 .dc-min-bar button.dc-min-primary{background:rgba(94,43,110,.92);border-color:rgba(255,217,77,.55);font-weight:700}
-.dc-min-bar input{flex:1 1 180px;min-width:140px;background:rgba(5,6,10,.75);color:#f4ecd8;
- border:1px solid rgba(127,231,255,.3);border-radius:8px;padding:5px 9px;font:inherit;outline:none}
+.dc-min-bar input{flex:1 1 150px;min-width:110px;background:rgba(5,6,10,.75);color:#f4ecd8;
+ border:1px solid rgba(127,231,255,.3);border-radius:8px;padding:3px 7px;font:inherit;outline:none}
 .dc-min-bar input:focus{border-color:rgba(255,217,77,.7)}
-.dc-min-keys{flex-basis:100%;text-align:center;font-size:11px;color:rgba(244,236,216,.55)}
+.dc-min-keys{flex-basis:100%;text-align:center;font-size:9.5px;color:rgba(244,236,216,.55)}
 `;
 
 export function mountMinimalOverlay(
@@ -122,42 +106,41 @@ export function mountMinimalOverlay(
     event.stopPropagation();
   });
 
-  const voice = button('Voice', 'Speak aloud (browser speech recognition)');
-  let recognition: SpeechRecognitionLike | null = null;
+  const voice = button(
+    '🎙 Voice (hold T)',
+    'Push-to-talk: audio goes to your browser speech recognizer only while listening; the game records nothing.',
+  );
+  let fallbackVoice: VoiceInput | null = null;
   voice.addEventListener('click', () => {
-    const Ctor = speechRecognitionCtor();
-    if (!Ctor) {
-      voice.textContent = 'No voice';
-      window.setTimeout(() => (voice.textContent = 'Voice'), 1600);
+    if (options.onVoiceToggle) {
+      options.onVoiceToggle();
       return;
     }
-    if (recognition) {
-      recognition.stop();
+    if (!fallbackVoice) fallbackVoice = new VoiceInput();
+    if (fallbackVoice.isListening) {
+      fallbackVoice.stop();
+      voice.textContent = '🎙 Voice (hold T)';
       return;
     }
-    recognition = new Ctor();
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    if (!fallbackVoice.isSupported()) {
+      voice.textContent = 'No voice here';
+      window.setTimeout(() => (voice.textContent = '🎙 Voice (hold T)'), 1600);
+      return;
+    }
     voice.textContent = 'Listening…';
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      if (transcript) {
-        input.value = transcript;
-        speak();
-      }
-    };
-    const done = (): void => {
-      recognition = null;
-      voice.textContent = 'Voice';
-    };
-    recognition.onerror = done;
-    recognition.onend = done;
-    try {
-      recognition.start();
-    } catch {
-      done();
-    }
+    fallbackVoice.start(
+      () => undefined,
+      (transcript) => {
+        voice.textContent = '🎙 Voice (hold T)';
+        if (transcript) {
+          input.value = transcript;
+          speak();
+        }
+      },
+      () => {
+        voice.textContent = '🎙 Voice (hold T)';
+      },
+    );
   });
 
   let muted = options.initialMuted ?? false;
@@ -319,7 +302,7 @@ export function mountMinimalOverlay(
 
   return () => {
     unsubscribe();
-    recognition?.stop();
+    fallbackVoice?.abort();
     bar.remove();
     style.remove();
   };

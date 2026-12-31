@@ -715,6 +715,11 @@ describe('stat screen model', () => {
       'Lore',
       'Story & Guild Rules',
       'Guild & Standing',
+      'Village & Seasons',
+      'Wisp Avatar',
+      'Titles & Achievements',
+      'Nemesis',
+      'Terrain',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.

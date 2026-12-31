@@ -415,7 +415,10 @@ describe('dungeon level and threat', () => {
       expect(member.partyStrength).toBe(partyStrengthFor(6, party.length, 'named'));
     }
     const leader = party.find((i) => i.isPartyLeader)!;
-    expect(leader.maxHp).toBe(threatScaling(6).leaderHp);
+    // Season/phase threatBias is a small HP modifier only; the threat
+    // level number above stays exactly the dungeon level.
+    expect(leader.maxHp).toBeGreaterThanOrEqual(Math.floor(threatScaling(6).leaderHp * 0.9));
+    expect(leader.maxHp).toBeLessThanOrEqual(Math.ceil(threatScaling(6).leaderHp * 1.2));
     const arrival = engine.getState().recentEvents.find((e) => e.type === 'arrival');
     expect(arrival?.message).toMatch(/threat level 6/);
     expect(arrival?.message).toContain(threatScaling(6).gear);
@@ -478,8 +481,10 @@ describe('plot drops', () => {
       expect(drop.plotText.length).toBeGreaterThan(0);
       expect(drop.collected).toBe(false);
     }
-    // No fragment repeats until the pool is exhausted.
-    const firstPool = drops.slice(0, PLOT_FRAGMENTS.length).map((d) => d.plotTitle);
+    // No fragment repeats until the pool is exhausted (letter drops
+    // are a separate share of the same 30% and carry no fragment).
+    const fragmentDrops = drops.filter((d) => !d.letterSubject);
+    const firstPool = fragmentDrops.slice(0, PLOT_FRAGMENTS.length).map((d) => d.plotTitle);
     expect(new Set(firstPool).size).toBe(firstPool.length);
   });
 

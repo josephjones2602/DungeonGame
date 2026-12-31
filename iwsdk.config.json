@@ -30,7 +30,9 @@
     },
     "features": {
       "locomotion": {
-        "useWorker": true
+        "useWorker": true,
+        "turningMethod": "snap",
+        "comfortAssistLevel": 1
       },
       "grabbing": true,
       "physics": false,

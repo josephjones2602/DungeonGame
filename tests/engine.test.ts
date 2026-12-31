@@ -142,9 +142,12 @@ describe('initial state', () => {
   it('is the identical bare start every run', () => {
     const a = fixtureEngine(1, {}).getState();
     const b = fixtureEngine(999, {}).getState();
-    // Only the delving seed differs between seeds; the start is identical.
-    const { seed: seedA, ...restA } = a;
-    const { seed: seedB, ...restB } = b;
+    // Only the delving seed (and the village name it seeds) differs
+    // between seeds; the start is otherwise identical.
+    const { seed: seedA, village: villageA, ...restA } = a;
+    const { seed: seedB, village: villageB, ...restB } = b;
+    expect(villageA.stage).toBe(villageB.stage);
+    expect(villageA.graveyard).toEqual(villageB.graveyard);
     expect(seedA).toBe(1);
     expect(seedB).toBe(999);
     expect(restA).toEqual(restB);

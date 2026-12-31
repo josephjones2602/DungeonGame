@@ -22,10 +22,18 @@
  * into engine.tick(). Total Behavioral Resonance sampling lives in
  * InWorldControls; procedural ambience (ambience.ts) starts only after a
  * user gesture (pointer down / Enter VR).
+ *
+ * Expansion: the surface village grows north of the entrance, the
+ * player is a glowing wisp, and session.ts owns play modes (Dungeon /
+ * Adventurer / Raid / Host / Join), boss possession, push-to-talk
+ * voice (hold T), share links (#raid= / #result=), P2P multiplayer,
+ * comfort locomotion, and barrier clamping. Entering VR spawns you
+ * as the wisp at the Core with comfort locomotion (assumption for
+ * Joseph's truncated sentence — see README).
  */
 
 import projectOptions from 'virtual:iwsdk-project';
-import { createSystem, World } from '@iwsdk/core';
+import { createSystem, VisibilityState, World } from '@iwsdk/core';
 import { ENDINGS, type EndingId, legacyForEnding } from './game/endings.js';
 import { createGameEngine, earnedLegacy } from './game/engine.js';
 import {
@@ -49,7 +57,9 @@ import { DungeonCoreState } from './game-state-component.js';
 import { DungeonAudio } from './scene/audio.js';
 import { DungeonScene } from './scene/dungeonScene.js';
 import { InWorldControls } from './scene/inWorldControls.js';
+import { Session } from './scene/session.js';
 import { mountMinimalOverlay } from './ui/minimalOverlay.js';
+import { ModeOverlay } from './ui/modeOverlay.js';
 
 /** localStorage behind a guard: private mode / quota must never crash boot. */
 const storage: StorageLike = {
@@ -138,6 +148,11 @@ World.create(sceneContainer, projectOptions).then((world) => {
   };
 
   const saveNow = (manual: boolean): void => {
+    if (session && session.mode !== 'dungeon' && session.mode !== 'host') {
+      // Never overwrite the home dungeon with a raid/guest state.
+      if (manual) scene.showToast('Saving is for your home dungeon — return to the Core first.');
+      return;
+    }
     if (choicePending) {
       if (manual) scene.showToast('Choose Continue or New Dungeon first — the old save waits.');
       return;
@@ -150,6 +165,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
     }
   };
 
+  let session: Session | null = null;
   const controls = new InWorldControls(world, engine, {
     audio,
     settings,
@@ -158,7 +174,50 @@ World.create(sceneContainer, projectOptions).then((world) => {
     onOverviewChange: (on) => scene.setOverview(on),
     onSettingsChange: (next) => applySettings(next),
     onSaveRequest: () => saveNow(true),
+    getBounds: () => scene.worldBounds,
+    onVoiceToggle: () => session?.voiceToggle(),
+    onSessionKey: (id) => {
+      if (!session) return;
+      if (id === 'mode-menu') modeOverlay.togglePanel();
+      else if (id === 'voice-ptt-down') session.voiceDown();
+      else if (id === 'voice-ptt-up') session.voiceUp();
+      else if (id === 'possess-accept') session.possessAccept();
+      else if (id === 'possess-decline') session.possessDecline();
+    },
   });
+
+  const modeOverlay = new ModeOverlay({
+    onMode: (mode) => session?.setMode(mode),
+    onClass: (classId) => session?.setClass(classId),
+    onHostCreate: () => void session?.hostCreate(),
+    onHostAccept: (code) => void session?.hostAccept(code),
+    onJoinOffer: (code) => void session?.joinOffer(code),
+    onShareExport: () => session?.exportShare(),
+    onChallenge: (seed, level) => session?.raidChallenge(seed, level),
+    onPossessAccept: () => session?.possessAccept(),
+    onPossessDecline: () => session?.possessDecline(),
+    onPossessRelease: () => session?.possessRelease(),
+    onVoiceDown: () => session?.voiceDown(),
+    onVoiceUp: () => session?.voiceUp(),
+    onChat: (text) => session?.sendChat(text),
+    onExitBody: () => session?.exitBody(),
+    onRespawn: () => session?.respawn(),
+  });
+  session = new Session({
+    world,
+    engine,
+    scene,
+    controls,
+    overlay: modeOverlay,
+    getSettings: () => settings,
+    toast: (message) => scene.showToast(message),
+  });
+  // Share/result links: a raid link takes over from the save choice
+  // (the home save is left untouched on disk).
+  if (session.applyHashRoute(window.location.hash)) {
+    choicePending = false;
+    engine.setPaused(false);
+  }
 
   // Ending capture: write the legacy record once per ending reached.
   engine.subscribe((state) => {
@@ -215,17 +274,23 @@ World.create(sceneContainer, projectOptions).then((world) => {
   syncState();
   engine.subscribe(syncState);
 
+  let wasImmersive = false;
   class DungeonSceneSystem extends createSystem({}) {
     update(delta: number, time: number): void {
       engine.tick(Math.min(delta, 0.1));
       scene.update(delta, time);
       controls.update(delta, time);
+      session?.update(delta, time);
+      const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
+      if (immersive && !wasImmersive) session?.onEnterVr();
+      wasImmersive = immersive;
     }
   }
   world.registerSystem(DungeonSceneSystem);
 
   const enterXR = () => {
     scene.startAmbience();
+    session?.onEnterVr();
     if (world.xrEnabled) {
       world.launchXR();
     }
@@ -306,6 +371,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
         });
       },
       onComfort: () => controls.cycleComfort(),
+      onVoiceToggle: () => session?.voiceToggle(),
       onGuild: (action) => {
         const state = engine.getState();
         if (action === 'contract') {

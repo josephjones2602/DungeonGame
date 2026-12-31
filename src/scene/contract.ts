@@ -140,6 +140,9 @@ export interface DroppedItemLike {
   partyThreat: number;
   partyStrength: number;
   collected: boolean;
+  /** Adventurer letter (distinct gold envelope visual) when present. */
+  letterSubject?: string;
+  letterBody?: string;
 }
 
 export interface BossGateLike {
@@ -187,6 +190,8 @@ export function droppedItemsOf(state: GameState): DroppedItemLike[] {
       partyThreat: finite(d.partyThreat) ? d.partyThreat : 0,
       partyStrength: finite(d.partyStrength) ? d.partyStrength : 0,
       collected: false,
+      letterSubject: typeof d.letterSubject === 'string' ? d.letterSubject : undefined,
+      letterBody: typeof d.letterBody === 'string' ? d.letterBody : undefined,
     });
   }
   return out;

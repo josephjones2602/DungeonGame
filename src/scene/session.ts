@@ -1,0 +1,1282 @@
+/**
+ * Session controller: play modes (Dungeon / Adventurer solo / Raid /
+ * Host / Join), boss possession, push-to-talk voice, share links,
+ * P2P multiplayer wiring, body cameras + input (desktop/mobile/VR),
+ * comfort locomotion enforcement, and barrier clamping. Runs after
+ * InWorldControls each frame so body camera / clamp wins.
+ *
+ * VR entry assumption (Joseph's sentence was truncated): entering VR
+ * spawns you as the wisp at the Core with comfort locomotion
+ * (teleport/blink + snap turn + vignette) by default.
+ */
+import { Quaternion, Vector3, VisibilityState, type World } from '@iwsdk/core';
+import type { AdventurerClassId, AdventurerInput } from '../game/adventurer.js';
+import { CLASSES } from '../game/adventurer.js';
+import type { ComfortSettings } from '../game/settings.js';
+import { raidResultLink, shareLink } from '../game/share.js';
+import type { GameEngine, GameState } from '../game/types.js';
+import { calendarAt } from '../game/village.js';
+import { GuestPeer, HostPeer } from '../net/peer.js';
+import {
+  applyGuestInput,
+  createInputGate,
+  type InputGate,
+  type NetMessage,
+  type SnapshotMessage,
+} from '../net/protocol.js';
+import type { ModeOverlay } from '../ui/modeOverlay.js';
+import { roomCells, roomFloor } from './contract.js';
+import type { DungeonScene } from './dungeonScene.js';
+import type { InWorldControls } from './inWorldControls.js';
+import {
+  BLINK_MIN_DELTA_M,
+  clampToBounds,
+  GUEST_INPUT_HZ,
+  isBlinkDelta,
+  isBodyMode,
+  locomotionPlan,
+  type PlayMode,
+  routeHash,
+  SEATED_DROP_M,
+  SNAPSHOT_HZ,
+} from './modes.js';
+import { CELL_SIZE } from './scale.js';
+import { isVoiceSupported, VoiceInput } from './voice.js';
+import { hashString } from './voxel.js';
+
+export interface SessionOptions {
+  world: World;
+  engine: GameEngine;
+  scene: DungeonScene;
+  controls: InWorldControls;
+  overlay: ModeOverlay;
+  getSettings: () => ComfortSettings;
+  toast: (message: string) => void;
+}
+
+interface PadState {
+  trigger: boolean;
+  grip: boolean;
+  stickClick: boolean;
+  a: boolean;
+  b: boolean;
+  stickX: number;
+  stickY: number;
+}
+
+const NEUTRAL: AdventurerInput = {
+  moveX: 0,
+  moveZ: 0,
+  attack: false,
+  ability: false,
+  interact: false,
+  jump: false,
+};
+
+export class Session {
+  mode: PlayMode = 'dungeon';
+  private readonly opts: SessionOptions;
+  private classId: AdventurerClassId = 'fighter';
+  private yaw = Math.PI; // adventurer spawns north, faces into dungeon (+z)
+  private firstPerson = false;
+  private held = new Set<string>();
+  private pressQueue = { attack: false, ability: false, interact: false, jump: false };
+  private prevTouch = { attack: false, ability: false, interact: false };
+  private prevPads: { left: PadState | null; right: PadState | null } = {
+    left: null,
+    right: null,
+  };
+  private lastSnapAt = 0;
+  private possessed = false;
+  private promptShownAt = -1;
+  private promptCooldownUntil = 0;
+  private elapsed = 0;
+  private prevRig = new Vector3();
+  private rigInit = false;
+  private sessionMovedRig = false;
+  private voice: VoiceInput | null = null;
+  private voiceHeld = false;
+  /* Raid tracking for result links. */
+  private raidStartedAt = 0;
+  private raidDungeonName = 'the dungeon';
+  private lastAdv: { id: string; name: string; kills: number } | null = null;
+  private prevOutcome: string | null = null;
+  /* Multiplayer. */
+  private host: HostPeer | null = null;
+  private guest: GuestPeer | null = null;
+  private guestId: string | null = null;
+  private guestName = 'Guest';
+  private gates = new Map<string, InputGate>();
+  private guestLastInputAt = new Map<string, number>();
+  private guestNames = new Map<string, string>();
+  private snapshotTimer = 0;
+  private snapshotTick = 0;
+  private inputTimer = 0;
+  private inputSeq = 0;
+  private lastEventSeen: GameState['recentEvents'][number] | null = null;
+  private disposed = false;
+  private readonly tmpVec = new Vector3();
+  private readonly tmpQuat = new Quaternion();
+
+  constructor(opts: SessionOptions) {
+    this.opts = opts;
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseDown);
+    document.addEventListener('visibilitychange', this.onVisibility);
+    opts.overlay.setMode(this.mode);
+    opts.engine.setPlayerPresent(true);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Hash routing / modes                                              */
+  /* ---------------------------------------------------------------- */
+
+  /** Apply #raid= / #result= on load. Returns true if it took over. */
+  applyHashRoute(hash: string): boolean {
+    const route = routeHash(hash);
+    if (route.kind === 'result') {
+      const r = route.result;
+      this.opts.overlay.showBanner(
+        '✉ Raid report',
+        `${r.adventurerName} raided ${r.dungeonName}: ${r.outcome.replace(/_/g, ' ')} · ${r.kills} kills · ${Math.round(r.timeSec)}s.`,
+        {
+          primaryLabel: 'Play as the Core',
+          onPrimary: () => this.setMode('dungeon'),
+        },
+      );
+      return false; // normal boot continues underneath
+    }
+    if (route.kind === 'invalid-raid') {
+      this.opts.toast('That raid link is damaged — booting your own dungeon instead.');
+      return false;
+    }
+    if (route.kind === 'raid') {
+      const loaded = this.opts.engine.loadSharedDungeon(route.dungeon);
+      if (!loaded.ok) {
+        this.opts.toast(`Raid link refused: ${loaded.message}`);
+        return false;
+      }
+      this.raidDungeonName = route.dungeon.name;
+      this.startRaid('raid');
+      this.opts.toast(`Raiding ${route.dungeon.name} — the AI Core defends it. Good luck.`);
+      return true;
+    }
+    return false;
+  }
+
+  setMode(mode: PlayMode): void {
+    const { engine, overlay, toast } = this.opts;
+    if (mode === this.mode && mode !== 'adventurer' && mode !== 'raid') {
+      overlay.togglePanel(mode === 'host' || mode === 'join' ? true : undefined);
+      return;
+    }
+    // Leaving guest/host tears the peer down cleanly.
+    if (this.mode === 'join' && mode !== 'join') this.leaveGuest();
+    if (this.mode === 'host' && mode !== 'host') this.stopHost();
+    if ((this.mode === 'adventurer' || this.mode === 'raid') && mode === 'dungeon') {
+      engine.returnToDungeon();
+    }
+    this.mode = mode;
+    overlay.setMode(mode);
+    overlay.hideBanner();
+    if (mode === 'dungeon') {
+      this.setBody(false);
+      overlay.setHud(null);
+      overlay.setTouchVisible(false);
+      engine.setPlayerPresent(true);
+      toast('You are the Core. The wisp is you; build, spawn, bluff. (U for modes)');
+    } else if (mode === 'adventurer') {
+      this.raidDungeonName = 'your own dungeon';
+      this.startRaid('adventurer');
+    } else if (mode === 'raid') {
+      overlay.togglePanel(true);
+      toast('Raid: open a #raid= share link, or enter a challenge seed below.');
+      this.setBody(false);
+    } else if (mode === 'host') {
+      overlay.togglePanel(true);
+      this.setBody(false);
+      engine.setPlayerPresent(true);
+      toast('Hosting: create an offer code, send it to a guest, paste their answer.');
+    } else if (mode === 'join') {
+      overlay.togglePanel(true);
+      toast('Joining: paste the host offer code, then send back your answer code.');
+    }
+  }
+
+  private startRaid(mode: 'adventurer' | 'raid'): void {
+    const { engine, overlay } = this.opts;
+    const result = engine.startAdventurerRun(this.classId);
+    this.mode = mode;
+    overlay.setMode(mode);
+    overlay.togglePanel(false);
+    const state = engine.getState();
+    this.raidStartedAt = state.time;
+    this.prevOutcome = 'active';
+    this.lastAdv = state.playerAdventurer
+      ? {
+          id: state.playerAdventurer.id,
+          name: state.playerAdventurer.name,
+          kills: state.playerAdventurer.kills,
+        }
+      : null;
+    this.yaw = Math.PI;
+    this.setBody(true);
+    engine.setPlayerPresent(false);
+    const adv = state.playerAdventurer;
+    if (adv) {
+      overlay.feed(
+        `⭐ You are ${adv.name} the ${CLASSES[adv.classId].label}, from ${adv.villageName}.`,
+      );
+    }
+    this.opts.toast(result.message);
+  }
+
+  setClass(classId: AdventurerClassId): void {
+    this.classId = classId;
+    this.opts.overlay.setClass(classId);
+    this.opts.toast(
+      `Class: ${CLASSES[classId].label} — ${CLASSES[classId].ability.label}. Applies to your next raid / guest body.`,
+    );
+  }
+
+  private setBody(on: boolean): void {
+    this.opts.controls.setBodyMode(on);
+    this.opts.overlay.setTouchVisible(on);
+    if (!on) this.opts.overlay.setHud(null);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Share / challenge                                                 */
+  /* ---------------------------------------------------------------- */
+
+  exportShare(): void {
+    const shared = this.opts.engine.exportSharedDungeon();
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const link = shareLink(base, shared);
+    this.opts.overlay.setShareLink(link);
+    this.opts.toast('Share link ready — anyone opening it raids this dungeon vs the AI Core.');
+  }
+
+  raidChallenge(seedText: string, level: number): void {
+    const seed = hashString(seedText) >>> 0;
+    const loaded = this.opts.engine.loadChallengeDungeon(seed, Math.max(1, Math.min(30, level)));
+    if (!loaded.ok) {
+      this.opts.toast(loaded.message);
+      return;
+    }
+    this.raidDungeonName = `challenge “${seedText}” lv ${level}`;
+    this.startRaid('raid');
+  }
+
+  private resultLink(outcome: 'core_destroyed' | 'party_wiped' | 'fled'): string {
+    const state = this.opts.engine.getState();
+    const adv = this.lastAdv;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return raidResultLink(base, {
+      dungeonName: this.raidDungeonName,
+      outcome,
+      kills: adv?.kills ?? state.playerAdventurer?.kills ?? 0,
+      timeSec: Math.max(0, state.time - this.raidStartedAt),
+      adventurerName: adv?.name ?? state.playerAdventurer?.name ?? 'a nameless delver',
+    });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Possession                                                        */
+  /* ---------------------------------------------------------------- */
+
+  possessAccept(): void {
+    const result = this.opts.engine.startBossPossession();
+    this.opts.toast(result.message);
+    if (result.ok) {
+      this.possessed = true;
+      this.opts.overlay.setPossessionPrompt(null);
+      this.opts.controls.setVrPromptMode(false);
+      this.setBody(true);
+      this.opts.engine.setPlayerPresent(false);
+    }
+  }
+
+  possessDecline(): void {
+    const result = this.opts.engine.declineBossPossession();
+    this.opts.toast(result.message);
+    this.opts.overlay.setPossessionPrompt(null);
+    this.opts.controls.setVrPromptMode(false);
+    this.promptCooldownUntil = this.elapsed + 5;
+  }
+
+  possessRelease(): void {
+    const result = this.opts.engine.releaseBossPossession();
+    this.opts.toast(result.message);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Voice push-to-talk                                                */
+  /* ---------------------------------------------------------------- */
+
+  voiceDown(): void {
+    if (this.voiceHeld) return;
+    this.voiceHeld = true;
+    if (!isVoiceSupported()) {
+      this.opts.toast(
+        'Voice is not supported in this browser — use the whisper box or SPEAK phrases (6).',
+      );
+      this.voiceHeld = false;
+      return;
+    }
+    if (!this.voice) this.voice = new VoiceInput();
+    const result = this.voice.start(
+      (interim) => this.opts.overlay.setVoiceInterim(interim || 'listening…'),
+      (transcript) => {
+        this.opts.overlay.setVoiceInterim(null);
+        if (!transcript) return;
+        this.opts.toast(`You whisper: “${transcript}”`);
+        void this.opts.engine.submitPlayerInput(transcript).then((res) => {
+          if (res.message) this.opts.toast(res.message);
+        });
+      },
+      (error) => {
+        this.opts.overlay.setVoiceInterim(null);
+        this.opts.toast(
+          error.kind === 'not-allowed'
+            ? 'Microphone denied — voice stays off. The whisper box still works.'
+            : error.kind === 'no-speech'
+              ? 'The dungeon heard only silence.'
+              : 'The dungeon could not hear that.',
+        );
+      },
+    );
+    if (result.ok) this.opts.overlay.setVoiceInterim('listening…');
+    else if (result.error.kind === 'unsupported') {
+      this.opts.toast('Voice is not supported in this browser — use the whisper box.');
+      this.voiceHeld = false;
+    }
+  }
+
+  voiceUp(): void {
+    if (!this.voiceHeld) return;
+    this.voiceHeld = false;
+    this.voice?.stop(); // pending transcription still submits
+  }
+
+  /** VOICE tool / F: tap-toggle around the same recognizer. */
+  voiceToggle(): void {
+    if (this.voice?.isListening) this.voiceUp();
+    else this.voiceDown();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Multiplayer host                                                  */
+  /* ---------------------------------------------------------------- */
+
+  async hostCreate(): Promise<void> {
+    if (!this.host) {
+      this.host = new HostPeer();
+      this.host.onGuestMessage = (guestId, msg) => this.onHostMessage(guestId, msg);
+      this.host.onGuestStateChange = (guestId, state) => {
+        this.opts.overlay.feed(`🎮 guest ${state}`);
+        if (state === 'closed' || state === 'failed' || state === 'disconnected') {
+          this.dropGuest(guestId);
+        }
+      };
+      this.host.onInvalidMessage = () =>
+        this.opts.overlay.feed('⚠ dropped a malformed guest message');
+    }
+    const result = await this.host.createOfferCode();
+    if (!result.ok) {
+      this.opts.toast(`Hosting failed: ${result.error}`);
+      return;
+    }
+    this.opts.overlay.setHostCode(result.value.code);
+    this.opts.toast('Offer code ready — send it to your guest, then paste their answer.');
+  }
+
+  async hostAccept(code: string): Promise<void> {
+    if (!this.host) {
+      this.opts.toast('Create an offer code first.');
+      return;
+    }
+    if (!code) {
+      this.opts.toast('Paste the guest answer code first.');
+      return;
+    }
+    const result = await this.host.acceptAnswerCode(code);
+    this.opts.toast(
+      result.ok
+        ? 'Answer accepted — connecting… (no relay: strict NATs may fail)'
+        : `Answer refused: ${result.error}`,
+    );
+  }
+
+  private stopHost(): void {
+    if (!this.host) return;
+    for (const guestId of this.host.guestIds()) this.dropGuest(guestId);
+    this.host.close();
+    this.host = null;
+  }
+
+  private dropGuest(guestId: string): void {
+    this.opts.engine.removeGuest(guestId);
+    this.gates.delete(guestId);
+    this.guestLastInputAt.delete(guestId);
+    const name = this.guestNames.get(guestId);
+    if (name) this.opts.overlay.feed(`🎮 ${name} left the dungeon.`);
+    this.guestNames.delete(guestId);
+  }
+
+  private onHostMessage(guestId: string, msg: NetMessage): void {
+    const { engine, overlay } = this.opts;
+    switch (msg.type) {
+      case 'hello': {
+        const classId = (Object.keys(CLASSES) as AdventurerClassId[]).includes(
+          msg.classId as AdventurerClassId,
+        )
+          ? (msg.classId as AdventurerClassId)
+          : 'fighter';
+        const name = msg.name.slice(0, 32) || 'Guest';
+        engine.addGuestAdventurer(guestId, name, classId);
+        this.guestNames.set(guestId, name);
+        this.gates.set(guestId, createInputGate());
+        const state = engine.getState();
+        this.host?.sendToGuest(guestId, {
+          type: 'welcome',
+          guestId,
+          dungeonName: state.village.name,
+          seed: state.seed >>> 0,
+        });
+        overlay.feed(`🎮 ${name} the ${CLASSES[classId].label} entered from the village!`);
+        this.opts.toast(`${name} is raiding your dungeon — defend the Core!`);
+        break;
+      }
+      case 'input': {
+        const gate = this.gates.get(guestId) ?? createInputGate();
+        const applied = applyGuestInput(gate, msg, performance.now(), guestId);
+        this.gates.set(guestId, applied.gate);
+        if (!applied.accepted || !applied.input) return;
+        const now = performance.now();
+        const last = this.guestLastInputAt.get(guestId) ?? now - 50;
+        const dt = Math.min(0.12, Math.max(0.005, (now - last) / 1000));
+        this.guestLastInputAt.set(guestId, now);
+        engine.guestInput(
+          guestId,
+          {
+            moveX: applied.input.moveX,
+            moveZ: applied.input.moveZ,
+            attack: applied.input.attack,
+            ability: applied.input.ability,
+            interact: applied.input.interact,
+          },
+          dt,
+        );
+        break;
+      }
+      case 'chat': {
+        const from = this.guestNames.get(guestId) ?? 'Guest';
+        overlay.feed(`💬 ${from}: ${msg.text}`);
+        this.host?.broadcast({ type: 'chat', from, text: msg.text });
+        break;
+      }
+      case 'ping':
+        this.host?.sendToGuest(guestId, { type: 'pong', t: msg.t });
+        break;
+      case 'bye':
+        this.dropGuest(guestId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private buildSnapshot(): SnapshotMessage {
+    const state = this.opts.engine.getState();
+    const calendar = calendarAt(state.time);
+    const wisp = this.opts.scene.wispPosition;
+    return {
+      type: 'snapshot',
+      tick: ++this.snapshotTick,
+      time: state.time,
+      rooms: state.rooms.map((room) => {
+        const cells = roomCells(room);
+        const xs = cells.map((c) => c.x);
+        const zs = cells.map((c) => c.z);
+        const minX = Math.min(...xs);
+        const minZ = Math.min(...zs);
+        return {
+          id: room.id,
+          kind: room.kind,
+          floor: roomFloor(room),
+          x: minX,
+          z: minZ,
+          w: Math.max(...xs) - minX + 1,
+          d: Math.max(...zs) - minZ + 1,
+        };
+      }),
+      monsters: state.monsters
+        .filter((m) => m.alive)
+        .map((m) => ({
+          id: m.id,
+          kind: m.species,
+          x: m.pos.x * CELL_SIZE,
+          y: 0,
+          z: m.pos.z * CELL_SIZE,
+          floor: m.floor ?? 0,
+          hp: m.hp,
+          maxHp: m.maxHp,
+          state: m.boss || m.isFloorBoss ? 'boss' : 'idle',
+        })),
+      intruders: state.intruders
+        .filter((i) => i.alive)
+        .map((i) => ({
+          id: i.isGuest && i.guestId ? i.guestId : i.id,
+          name: i.name,
+          classId: i.guestClassId ?? i.role,
+          x: i.pos.x * CELL_SIZE,
+          y: 0,
+          z: i.pos.z * CELL_SIZE,
+          floor: i.floor ?? 0,
+          hp: i.hp,
+          maxHp: i.maxHp,
+          guest: i.isGuest === true,
+        })),
+      coreHp: state.coreHp,
+      coreMaxHp: state.coreMaxHp,
+      wisp: {
+        x: wisp.x,
+        y: wisp.y,
+        z: wisp.z,
+        floor: 0,
+        form: state.avatar.form,
+      },
+      terrain: state.terrain.cells
+        .filter((c) => c.kind !== 'none')
+        .map((c) => ({ x: c.x, z: c.z, floor: c.floor, kind: c.kind })),
+      village: {
+        stage: String(state.village.stage),
+        season: calendar.season,
+        phase: calendar.phase,
+      },
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Multiplayer guest                                                 */
+  /* ---------------------------------------------------------------- */
+
+  async joinOffer(code: string): Promise<void> {
+    if (!code) {
+      this.opts.toast('Paste the host offer code first.');
+      return;
+    }
+    this.leaveGuest();
+    this.guest = new GuestPeer();
+    this.guest.onMessage = (msg) => this.onGuestMessage(msg);
+    this.guest.onSnapshot = (snapshot) => {
+      this.opts.scene.setGuestSnapshot(snapshot);
+    };
+    this.guest.onReady = () => {
+      this.guest?.sendMessage({
+        type: 'hello',
+        name: this.guestName,
+        role: 'guest-adventurer',
+        classId: this.classId,
+      });
+      this.opts.overlay.feed('🎮 connected — saying hello…');
+    };
+    this.guest.onStateChange = (state) => {
+      this.opts.overlay.feed(`🎮 link ${state}`);
+      if (state === 'failed') {
+        this.opts.toast(
+          'Connection failed. No relay (no TURN): strict NAT/firewall can block P2P — try another network.',
+        );
+      }
+      if (state === 'closed' && this.mode === 'join') {
+        this.opts.scene.setGuestSnapshot(null);
+        this.setBody(false);
+      }
+    };
+    this.guest.onInvalidMessage = () =>
+      this.opts.overlay.feed('⚠ dropped a malformed host message');
+    const result = await this.guest.acceptOfferCode(code);
+    if (!result.ok) {
+      this.opts.toast(`Offer refused: ${result.error}`);
+      return;
+    }
+    this.opts.overlay.setJoinAnswer(result.value.code);
+    this.opts.toast('Answer code ready — send it back to the host.');
+  }
+
+  private leaveGuest(): void {
+    if (this.guest) {
+      this.guest.sendMessage({ type: 'bye', reason: 'leaving' });
+      this.guest.close();
+      this.guest = null;
+    }
+    this.guestId = null;
+    this.opts.scene.setGuestSnapshot(null);
+  }
+
+  private onGuestMessage(msg: NetMessage): void {
+    const { overlay } = this.opts;
+    switch (msg.type) {
+      case 'welcome':
+        this.guestId = msg.guestId;
+        this.mode = 'join';
+        overlay.setMode('join');
+        overlay.togglePanel(false);
+        this.setBody(true);
+        this.yaw = Math.PI;
+        this.opts.engine.setPlayerPresent(false);
+        overlay.feed(`🏘 Welcome to ${msg.dungeonName}. Raid the Core!`);
+        this.opts.toast('You are in — WASD/touch/VR stick to move, attack the Core.');
+        break;
+      case 'chat':
+        overlay.feed(`💬 ${msg.from}: ${msg.text}`);
+        break;
+      case 'event':
+        overlay.feed(`✦ ${msg.text}`);
+        break;
+      case 'bye':
+        overlay.feed('🎮 host ended the session.');
+        this.leaveGuest();
+        this.setMode('dungeon');
+        break;
+      default:
+        break;
+    }
+  }
+
+  sendChat(text: string): void {
+    if (this.mode === 'host' && this.host) {
+      this.opts.overlay.feed(`💬 Core: ${text}`);
+      this.host.broadcast({ type: 'chat', from: 'the Core', text });
+    } else if (this.mode === 'join' && this.guest) {
+      this.guest.sendMessage({ type: 'chat', from: this.guestName, text });
+    } else {
+      this.opts.toast('Chat needs multiplayer: host or join first (U).');
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Input: keyboard / mouse                                           */
+  /* ---------------------------------------------------------------- */
+
+  private bodyActive(): boolean {
+    return (
+      this.possessed ||
+      ((this.mode === 'adventurer' || this.mode === 'raid' || this.mode === 'join') &&
+        this.opts.controls.inBodyMode)
+    );
+  }
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return;
+    }
+    if (!this.bodyActive()) return;
+    const code = event.code;
+    if (
+      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+        code,
+      )
+    ) {
+      this.held.add(code);
+      event.preventDefault();
+      return;
+    }
+    if (event.repeat) return;
+    switch (code) {
+      case 'KeyJ':
+        this.pressQueue.attack = true;
+        break;
+      case 'KeyF':
+      case 'KeyK':
+        this.pressQueue.ability = true;
+        break;
+      case 'KeyE':
+        this.pressQueue.interact = true;
+        break;
+      case 'Space':
+        this.pressQueue.jump = true;
+        event.preventDefault();
+        break;
+      case 'KeyC':
+        if (!this.possessed) {
+          this.firstPerson = !this.firstPerson;
+          this.opts.toast(this.firstPerson ? 'First person.' : 'Third person.');
+        }
+        break;
+      case 'KeyX':
+        if (this.possessed) this.possessRelease();
+        break;
+      case 'Escape':
+        this.exitBody();
+        break;
+      default:
+        break;
+    }
+  };
+
+  private onKeyUp = (event: KeyboardEvent): void => {
+    this.held.delete(event.code);
+  };
+
+  private onMouseMove = (event: MouseEvent): void => {
+    if (!this.bodyActive()) return;
+    if (this.opts.world.visibilityState.peek() !== VisibilityState.NonImmersive) return;
+    this.yaw -= event.movementX * 0.0042;
+  };
+
+  private onMouseDown = (event: MouseEvent): void => {
+    if (!this.bodyActive()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.dg-mode, .dg-panel, .dg-banner, .dg-hud')) return;
+    if (event.button === 0) this.pressQueue.attack = true;
+    if (event.button === 2) this.pressQueue.ability = true;
+  };
+
+  private onVisibility = (): void => {
+    const present =
+      !document.hidden && (this.mode === 'dungeon' || this.mode === 'host') && !this.possessed;
+    this.opts.engine.setPlayerPresent(present);
+  };
+
+  exitBody(): void {
+    if (this.possessed) {
+      this.possessRelease();
+      return;
+    }
+    if (this.mode === 'join') {
+      this.leaveGuest();
+      this.setMode('dungeon');
+      return;
+    }
+    if (this.mode === 'adventurer' || this.mode === 'raid') {
+      const link = this.resultLink('fled');
+      const adv = this.lastAdv;
+      this.opts.engine.returnToDungeon();
+      this.setMode('dungeon');
+      this.opts.overlay.showBanner(
+        '🏃 You fled',
+        `${adv?.name ?? 'The delver'} slips back to the village, alive and wiser.`,
+        { resultLink: link },
+      );
+    }
+  }
+
+  respawn(): void {
+    const result = this.opts.engine.respawnAdventurer();
+    const state = this.opts.engine.getState();
+    this.raidStartedAt = state.time;
+    this.prevOutcome = 'active';
+    this.lastAdv = state.playerAdventurer
+      ? {
+          id: state.playerAdventurer.id,
+          name: state.playerAdventurer.name,
+          kills: state.playerAdventurer.kills,
+        }
+      : null;
+    this.setBody(true);
+    this.opts.toast(result.message);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* VR pads                                                           */
+  /* ---------------------------------------------------------------- */
+
+  private readPads(): { left: PadState | null; right: PadState | null } {
+    try {
+      const input = (
+        this.opts.world as unknown as {
+          input?: {
+            xr?: {
+              gamepads?: Record<
+                string,
+                | {
+                    getButtonPressed?: (id: string) => boolean;
+                    getButtonDown?: (id: string) => boolean;
+                    getAxesValues?: (id: string) => { x: number; y: number } | number[];
+                  }
+                | undefined
+              >;
+            };
+          };
+        }
+      ).input;
+      const pads = input?.xr?.gamepads;
+      if (!pads) return { left: null, right: null };
+      const read = (side: 'left' | 'right'): PadState | null => {
+        const pad = pads[side];
+        if (!pad) return null;
+        const pressed = (ids: string[]): boolean =>
+          ids.some((id) => {
+            try {
+              return pad.getButtonPressed?.(id) === true;
+            } catch {
+              return false;
+            }
+          });
+        let stickX = 0;
+        let stickY = 0;
+        try {
+          const raw = pad.getAxesValues?.('xr-standard-thumbstick');
+          if (Array.isArray(raw)) {
+            stickX = raw[0] ?? 0;
+            stickY = raw[1] ?? 0;
+          } else if (raw) {
+            stickX = raw.x ?? 0;
+            stickY = raw.y ?? 0;
+          }
+        } catch {
+          stickX = 0;
+          stickY = 0;
+        }
+        return {
+          trigger: pressed(['xr-standard-trigger']),
+          grip: pressed(['xr-standard-squeeze']),
+          stickClick: pressed(['xr-standard-thumbstick']),
+          a: pressed([side === 'right' ? 'a-button' : 'x-button']),
+          b: pressed([side === 'right' ? 'b-button' : 'y-button']),
+          stickX,
+          stickY,
+        };
+      };
+      return { left: read('left'), right: read('right') };
+    } catch {
+      return { left: null, right: null };
+    }
+  }
+
+  private headPose(): { pos: Vector3; yaw: number } | null {
+    const worldAny = this.opts.world as unknown as {
+      player: {
+        head?: {
+          getWorldPosition(v: Vector3): Vector3;
+          getWorldQuaternion(q: Quaternion): Quaternion;
+        };
+        gripSpaces?: Record<string, { getWorldPosition(v: Vector3): Vector3 }>;
+      };
+      camera?: {
+        getWorldPosition(v: Vector3): Vector3;
+        getWorldQuaternion(q: Quaternion): Quaternion;
+      };
+    };
+    const head = worldAny.player.head ?? worldAny.camera;
+    if (!head) return null;
+    head.getWorldPosition(this.tmpVec);
+    head.getWorldQuaternion(this.tmpQuat);
+    const forward = new Vector3(0, 0, -1).applyQuaternion(this.tmpQuat);
+    return { pos: this.tmpVec.clone(), yaw: Math.atan2(-forward.x, -forward.z) + Math.PI };
+  }
+
+  /** Call on entering VR: spawn as wisp at the Core, comfort defaults. */
+  onEnterVr(): void {
+    const { engine, scene, world, toast } = this.opts;
+    const settings = this.opts.getSettings();
+    const plan = locomotionPlan(settings);
+    if (this.mode === 'dungeon' || this.mode === 'host') {
+      const anchor = scene.coreRoomAnchor;
+      world.player.position.set(
+        anchor.x,
+        anchor.y + (settings.seated ? -SEATED_DROP_M : 0),
+        anchor.z + 3.2,
+      );
+      this.sessionMovedRig = true;
+      toast(
+        `You enter as the wisp at the Core. ${plan.mode === 'teleport' ? 'Teleport/blink' : 'Smooth'} locomotion, snap turn ${plan.snapTurnDegrees}°, vignette ${plan.vignette ? 'on' : 'off'}${settings.seated ? ', seated height' : ''}.`,
+      );
+    } else {
+      toast(
+        `Comfort locomotion: snap turn ${plan.snapTurnDegrees}°, vignette ${plan.vignette ? 'on' : 'off'}. Stick moves your body; trigger attacks.`,
+      );
+    }
+    engine.setPlayerPresent(this.mode === 'dungeon' || this.mode === 'host');
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Per-frame update (after controls)                                 */
+  /* ---------------------------------------------------------------- */
+
+  update(delta: number, time: number): void {
+    if (this.disposed) return;
+    this.elapsed = time;
+    const dt = Math.min(Math.max(delta, 0), 0.1);
+    const { engine, scene, controls, overlay, world } = this.opts;
+    const state = engine.getState();
+    const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
+    const pads = immersive ? this.readPads() : { left: null, right: null };
+    const settings = this.opts.getSettings();
+    const plan = locomotionPlan(settings);
+
+    /* Possession lifecycle + prompt. */
+    const possessionActive = state.possession?.active === true;
+    if (possessionActive && !this.possessed) {
+      this.possessed = true;
+      this.setBody(true);
+    }
+    if (!possessionActive && this.possessed) {
+      this.possessed = false;
+      this.setBody(false);
+      engine.setPlayerPresent(this.mode === 'dungeon' || this.mode === 'host');
+      const reason = state.possession?.endReason;
+      overlay.showBanner(
+        '👑 Possession ends',
+        reason === 'boss_dead'
+          ? 'The boss falls. The party is free — and furious.'
+          : reason === 'party_dead'
+            ? 'The party is wiped. The boss bows to the Core.'
+            : reason === 'timeout'
+              ? 'The boss shakes you off (idle too long).'
+              : 'You release the boss. The seals dissolve.',
+      );
+    }
+    const promptWanted =
+      state.possessionAvailable &&
+      !possessionActive &&
+      (this.mode === 'dungeon' || this.mode === 'host') &&
+      time >= this.promptCooldownUntil;
+    if (promptWanted) {
+      if (this.promptShownAt < 0) {
+        this.promptShownAt = time;
+        controls.setVrPromptMode(true);
+        overlay.setPossessionPrompt(
+          '👑 The boss offers its body — party locked in until boss or party dies. I / VR trigger accepts, X / VR grip declines.',
+        );
+      } else if (time - this.promptShownAt > 25) {
+        // Let the prompt rest; it returns if the offer still stands.
+        this.promptShownAt = -1;
+        this.promptCooldownUntil = time + 20;
+        controls.setVrPromptMode(false);
+        overlay.setPossessionPrompt(null);
+      }
+      if (immersive) {
+        const accept =
+          (pads.right?.trigger && !this.prevPads.right?.trigger) ||
+          (pads.left?.trigger && !this.prevPads.left?.trigger) ||
+          (pads.right?.a && !this.prevPads.right?.a) ||
+          (pads.left?.a && !this.prevPads.left?.a);
+        const decline =
+          (pads.right?.grip && !this.prevPads.right?.grip) ||
+          (pads.left?.grip && !this.prevPads.left?.grip) ||
+          (pads.right?.b && !this.prevPads.right?.b) ||
+          (pads.left?.b && !this.prevPads.left?.b);
+        if (accept) this.possessAccept();
+        else if (decline) this.possessDecline();
+      }
+    } else if (this.promptShownAt >= 0) {
+      this.promptShownAt = -1;
+      controls.setVrPromptMode(false);
+      overlay.setPossessionPrompt(null);
+    }
+
+    /* Adventurer outcome transitions. */
+    if (this.mode === 'adventurer' || this.mode === 'raid') {
+      const adv = state.playerAdventurer;
+      if (adv && state.adventurerRun?.outcome === 'active') {
+        this.lastAdv = { id: adv.id, name: adv.name, kills: adv.kills };
+      }
+      const outcome = state.adventurerRun?.outcome ?? null;
+      if (outcome !== this.prevOutcome) {
+        if (outcome === 'dead') {
+          const old = this.lastAdv;
+          const link = this.resultLink('party_wiped');
+          this.setBody(false);
+          overlay.showBanner(
+            '💀 You died',
+            `${old?.name ?? 'The delver'} falls. The village raises a grave marker — and a successor: ${adv ? `${adv.name} the ${CLASSES[adv.classId].label}` : 'a new delver'} waits at the entrance.`,
+            {
+              resultLink: link,
+              primaryLabel: 'Respawn as successor',
+              onPrimary: () => this.respawn(),
+              secondaryLabel: 'Return to Core',
+              onSecondary: () => this.setMode('dungeon'),
+            },
+          );
+        } else if (outcome === 'victory') {
+          const link = this.resultLink('core_destroyed');
+          this.setBody(false);
+          overlay.showBanner(
+            '🏆 Core struck!',
+            `${this.lastAdv?.name ?? 'The delver'} wounds the Core and escapes to tell the village. Share the result:`,
+            {
+              resultLink: link,
+              primaryLabel: 'Raid again',
+              onPrimary: () => this.startRaid(this.mode === 'raid' ? 'raid' : 'adventurer'),
+              secondaryLabel: 'Return to Core',
+              onSecondary: () => this.setMode('dungeon'),
+            },
+          );
+        }
+        this.prevOutcome = outcome;
+      }
+    }
+
+    /* Body input + camera. */
+    if (this.bodyActive()) {
+      this.updateBody(dt, state, pads, immersive, plan.snapTurnDegrees);
+    } else {
+      // Wisp hover: VR head/controller, desktop cursor/focus point.
+      if (this.mode === 'dungeon' || this.mode === 'host') {
+        if (immersive) {
+          const head = this.headPose();
+          if (head) {
+            const fx = Math.sin(head.yaw);
+            const fz = -Math.cos(head.yaw);
+            scene.setWispTarget({
+              x: head.pos.x + fx * 0.65 + fz * 0.3,
+              y: head.pos.y - 0.12,
+              z: head.pos.z + fz * 0.65 - fx * 0.3,
+            });
+          }
+        } else {
+          scene.setWispTarget(controls.focusPoint());
+        }
+      } else {
+        scene.setWispTarget(null);
+      }
+      this.enforceLocomotion(dt, immersive, plan.mode);
+    }
+
+    /* HUD. */
+    if (this.possessed) {
+      const boss = state.monsters.find((m) => m.id === state.possession?.bossMonsterId);
+      overlay.setHud(
+        boss
+          ? `👑 Possessing ${boss.name} · HP ${Math.ceil(boss.hp)}/${boss.maxHp} · click/J attack · F ability · X release`
+          : '👑 Possessing the boss…',
+      );
+    } else if ((this.mode === 'adventurer' || this.mode === 'raid') && state.playerAdventurer) {
+      const adv = state.playerAdventurer;
+      overlay.setHud(
+        `⭐ ${adv.name} the ${CLASSES[adv.classId].label} · HP ${Math.ceil(adv.hp)}/${adv.maxHp} · gold ${adv.gold} · kills ${adv.kills} · floor ${adv.floor + 1} · strike the Core! (Esc flee)`,
+      );
+    } else if (this.mode === 'join') {
+      overlay.setHud(
+        this.guestId
+          ? `🎮 Guest ${CLASSES[this.classId].label} · raid the Core · Esc leaves`
+          : '🎮 Joining… paste the offer, send the answer (U).',
+      );
+    }
+
+    /* Host: snapshot broadcast + event feed relay. */
+    if (this.mode === 'host' && this.host) {
+      this.snapshotTimer -= dt;
+      if (this.snapshotTimer <= 0) {
+        this.snapshotTimer = 1 / SNAPSHOT_HZ;
+        this.host.broadcast(this.buildSnapshot());
+      }
+      const events = state.recentEvents;
+      let start = 0;
+      if (this.lastEventSeen) {
+        const idx = events.lastIndexOf(this.lastEventSeen);
+        start = idx >= 0 ? idx + 1 : events.length;
+      }
+      for (let i = start; i < events.length; i++) {
+        const event = events[i];
+        if (event.message) {
+          overlay.feed(`✦ ${event.message}`);
+          this.host.broadcast({ type: 'event', kind: event.type, text: event.message });
+        }
+      }
+      if (events.length > 0) this.lastEventSeen = events[events.length - 1];
+    }
+
+    this.prevPads = pads;
+    this.prevTouch = {
+      attack: overlay.touch.attack,
+      ability: overlay.touch.ability,
+      interact: overlay.touch.interact,
+    };
+    this.pressQueue = { attack: false, ability: false, interact: false, jump: false };
+    // Track rig for locomotion enforcement next frame.
+    this.prevRig.copy(world.player.position);
+    this.rigInit = true;
+    this.sessionMovedRig = false;
+  }
+
+  private updateBody(
+    dt: number,
+    state: GameState,
+    pads: { left: PadState | null; right: PadState | null },
+    immersive: boolean,
+    snapDegrees: number,
+  ): void {
+    const { engine, scene, overlay, world } = this.opts;
+    const settings = this.opts.getSettings();
+    const dominant = settings.leftHanded ? pads.left : pads.right;
+    const nonDominant = settings.leftHanded ? pads.right : pads.left;
+    const prevDominant = settings.leftHanded ? this.prevPads.left : this.prevPads.right;
+    const prevNonDominant = settings.leftHanded ? this.prevPads.right : this.prevPads.left;
+
+    // Camera-relative move intent (forward = -z at yaw 0).
+    let intentX = 0;
+    let intentZ = 0;
+    if (this.held.has('KeyW') || this.held.has('ArrowUp')) intentZ -= 1;
+    if (this.held.has('KeyS') || this.held.has('ArrowDown')) intentZ += 1;
+    if (this.held.has('KeyA')) intentX -= 1;
+    if (this.held.has('KeyD')) intentX += 1;
+    if (this.held.has('ArrowLeft')) this.yaw += dt * 2.2;
+    if (this.held.has('ArrowRight')) this.yaw -= dt * 2.2;
+    intentX += overlay.touch.moveX;
+    intentZ += overlay.touch.moveZ;
+    if (immersive && dominant) {
+      intentX += dominant.stickX;
+      intentZ += dominant.stickY;
+      // Snap turn on non-dominant stick flick (comfort).
+      if (
+        snapDegrees > 0 &&
+        Math.abs(nonDominant?.stickX ?? 0) > 0.85 &&
+        this.elapsed - this.lastSnapAt > 0.35
+      ) {
+        this.lastSnapAt = this.elapsed;
+        this.yaw += ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
+      }
+      if (dominant.trigger && !prevDominant?.trigger) this.pressQueue.attack = true;
+      if (dominant.a && !prevDominant?.a) this.pressQueue.ability = true;
+      if (dominant.b && !prevDominant?.b) this.pressQueue.interact = true;
+      if (dominant.stickClick && !prevDominant?.stickClick) this.pressQueue.jump = true;
+      if (dominant.grip && nonDominant?.grip && !(prevDominant?.grip && prevNonDominant?.grip)) {
+        this.exitBody();
+        return;
+      }
+      const head = this.headPose();
+      if (head) this.yaw = head.yaw;
+    }
+    if (overlay.touch.attack && !this.prevTouch.attack) this.pressQueue.attack = true;
+    if (overlay.touch.ability && !this.prevTouch.ability) this.pressQueue.ability = true;
+    if (overlay.touch.interact && !this.prevTouch.interact) this.pressQueue.interact = true;
+
+    const len = Math.hypot(intentX, intentZ);
+    if (len > 1) {
+      intentX /= len;
+      intentZ /= len;
+    }
+    // Rotate camera-relative intent into world axes.
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    const moveX = intentX * cos - intentZ * sin;
+    const moveZ = -intentX * sin - intentZ * cos;
+    const input: AdventurerInput = {
+      moveX,
+      moveZ,
+      attack: this.pressQueue.attack,
+      ability: this.pressQueue.ability,
+      interact: this.pressQueue.interact,
+      jump: this.pressQueue.jump,
+    };
+
+    let body: { x: number; y: number; z: number } | null = null;
+    if (this.possessed) {
+      engine.bossInput(input, dt);
+      const boss = state.monsters.find((m) => m.id === state.possession?.bossMonsterId);
+      if (boss) {
+        body = {
+          x: boss.pos.x * CELL_SIZE,
+          y: -(boss.floor ?? 0) * 7,
+          z: boss.pos.z * CELL_SIZE,
+        };
+      }
+    } else if (this.mode === 'join') {
+      this.inputTimer -= dt;
+      if (this.guest && this.guestId && this.inputTimer <= 0) {
+        this.inputTimer = 1 / GUEST_INPUT_HZ;
+        this.guest.sendInput({
+          type: 'input',
+          guestId: this.guestId,
+          moveX,
+          moveZ,
+          attack: input.attack,
+          ability: input.ability,
+          interact: input.interact,
+          yaw: this.yaw,
+          seq: ++this.inputSeq,
+        });
+      }
+      if (this.guestId) body = scene.guestBodyPosition(this.guestId);
+    } else {
+      engine.adventurerInput(input, dt);
+      const adv = engine.getState().playerAdventurer;
+      if (adv) body = { x: adv.x * CELL_SIZE, y: -adv.floor * 7, z: adv.z * CELL_SIZE };
+    }
+    if (!body) return;
+
+    // Camera: VR rig rides the body (head tracking + vignette);
+    // desktop third/first person behind/above, barrier-clamped.
+    const bounds = scene.worldBounds;
+    const rig = world.player.position;
+    if (immersive) {
+      rig.set(body.x, body.y + (settings.seated ? -SEATED_DROP_M : 0), body.z);
+    } else if (this.firstPerson && !this.possessed) {
+      rig.set(body.x, body.y + 1.35, body.z);
+    } else {
+      const dist = this.possessed ? 6.2 : 4.6;
+      const height = this.possessed ? 3.4 : 2.7;
+      rig.set(
+        body.x - Math.sin(this.yaw) * dist,
+        body.y + height,
+        body.z + Math.cos(this.yaw) * dist,
+      );
+    }
+    const clamped = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds, -2);
+    rig.x = clamped.x;
+    rig.z = clamped.z;
+    const player = world.player as unknown as { rotation?: { y: number } };
+    if (player.rotation && !immersive) player.rotation.y = this.yaw;
+    this.sessionMovedRig = true;
+    scene.setWispTarget(null);
+    void NEUTRAL;
+    void isBodyMode;
+    void BLINK_MIN_DELTA_M;
+  }
+
+  /**
+   * Comfort locomotion + clear barrier for dungeon/host/guest-waiting:
+   * teleport mode reverts small continuous rig slides (smooth stick
+   * locomotion) while allowing blink/teleport jumps; smooth mode
+   * allows sliding (vignette in scene). Everyone is barrier-clamped.
+   */
+  private enforceLocomotion(dt: number, immersive: boolean, mode: 'teleport' | 'smooth'): void {
+    const { scene, world } = this.opts;
+    const rig = world.player.position;
+    if (immersive && this.rigInit && !this.sessionMovedRig && mode === 'teleport') {
+      const dx = rig.x - this.prevRig.x;
+      const dz = rig.z - this.prevRig.z;
+      const delta = Math.hypot(dx, dz);
+      if (delta > 0.001 && !isBlinkDelta(dx, dz)) {
+        rig.x = this.prevRig.x;
+        rig.z = this.prevRig.z;
+      }
+    }
+    const bounds = scene.worldBounds;
+    const clamped = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds, -35);
+    // Overview eye may sit outside the barrier; normal play may not.
+    const overview = this.opts.controls.inBodyMode === false && rig.y > bounds.maxY + 4;
+    if (!overview) {
+      const inner = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds);
+      rig.x = inner.x;
+      rig.z = inner.z;
+    } else {
+      rig.x = clamped.x;
+      rig.z = clamped.z;
+    }
+    void dt;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.stopHost();
+    this.leaveGuest();
+    this.voice?.abort();
+  }
+}

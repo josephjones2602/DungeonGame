@@ -8,6 +8,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from '../src/game/settings';
+import { challengeDungeon, raidResultLink, shareLink } from '../src/game/share';
 import {
   baseFloorOf,
   deepestKnownFloor,
@@ -40,6 +42,36 @@ import {
   VERB_ORDER,
 } from '../src/scene/keymap';
 import { CLICK_KINDS, clickActionFor, TUTORIAL_STATIONS } from '../src/scene/manipulation';
+import {
+  clampToBounds,
+  computeWorldBounds,
+  floorPalette,
+  GRAVEYARD_RENDER_CAP,
+  insideBounds,
+  isBlinkDelta,
+  isBodyMode,
+  locomotionPlan,
+  MENU_SCALE,
+  PLAY_MODES,
+  routeHash,
+  SEATED_DROP_M,
+  STAT_PANEL_DISTANCE,
+  STAT_PANEL_SIZE,
+  skyPalette,
+  TABLET_SCALE,
+  TERRAIN_RENDER_CAP,
+  TERRAIN_SPECS,
+  VILLAGE_BOUNDS,
+  VILLAGE_OVERVIEW_CELLS,
+  VILLAGE_PATH,
+  VILLAGE_PLOTS,
+  VILLAGER_RENDER_CAP,
+  voxelJitter,
+  WEATHER_PARTICLE_CAP,
+  WHEEL_RADIUS,
+  weatherFor,
+  wispScale,
+} from '../src/scene/modes';
 import {
   attackerColor,
   frameDungeon,
@@ -745,5 +777,154 @@ describe('floor/shape contract helpers', () => {
     expect(clickActionFor('drop', 'dig')).toBe('read-drop');
     expect(clickActionFor('drop', 'speak')).toBe('read-drop');
     expect(CLICK_KINDS).toContain('drop');
+  });
+});
+
+describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
+  it('mode menu / voice / possession keys are bound and conflict-free', () => {
+    expect(bindingForKey('KeyU', false)?.id).toBe('mode-menu');
+    expect(bindingForKey('KeyT', false)?.id).toBe('voice-ptt');
+    expect(bindingForKey('KeyI', false)?.id).toBe('possess-accept');
+    expect(bindingForKey('KeyX', false)?.id).toBe('possess-decline');
+    // V stays jump; T is push-to-talk.
+    expect(bindingForKey('KeyV', false)?.id).toBe('jump');
+    const codes = KEYMAP.flatMap((b) => b.codes.map((c) => `${c}:${b.shift ? 's' : ''}`));
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const id of ['mode-menu', 'voice-ptt', 'possess-accept', 'possess-decline']) {
+      expect(bindingById(id)).toBeDefined();
+    }
+  });
+
+  it('menus are ~0.7x and the stat panel pulls up closer', () => {
+    expect(MENU_SCALE).toBeCloseTo(0.7);
+    expect(STAT_PANEL_SIZE.w).toBeCloseTo(1.55 * 0.7);
+    expect(STAT_PANEL_SIZE.h).toBeCloseTo(1.94 * 0.7);
+    expect(WHEEL_RADIUS).toBeCloseTo(0.52 * 0.7);
+    expect(TABLET_SCALE).toBeCloseTo(1.3 * 0.7);
+    expect(STAT_PANEL_DISTANCE).toBeLessThan(1.75);
+  });
+
+  it('play modes cover dungeon/adventurer/raid/host/join; body modes flagged', () => {
+    expect(PLAY_MODES.map((m) => m.id)).toEqual(['dungeon', 'adventurer', 'raid', 'host', 'join']);
+    expect(isBodyMode('adventurer')).toBe(true);
+    expect(isBodyMode('raid')).toBe(true);
+    expect(isBodyMode('join')).toBe(true);
+    expect(isBodyMode('dungeon')).toBe(false);
+    expect(isBodyMode('host')).toBe(false);
+  });
+
+  it('barrier bounds include dungeon cells, deeper floors, and the village', () => {
+    const bounds = computeWorldBounds([
+      { x: 0, z: -2, floor: 0 },
+      { x: 2, z: 3, floor: 1 },
+    ]);
+    expect(bounds.minZ).toBeLessThan(VILLAGE_BOUNDS.minZ);
+    expect(bounds.maxX).toBeGreaterThan(VILLAGE_BOUNDS.maxX - 1);
+    expect(bounds.minY).toBeLessThanOrEqual(-8);
+    expect(bounds.maxY).toBeGreaterThan(9);
+    const clamped = clampToBounds({ x: 999, y: 999, z: -999 }, bounds);
+    expect(insideBounds(clamped, bounds)).toBe(true);
+    expect(clamped.x).toBeLessThan(bounds.maxX);
+    expect(clamped.z).toBeGreaterThan(bounds.minZ);
+    const inside = clampToBounds({ x: 0, y: 2, z: -35 }, bounds);
+    expect(inside).toEqual({ x: 0, y: 2, z: -35 });
+  });
+
+  it('village layout: path runs square to arch, plots cover every building', () => {
+    expect(VILLAGE_PATH[0].z).toBe(-35);
+    expect(VILLAGE_PATH[VILLAGE_PATH.length - 1].z).toBeGreaterThan(-20);
+    expect(VILLAGE_PLOTS.map((p) => p.buildingId).sort()).toEqual(
+      [
+        'campfire',
+        'guild_hall',
+        'inn',
+        'market',
+        'notice_board',
+        'shrine',
+        'tents',
+        'watchtower',
+      ].sort(),
+    );
+    expect(VILLAGE_OVERVIEW_CELLS.length).toBeGreaterThan(0);
+    expect(GRAVEYARD_RENDER_CAP).toBeLessThanOrEqual(16);
+    expect(VILLAGER_RENDER_CAP).toBeLessThanOrEqual(16);
+    expect(WEATHER_PARTICLE_CAP).toBeLessThanOrEqual(260);
+    expect(TERRAIN_RENDER_CAP).toBeLessThanOrEqual(128);
+  });
+
+  it('sky/weather by phase and season', () => {
+    expect(skyPalette('night', 'summer').sky).not.toBe(skyPalette('day', 'summer').sky);
+    expect(skyPalette('day', 'winter').ground).not.toBe(skyPalette('day', 'spring').ground);
+    expect(weatherFor('winter', 'day')).toBe('snow');
+    expect(weatherFor('summer', 'night')).toBe('fireflies');
+    expect(weatherFor('spring', 'day')).toBe('petals');
+    expect(weatherFor('autumn', 'day')).toBe('leaves');
+    expect(weatherFor('summer', 'day')).toBe('none');
+  });
+
+  it('locomotion plan: teleport+snap+vignette default, smooth/seated opt-in', () => {
+    const plan = locomotionPlan(DEFAULT_SETTINGS);
+    expect(plan.mode).toBe('teleport');
+    expect(plan.teleport).toBe(true);
+    expect(plan.smooth).toBe(false);
+    expect(plan.snapTurnDegrees).toBe(30);
+    expect(plan.vignette).toBe(true);
+    const smooth = locomotionPlan({ ...DEFAULT_SETTINGS, locomotionMode: 'smooth' });
+    expect(smooth.mode).toBe('smooth');
+    expect(smooth.smooth).toBe(true);
+    const seated = locomotionPlan({ ...DEFAULT_SETTINGS, seated: true });
+    expect(seated.heightOffsetM).toBeCloseTo(DEFAULT_SETTINGS.heightOffsetM - SEATED_DROP_M);
+    // Blink threshold: one frame of sliding is not a blink; a teleport is.
+    expect(isBlinkDelta(0.06, 0)).toBe(false);
+    expect(isBlinkDelta(2.5, 0)).toBe(true);
+  });
+
+  it('share-hash routing: raid, result, invalid, none', () => {
+    const dungeon = challengeDungeon(1234, 3);
+    const raid = routeHash(new URL(shareLink('https://example.test/game/', dungeon)).hash);
+    expect(raid.kind).toBe('raid');
+    if (raid.kind === 'raid') expect(raid.dungeon.name).toBe(dungeon.name);
+    const result = routeHash(
+      new URL(
+        raidResultLink('https://example.test/game/', {
+          dungeonName: 'Test Deep',
+          outcome: 'core_destroyed',
+          kills: 4,
+          timeSec: 95,
+          adventurerName: 'Ada',
+        }),
+      ).hash,
+    );
+    expect(result.kind).toBe('result');
+    if (result.kind === 'result') {
+      expect(result.result.outcome).toBe('core_destroyed');
+      expect(result.result.adventurerName).toBe('Ada');
+    }
+    expect(routeHash('#raid=d1.not-a-real-payload').kind).toBe('invalid-raid');
+    expect(routeHash('').kind).toBe('none');
+    expect(routeHash('#result=r1.garbage').kind).toBe('none');
+  });
+
+  it('experimental jitter is seeded, bounded, and varied; wisp grows', () => {
+    const a = voxelJitter(42);
+    expect(voxelJitter(42)).toEqual(a);
+    expect(a.scale).toBeGreaterThan(0.6);
+    expect(a.scale).toBeLessThan(1.5);
+    expect(Math.abs(a.tilt)).toBeLessThan(0.4);
+    expect(voxelJitter(43)).not.toEqual(a);
+    expect(wispScale(3)).toBeGreaterThan(wispScale(0));
+    expect(floorPalette(0)).not.toEqual(floorPalette(2));
+    for (const kind of [
+      'fire',
+      'water',
+      'ice',
+      'lava',
+      'oil',
+      'spores',
+      'steam',
+      'rubble',
+    ] as const) {
+      expect(TERRAIN_SPECS[kind].cubes).toBeGreaterThan(0);
+    }
   });
 });

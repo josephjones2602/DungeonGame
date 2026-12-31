@@ -108,6 +108,8 @@ const CUSTOM_SETTINGS: ComfortSettings = {
   reducedFlashing: true,
   masterVolume: 0.35,
   muted: true,
+  locomotionMode: 'smooth',
+  seated: true,
 };
 
 describe('serializeSave / parseSave round-trip', () => {

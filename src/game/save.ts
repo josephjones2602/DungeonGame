@@ -14,8 +14,13 @@
  * module to offer Continue; importing back would be circular). Fresh-
  * game defaults are mirrored manually from engine.initialState.
  */
+import { ADVENTURER_CLASS_IDS, emptyAdventurerMeta } from './adventurer';
+import { BIOME_KEYS, initialAvatar, WISP_FORMS, wispFormDef } from './avatar';
+import { emptyPossessionState } from './possession';
 import { bandForValue, initialResonanceState, topResonance } from './resonance';
 import { type ComfortSettings, normalizeSettings } from './settings';
+import { emptyTerrain } from './terrain';
+import { emptyDeedStats, emptyTitles } from './titles';
 import {
   AFFINITIES,
   type AffinityKey,
@@ -30,8 +35,16 @@ import {
   type Room,
   type RoomKind,
 } from './types';
+import {
+  buildingsForStage,
+  initialVillage,
+  populationForStage,
+  villageNameForSeed,
+} from './village';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+// Storage key keeps its v1 name so existing saves are found and migrated
+// (the envelope version inside is what moves 1 -> 2).
 export const SAVE_KEY = 'dungeongame.save.v1';
 export const SETTINGS_KEY = 'dungeongame.settings.v1';
 export const LEGACY_KEY = 'dungeongame.legacy.v1';
@@ -385,6 +398,27 @@ function hydrateIntruder(
   optional(notes, out, 'isInspector', raw.isInspector, isBoolean);
   optional(notes, out, 'isEnforcement', raw.isEnforcement, isBoolean);
   optional(notes, out, 'marked', raw.marked, isBoolean);
+  optional(notes, out, 'isVisitor', raw.isVisitor, isBoolean);
+  optional(notes, out, 'isDarkParty', raw.isDarkParty, isBoolean);
+  optional(notes, out, 'arrivalThreatBias', raw.arrivalThreatBias, isFiniteNumber);
+  optional(notes, out, 'isNemesis', raw.isNemesis, isBoolean);
+  optional(notes, out, 'isGuest', raw.isGuest, isBoolean);
+  optional(notes, out, 'guestId', raw.guestId, isString);
+  optional(notes, out, 'guestClassId', raw.guestClassId, isString);
+  if (
+    raw.origin === 'village' ||
+    raw.origin === 'surface' ||
+    raw.origin === 'guild' ||
+    raw.origin === 'guest' ||
+    raw.origin === 'nemesis' ||
+    raw.origin === 'dark' ||
+    raw.origin === undefined
+  ) {
+    if (raw.origin === undefined) delete out.origin;
+  } else {
+    notes.changed = true;
+    delete out.origin;
+  }
   return out as unknown as Intruder;
 }
 
@@ -479,6 +513,352 @@ const STAT_KEYS = [
 ] as const;
 
 const TUTORIAL_STATIONS = ['dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate'] as const;
+
+/* ------------------------------------------------------------------ */
+/* Integration slices (v2): village/avatar/terrain/titles/nemesis/    */
+/* possession/adventurer/guests. Valid saves round-trip verbatim;     */
+/* v1 saves (missing slices) fill with fresh-game defaults.           */
+/* ------------------------------------------------------------------ */
+
+function earnedArray(notes: Notes, value: unknown): { id: string; at: number }[] {
+  if (!Array.isArray(value)) {
+    notes.changed = true;
+    return [];
+  }
+  const out: { id: string; at: number }[] = [];
+  for (const entry of value) {
+    if (isRecord(entry) && typeof entry.id === 'string' && isFiniteNumber(entry.at)) {
+      out.push({ id: entry.id, at: entry.at });
+    } else {
+      notes.changed = true;
+    }
+  }
+  return out;
+}
+
+function hydrateVillage(notes: Notes, raw: unknown, seed: number): GameState['village'] {
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return initialVillage(seed, 0);
+  }
+  const stage = int(notes, raw.stage, 0, 0, 6);
+  const graveyard: GameState['village']['graveyard'] = [];
+  if (Array.isArray(raw.graveyard)) {
+    for (const entry of raw.graveyard) {
+      if (
+        isRecord(entry) &&
+        typeof entry.name === 'string' &&
+        typeof entry.epitaph === 'string' &&
+        isFiniteNumber(entry.day)
+      ) {
+        graveyard.push({ name: entry.name, epitaph: entry.epitaph, day: entry.day });
+      } else {
+        notes.changed = true;
+      }
+    }
+  } else {
+    notes.changed = true;
+  }
+  let buildings: string[];
+  if (Array.isArray(raw.buildings)) {
+    buildings = strArray(notes, raw.buildings);
+  } else {
+    notes.changed = true;
+    buildings = buildingsForStage(stage);
+  }
+  let population: number;
+  if (isFiniteNumber(raw.population)) {
+    population = int(notes, raw.population, populationForStage(stage), 0);
+  } else {
+    notes.changed = true;
+    population = populationForStage(stage);
+  }
+  return {
+    name: str(notes, raw.name, villageNameForSeed(seed)),
+    stage,
+    buildings,
+    population,
+    graveyard: graveyard.slice(-24),
+    noticeBoard: strArray(notes, raw.noticeBoard),
+    foundedAt: num(notes, raw.foundedAt, 0, 0),
+  };
+}
+
+function hydrateAvatar(notes: Notes, raw: unknown): GameState['avatar'] {
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return initialAvatar();
+  }
+  const interactionsRaw = isRecord(raw.interactions) ? raw.interactions : {};
+  if (!isRecord(raw.interactions)) notes.changed = true;
+  const interactions = {} as GameState['avatar']['interactions'];
+  for (const biome of BIOME_KEYS) {
+    interactions[biome] = num(notes, interactionsRaw[biome], 0, 0);
+  }
+  const formIds = WISP_FORMS.map((f) => f.id);
+  const form = oneOf(notes, raw.form, formIds, 'wisp');
+  const biome = raw.biome === null ? null : oneOf(notes, raw.biome, BIOME_KEYS, 'stone');
+  return {
+    interactions,
+    form,
+    formName: str(notes, raw.formName, wispFormDef(form).name),
+    biome: raw.biome === null ? null : biome,
+    evolutionStage: int(notes, raw.evolutionStage, 0, 0, 3),
+  };
+}
+
+const TERRAIN_KINDS = [
+  'none',
+  'fire',
+  'water',
+  'ice',
+  'lava',
+  'oil',
+  'spores',
+  'steam',
+  'rubble',
+] as const;
+
+function hydrateTerrain(notes: Notes, raw: unknown): GameState['terrain'] {
+  if (!isRecord(raw) || !Array.isArray(raw.cells)) {
+    notes.changed = true;
+    return emptyTerrain();
+  }
+  const cells: GameState['terrain']['cells'] = [];
+  for (const cell of raw.cells) {
+    if (
+      isRecord(cell) &&
+      typeof cell.kind === 'string' &&
+      (TERRAIN_KINDS as readonly string[]).includes(cell.kind) &&
+      cell.kind !== 'none' &&
+      isFiniteNumber(cell.floor) &&
+      isFiniteNumber(cell.x) &&
+      isFiniteNumber(cell.z)
+    ) {
+      cells.push({
+        roomId: typeof cell.roomId === 'string' ? cell.roomId : '',
+        x: Math.floor(cell.x),
+        z: Math.floor(cell.z),
+        floor: Math.max(0, Math.floor(cell.floor)),
+        kind: cell.kind as GameState['terrain']['cells'][number]['kind'],
+        intensity: Math.min(3, Math.max(1, isFiniteNumber(cell.intensity) ? cell.intensity : 1)),
+        ttl: isFiniteNumber(cell.ttl) ? cell.ttl : -1,
+      });
+      if (typeof cell.roomId !== 'string') notes.changed = true;
+    } else {
+      notes.changed = true;
+    }
+  }
+  return { cells };
+}
+
+function hydrateTitles(notes: Notes, raw: unknown): GameState['titles'] {
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return emptyTitles();
+  }
+  return {
+    earned: earnedArray(notes, raw.earned),
+    activeTitleId: strOrNull(notes, raw.activeTitleId),
+    achievements: earnedArray(notes, raw.achievements),
+  };
+}
+
+function hydrateDeedStats(notes: Notes, raw: unknown): GameState['deedStats'] {
+  const base = emptyDeedStats();
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return base;
+  }
+  const out = { ...base };
+  for (const key of Object.keys(base) as Array<keyof typeof base>) {
+    out[key] = num(
+      notes,
+      raw[key],
+      base[key],
+      key === 'reputation' ? -100 : 0,
+      key === 'reputation' ? 100 : Number.POSITIVE_INFINITY,
+    );
+  }
+  return out;
+}
+
+function hydrateNemesis(notes: Notes, raw: unknown): GameState['nemesis'] {
+  if (raw === null || raw === undefined) {
+    if (raw === undefined) notes.changed = true;
+    return null;
+  }
+  if (!isRecord(raw) || typeof raw.name !== 'string') {
+    notes.changed = true;
+    return null;
+  }
+  const grudges: { cause: string; count: number }[] = [];
+  if (Array.isArray(raw.grudges)) {
+    for (const g of raw.grudges) {
+      if (isRecord(g) && typeof g.cause === 'string' && isFiniteNumber(g.count)) {
+        grudges.push({ cause: g.cause, count: g.count });
+      } else notes.changed = true;
+    }
+  } else notes.changed = true;
+  return {
+    name: raw.name,
+    title: str(notes, raw.title, 'the Returning'),
+    classId: oneOf(
+      notes,
+      raw.classId,
+      ['leader', 'tank', 'rogue', 'healer', 'mage', 'fighter'] as const,
+      'fighter',
+    ),
+    level: int(notes, raw.level, 1, 1),
+    gearTier: int(notes, raw.gearTier, 0, 0, 5),
+    grudges,
+    raids: int(notes, raw.raids, 0, 0),
+    escapes: int(notes, raw.escapes, 0, 0),
+    status: oneOf(
+      notes,
+      raw.status,
+      ['active', 'dead', 'converted', 'champion'] as const,
+      'active',
+    ),
+    lastSeenAt: num(notes, raw.lastSeenAt, 0, 0),
+    nextRaidAfter: (() => {
+      if (raw.nextRaidAfter === null) return null;
+      if (isFiniteNumber(raw.nextRaidAfter)) return raw.nextRaidAfter;
+      notes.changed = true;
+      return 0;
+    })(),
+    dialogueSeed: int(notes, raw.dialogueSeed, 0),
+  };
+}
+
+function hydratePossession(notes: Notes, raw: unknown): GameState['possession'] {
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return emptyPossessionState();
+  }
+  const numOrNull = (value: unknown): number | null => {
+    if (value === null) return null;
+    if (isFiniteNumber(value)) return value;
+    notes.changed = true;
+    return null;
+  };
+  return {
+    active: bool(notes, raw.active, false),
+    bossMonsterId: strOrNull(notes, raw.bossMonsterId),
+    roomId: strOrNull(notes, raw.roomId),
+    startedAt: numOrNull(raw.startedAt),
+    lastInputAt: numOrNull(raw.lastInputAt),
+    lockedIntruderIds: strArray(notes, raw.lockedIntruderIds),
+    declinedUntil: num(notes, raw.declinedUntil, 0, 0),
+    endReason:
+      raw.endReason === null
+        ? null
+        : oneOf(
+            notes,
+            raw.endReason,
+            ['boss_dead', 'party_dead', 'timeout', 'released'] as const,
+            'released',
+          ),
+  };
+}
+
+function hydratePlayerAdventurer(notes: Notes, raw: unknown): GameState['playerAdventurer'] {
+  if (raw === null || raw === undefined) {
+    if (raw === undefined) notes.changed = true;
+    return null;
+  }
+  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') {
+    notes.changed = true;
+    return null;
+  }
+  const maxHp = num(notes, raw.maxHp, 50, 1);
+  return {
+    id: raw.id,
+    name: raw.name,
+    classId: oneOf(notes, raw.classId, ADVENTURER_CLASS_IDS, 'fighter'),
+    hp: num(notes, raw.hp, maxHp, 0, maxHp),
+    maxHp,
+    level: int(notes, raw.level, 1, 1),
+    gearTier: int(notes, raw.gearTier, 0, 0),
+    x: num(notes, raw.x, 0),
+    z: num(notes, raw.z, 0),
+    floor: int(notes, raw.floor, 0, 0),
+    roomId: strOrNull(notes, raw.roomId),
+    alive: bool(notes, raw.alive, true),
+    kills: int(notes, raw.kills, 0, 0),
+    gold: int(notes, raw.gold, 0, 0),
+    lookSeed: int(notes, raw.lookSeed, 0),
+    villageName: strOrNull(notes, raw.villageName),
+  };
+}
+
+function hydrateAdventurerRun(notes: Notes, raw: unknown): GameState['adventurerRun'] {
+  if (raw === null || raw === undefined) {
+    if (raw === undefined) notes.changed = true;
+    return null;
+  }
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return null;
+  }
+  return {
+    active: bool(notes, raw.active, false),
+    startedAt: num(notes, raw.startedAt, 0, 0),
+    attackCooldownUntil: num(notes, raw.attackCooldownUntil, 0, 0),
+    abilityCooldownUntil: num(notes, raw.abilityCooldownUntil, 0, 0),
+    shield: num(notes, raw.shield, 0, 0),
+    shieldUntil: num(notes, raw.shieldUntil, 0, 0),
+    aiNextAt: num(notes, raw.aiNextAt, 0, 0),
+    outcome:
+      raw.outcome === null
+        ? null
+        : oneOf(notes, raw.outcome, ['active', 'dead', 'victory'] as const, 'active'),
+    dungeonName: strOrNull(notes, raw.dungeonName),
+  };
+}
+
+function hydrateAdventurerMeta(notes: Notes, raw: unknown): GameState['adventurerMeta'] {
+  if (!isRecord(raw)) {
+    notes.changed = true;
+    return emptyAdventurerMeta();
+  }
+  return {
+    deaths: int(notes, raw.deaths, 0, 0),
+    raids: int(notes, raw.raids, 0, 0),
+    victories: int(notes, raw.victories, 0, 0),
+    totalKills: int(notes, raw.totalKills, 0, 0),
+    bestDepth: int(notes, raw.bestDepth, 0, 0),
+  };
+}
+
+function hydrateGuests(notes: Notes, raw: unknown): GameState['guestAdventurers'] {
+  if (!Array.isArray(raw)) {
+    notes.changed = true;
+    return [];
+  }
+  const out: GameState['guestAdventurers'] = [];
+  for (const guest of raw) {
+    if (
+      isRecord(guest) &&
+      typeof guest.guestId === 'string' &&
+      typeof guest.intruderId === 'string'
+    ) {
+      out.push({
+        guestId: guest.guestId,
+        name: str(notes, guest.name, guest.guestId),
+        classId: oneOf(notes, guest.classId, ADVENTURER_CLASS_IDS, 'fighter'),
+        intruderId: guest.intruderId,
+        attackCooldownUntil: num(notes, guest.attackCooldownUntil, 0, 0),
+        abilityCooldownUntil: num(notes, guest.abilityCooldownUntil, 0, 0),
+        shield: num(notes, guest.shield, 0, 0),
+        shieldUntil: num(notes, guest.shieldUntil, 0, 0),
+      });
+    } else {
+      notes.changed = true;
+    }
+  }
+  return out;
+}
 
 /* ------------------------------------------------------------------ */
 /* Whole-state hydration                                               */
@@ -727,6 +1107,21 @@ function hydrate(notes: Notes, partial: unknown): GameState {
   out.epilogue = strOrNull(notes, raw.epilogue);
   out.continueAfterEnding = bool(notes, raw.continueAfterEnding, false);
   out.legacy = raw.legacy && typeof raw.legacy === 'object' ? raw.legacy : null;
+  // v2 integration slices: absent in v1 saves, filled here.
+  out.village = hydrateVillage(notes, raw.village, out.seed as number);
+  out.avatar = hydrateAvatar(notes, raw.avatar);
+  out.terrain = hydrateTerrain(notes, raw.terrain);
+  out.titles = hydrateTitles(notes, raw.titles);
+  out.deedStats = hydrateDeedStats(notes, raw.deedStats);
+  out.nemesis = hydrateNemesis(notes, raw.nemesis);
+  out.possession = hydratePossession(notes, raw.possession);
+  out.possessionAvailable = bool(notes, raw.possessionAvailable, false);
+  out.playerPresent = bool(notes, raw.playerPresent, true);
+  out.mode = oneOf(notes, raw.mode, ['dungeon', 'adventurer'] as const, 'dungeon');
+  out.playerAdventurer = hydratePlayerAdventurer(notes, raw.playerAdventurer);
+  out.adventurerRun = hydrateAdventurerRun(notes, raw.adventurerRun);
+  out.adventurerMeta = hydrateAdventurerMeta(notes, raw.adventurerMeta);
+  out.guestAdventurers = hydrateGuests(notes, raw.guestAdventurers);
   return out as unknown as GameState;
 }
 

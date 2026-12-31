@@ -61,7 +61,24 @@
  * the core always seats at maximum depth across floors.
  */
 import { clamp, mulberry32 } from '../util';
+import {
+  ADVENTURER_CLASS_IDS,
+  type AdventurerClassId,
+  type AdventurerInput,
+  adventurerStats,
+  emptyAdventurerMeta,
+  recordAdventurerDeath,
+  recordAdventurerVictory,
+  recordRaidStart,
+  resolveAdventurerAbility,
+  resolveAdventurerAttack,
+  rollAdventurer,
+  respawnAdventurer as rollRespawn,
+  statsForClass,
+  stepAdventurerMovement,
+} from './adventurer';
 import { mockNarrativeTurn, renderTurn, validateNarrativeTurn } from './ai';
+import { biomeForElement, biomeForRoomKind, initialAvatar, recordInteraction } from './avatar';
 import {
   BUILD_OPTIONS,
   COMBINE_ELEMENTS,
@@ -119,6 +136,15 @@ import {
   worldEventDef,
 } from './events';
 import {
+  createNemesis,
+  countermeasuresFor as nemesisCountermeasures,
+  nemesisDialogue,
+  nemesisPower,
+  onNemesisRaidOutcome,
+  recordGrudge,
+  shouldRaid,
+} from './nemesis';
+import {
   ambientDue,
   earlyEconomyCheck,
   emissionFloor,
@@ -141,7 +167,19 @@ import {
   roleAbilities,
   roleForArchetype,
 } from './partyRoles';
-import { PLOT_DROP_CHANCE, pickPlotFragment } from './plotDrops';
+import { LETTER_SHARE_OF_DROPS, PLOT_DROP_CHANCE, pickPlotFragment } from './plotDrops';
+import {
+  canPossess,
+  declinePossession,
+  emptyPossessionState,
+  endPossession,
+  possessionBlockReason,
+  possessionEndReason,
+  resolveBossControl,
+  startPossession,
+  touchPossession,
+  updatePossessionLocks,
+} from './possession';
 import {
   applyReputation,
   bribeOutcome,
@@ -168,6 +206,7 @@ import {
   resonanceValue,
 } from './resonance';
 import { footprintForSeed } from './shapes';
+import { challengeDungeon, type SharedDungeon, sharedDungeonFromState } from './share';
 import {
   DISCOVERY_MANA_GATE,
   ENFORCEMENT_CAPTAIN_NAME,
@@ -184,6 +223,25 @@ import {
   pickCharacter,
   pickStorylet,
 } from './storyletEngine';
+import {
+  emptyTerrain,
+  setTerrain,
+  type TerrainKind,
+  getKind as terrainKindAt,
+  pathCost as terrainPathCost,
+  tickTerrain,
+} from './terrain';
+import {
+  achievementById,
+  activeTitle,
+  emptyDeedStats,
+  emptyTitles,
+  evaluateAchievements,
+  evaluateTitles,
+  generateLetter,
+  setActiveTitle as setTitleActive,
+  titleById,
+} from './titles';
 import type {
   ActionResult,
   AffinityKey,
@@ -213,6 +271,17 @@ import {
   TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
 } from './types';
+import {
+  arrivalProfile,
+  calendarAt,
+  initialVillage,
+  postNotice,
+  recordVictim,
+  seasonAt,
+  timeOfDayAt,
+  updateVillage,
+  villageStageLabel,
+} from './village';
 
 export { PLOT_FRAGMENTS, pickPlotFragment } from './plotDrops';
 export { MIN_ROOM_AREA_M2, scaledBuildCost } from './shapes';
@@ -625,6 +694,20 @@ export function initialState(seed = 1337): GameState {
     epilogue: null,
     continueAfterEnding: false,
     legacy: null,
+    village: initialVillage(seed, 0),
+    avatar: initialAvatar(),
+    terrain: emptyTerrain(),
+    titles: emptyTitles(),
+    deedStats: emptyDeedStats(),
+    nemesis: null,
+    possession: emptyPossessionState(),
+    possessionAvailable: false,
+    playerPresent: true,
+    mode: 'dungeon',
+    playerAdventurer: null,
+    adventurerRun: null,
+    adventurerMeta: emptyAdventurerMeta(),
+    guestAdventurers: [],
   };
   state.manaEmission = computeManaEmission(state);
   return state;
@@ -928,6 +1011,20 @@ export interface EngineOptions {
       | 'memorials'
       | 'tollIncomeTotal'
       | 'touristsHosted'
+      | 'guestAdventurers'
+      | 'adventurerMeta'
+      | 'adventurerRun'
+      | 'playerAdventurer'
+      | 'mode'
+      | 'playerPresent'
+      | 'possession'
+      | 'nemesis'
+      | 'deedStats'
+      | 'titles'
+      | 'terrain'
+      | 'avatar'
+      | 'village'
+      | 'time'
     >
   > & {
     /** Partial guild/story/tutorial merges for fixtures. */
@@ -1022,6 +1119,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       !state.bossGate.bossRoomId &&
       state.dungeonLevel >= levelRequiredForFloor(state.bossGate.nextFloor);
   }
+  ensureIntegrationSlices();
   let rng = createRng(options.seed ?? 1337);
   let firedAt = new Map<string, number>();
   let currentStorylet: Storylet | null = null;
@@ -1029,7 +1127,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   // Fixed-substep bookkeeping. The accumulator is integer microseconds so
   // tick(1) and tick(0.1) x10 run exactly the same substeps.
   let accumulatorUs = 0;
-  let stepCount = 0;
+  let stepCount = Math.round((state.time || 0) * 10);
   let lastNotifyAt = -Infinity;
   let storyletDue = false;
   let lastStoryletCheckAt = 0;
@@ -1060,11 +1158,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const manipulateCooldownUntil = new Map<string, number>();
   // Floor-boss reform timers (monsterId -> sim time), not in state.
   const bossRespawnAt = new Map<string, number>();
+  // Integration bookkeeping (not authoritative state).
+  let festivalPostponements = 0;
+  let bossAbilityCooldownUntil = 0;
+  let lastCalendarKey = '';
   const listeners = new Set<(state: GameState) => void>();
 
   const nextId = (prefix: string) => `${prefix}_${++idCounter}`;
   const notify = () => {
     refreshRoomLocks();
+    refreshVillage();
+    evaluateDeeds();
+    refreshPossessionAvailability();
     checkStoryMilestones();
     lastNotifyAt = state.time;
     // Keep the diegetic emission display fresh after every action too
@@ -1085,6 +1190,778 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (state.recentEvents.length > 50) {
       state.recentEvents.splice(0, state.recentEvents.length - 50);
     }
+  }
+
+  /* ------------- village / avatar / terrain / titles / nemesis ------------- */
+
+  /** Fill integration slices on fixture/legacy states that predate them. */
+  function ensureIntegrationSlices(): void {
+    const s = state as Partial<GameState>;
+    s.village ??= initialVillage(state.seed, 0);
+    s.avatar ??= initialAvatar();
+    s.terrain ??= emptyTerrain();
+    s.titles ??= emptyTitles();
+    s.titles.achievements ??= [];
+    s.deedStats ??= emptyDeedStats();
+    s.nemesis ??= null;
+    s.possession ??= emptyPossessionState();
+    s.possessionAvailable ??= false;
+    s.playerPresent ??= true;
+    s.mode ??= 'dungeon';
+    s.playerAdventurer ??= null;
+    s.adventurerRun ??= null;
+    s.adventurerMeta ??= emptyAdventurerMeta();
+    s.guestAdventurers ??= [];
+  }
+
+  /** Current surface arrival profile (season + day phase). */
+  function currentArrivalProfile() {
+    return arrivalProfile(seasonAt(state.time), timeOfDayAt(state.time).phase);
+  }
+
+  /**
+   * Village growth: stage is earned from reputation/level/tourists/
+   * contracts/age and never regresses (village.ts). Whisper + notice
+   * on growth. Called on the 1s systems beat and after big deeds.
+   */
+  function refreshVillage(): void {
+    const before = state.village.stage;
+    state.village = updateVillage(state.village, {
+      reputation: state.reputation,
+      dungeonLevel: state.dungeonLevel,
+      touristsHosted: state.touristsHosted,
+      contractsCompleted: state.contractsCompleted,
+      time: state.time,
+    });
+    if (state.village.stage > before) {
+      const message =
+        `${state.village.name} grows: it is a ${villageStageLabel(state.village.stage).toLowerCase()} now ` +
+        `(stage ${state.village.stage}, ~${state.village.population} souls, ` +
+        `${state.village.buildings.join(', ')}).`;
+      pushEvent('village_grew', message, ENTRANCE_ROOM_ID, { stage: state.village.stage });
+      log(state, message, 'event');
+      storyletDue = true;
+    }
+  }
+
+  function postVillageNotice(notice: string): void {
+    state.village = postNotice(state.village, notice);
+  }
+
+  /** Feed the wisp avatar; whisper + event on evolution. */
+  function feedAvatar(biome: Parameters<typeof recordInteraction>[1], amount: number): void {
+    const result = recordInteraction(state.avatar, biome, amount);
+    state.avatar = result.state;
+    if (result.evolved) {
+      const message = `The wisp changes: it is a ${state.avatar.formName} now. The dungeon is teaching it what to be.`;
+      pushEvent('avatar_evolved', message, state.coreRoomId, { form: state.avatar.form });
+      log(state, message, 'narrative');
+      storyletDue = true;
+    }
+  }
+
+  function feedAvatarRoom(room: Room | undefined, amount: number): void {
+    if (room) feedAvatar(biomeForRoomKind(room.kind), amount);
+  }
+
+  /** Sync derivable deed counters, then evaluate titles/achievements. */
+  function evaluateDeeds(): void {
+    const d = state.deedStats;
+    d.kills = state.killCount;
+    d.tollIncome = Math.floor(state.tollIncomeTotal);
+    d.contracts = state.contractsCompleted;
+    d.tourists = state.touristsHosted;
+    d.reputation = state.reputation;
+    d.floors = state.floorsUnlocked + 1;
+    d.combinations = state.combinations.length;
+    d.loreCollected = state.loreCollection.length;
+    d.dungeonLevel = state.dungeonLevel;
+    for (const id of evaluateTitles(state.titles, d, state.time)) {
+      const def = titleById(id);
+      if (!def) continue;
+      // First earned title is worn automatically; later ones wait for
+      // setActiveTitle so the player's chosen epithet is not stolen.
+      if (!state.titles.activeTitleId) state.titles.activeTitleId = id;
+      const message = `The surface names the dungeon: ${def.epithet}. ${def.blurb}`;
+      pushEvent('title_earned', message, ENTRANCE_ROOM_ID, { titleId: id });
+      log(state, message, 'narrative');
+      postVillageNotice(`Notice: the dungeon below is now called ${def.epithet}. Act accordingly.`);
+      storyletDue = true;
+    }
+    for (const id of evaluateAchievements(state.titles, d, state.time)) {
+      const def = achievementById(id);
+      if (!def) continue;
+      const message = `Achievement: ${def.name}. ${def.blurb}`;
+      pushEvent('achievement_earned', message, state.coreRoomId, { achievementId: id });
+      log(state, message, 'system');
+    }
+  }
+
+  /* ------------------------------ terrain ------------------------------ */
+
+  function roomKindAtCell(floor: number, x: number, z: number): string | null {
+    const room = state.rooms.find(
+      (r) =>
+        r.status === 'ready' &&
+        r.kind !== 'tutorial' &&
+        r.floor === floor &&
+        roomCells(r).some((c) => c.x === x && c.z === z),
+    );
+    return room?.kind ?? null;
+  }
+
+  function roomAtCell(floor: number, x: number, z: number): Room | undefined {
+    return state.rooms.find(
+      (r) =>
+        r.status === 'ready' &&
+        r.kind !== 'tutorial' &&
+        r.floor === floor &&
+        roomCells(r).some((c) => c.x === x && c.z === z),
+    );
+  }
+
+  /** Seed terrain in a room (anchor cell unless a cell is given). */
+  function seedTerrainInRoom(
+    room: Room,
+    kind: TerrainKind,
+    intensity = 1,
+    cell?: { x: number; z: number },
+  ): void {
+    const at = cell ?? { x: room.x, z: room.z };
+    setTerrain(state.terrain, room.floor, at.x, at.z, kind, {
+      intensity,
+      roomId: room.id,
+    });
+  }
+
+  /** Worst terrain path cost among a room's cells (1 = clear). */
+  function roomTerrainCost(room: Room): number {
+    let worst = 1;
+    for (const cell of roomCells(room)) {
+      worst = Math.max(
+        worst,
+        terrainPathCost(terrainKindAt(state.terrain, room.floor, cell.x, cell.z)),
+      );
+    }
+    return worst;
+  }
+
+  /**
+   * Terrain-aware BFS: Dijkstra over rooms where entering a room costs
+   * its worst terrain pathCost (lava/fire rooms are avoided when any
+   * alternative exists; a lava-only route still paths, at huge cost,
+   * rather than stranding the party). Falls back to plain BFS shape.
+   */
+  function terrainAwarePath(fromId: string, toId: string): string[] {
+    if (fromId === toId) return [];
+    const dist = new Map<string, number>([[fromId, 0]]);
+    const prev = new Map<string, string | null>([[fromId, null]]);
+    const queue: Array<{ id: string; cost: number }> = [{ id: fromId, cost: 0 }];
+    while (queue.length > 0) {
+      queue.sort((a, b) => a.cost - b.cost);
+      const current = queue.shift()!;
+      if (current.cost > (dist.get(current.id) ?? Infinity)) continue;
+      if (current.id === toId) break;
+      const room = roomById(current.id);
+      if (!room) continue;
+      for (const next of adjacentReadyRooms(room)) {
+        const cost = current.cost + Math.min(50, roomTerrainCost(next));
+        if (cost < (dist.get(next.id) ?? Infinity)) {
+          dist.set(next.id, cost);
+          prev.set(next.id, current.id);
+          queue.push({ id: next.id, cost });
+        }
+      }
+    }
+    if (!prev.has(toId)) return [];
+    const path: string[] = [];
+    let cursor: string | null = toId;
+    while (cursor && cursor !== fromId) {
+      path.unshift(cursor);
+      cursor = prev.get(cursor) ?? null;
+    }
+    return path;
+  }
+
+  /** Cause label for terrain damage, for graveyard/grudges/titles. */
+  function terrainCause(kind: TerrainKind): string {
+    return kind === 'fire' || kind === 'lava'
+      ? 'fire'
+      : kind === 'spores'
+        ? 'spores'
+        : kind === 'steam'
+          ? 'steam'
+          : kind;
+  }
+
+  /**
+   * Advance terrain 1s and apply standing damage to whoever is in a
+   * damaging cell (intruders incl. guests/nemesis, monsters, and the
+   * solo player adventurer). Inspector is immune. Fractional damage
+   * accumulates on hp directly; kills route through the normal death
+   * paths so graveyard/titles/nemesis grudges all see the cause.
+   */
+  function terrainBeat(): void {
+    if (state.terrain.cells.length === 0) return;
+    const events = tickTerrain(state.terrain, 1, {
+      roomKindAt: roomKindAtCell,
+      neighbors: (floor, x, z) =>
+        [
+          { floor, x, z: z - 1 },
+          { floor, x: x + 1, z },
+          { floor, x, z: z + 1 },
+          { floor, x: x - 1, z },
+        ].filter((c) => roomKindAtCell(c.floor, c.x, c.z) !== null),
+      rng,
+    });
+    for (const event of events) {
+      if (event.type !== 'damage' || !event.amount) continue;
+      const room = roomAtCell(event.floor, event.x, event.z);
+      if (!room) continue;
+      const cause = terrainCause(event.kind);
+      for (const intruder of [...aliveIntruders()]) {
+        if (!intruder.alive || intruder.isInspector || intruder.roomId !== room.id) continue;
+        // Only the cell they stand in burns them (pos rounds to a cell).
+        if (Math.round(intruder.pos.x) !== event.x || Math.round(intruder.pos.z) !== event.z) {
+          continue;
+        }
+        if (intruder.isGuest) {
+          damageGuestIntruder(intruder, event.amount, cause);
+        } else {
+          intruder.hp -= event.amount;
+          if (intruder.hp <= 0) killIntruder(intruder, cause);
+        }
+      }
+      for (const monster of [...aliveMonsters()]) {
+        if (!monster.alive || monster.roomId !== room.id) continue;
+        if (Math.round(monster.pos.x) !== event.x || Math.round(monster.pos.z) !== event.z) {
+          continue;
+        }
+        // Spore terrain does not hurt the dungeon's own fungal kin.
+        if (event.kind === 'spores' && monster.species === 'spore_priest') continue;
+        damageMonster(monster, event.amount, cause);
+      }
+      const adv = state.playerAdventurer;
+      if (
+        adv?.alive &&
+        state.mode === 'adventurer' &&
+        adv.roomId === room.id &&
+        Math.round(adv.x) === event.x &&
+        Math.round(adv.z) === event.z
+      ) {
+        damagePlayerAdventurer(event.amount, cause);
+      }
+    }
+    // Fungal rooms seep spores; hazard vents scorch their room.
+    for (const room of readyRooms()) {
+      if (room.kind === 'fungal_cavern' && rng() < 0.25) {
+        const cell = roomCells(room)[Math.floor(rng() * roomCells(room).length)];
+        seedTerrainInRoom(room, 'spores', 1, cell);
+      }
+    }
+  }
+
+  /* ------------------------------ nemesis ------------------------------ */
+
+  /** Normalize a kill cause into a grudge key. */
+  function grudgeCause(cause: string, attacker?: Monster): string {
+    if (attacker?.isFloorBoss || attacker?.boss) return 'boss';
+    if (attacker) return attacker.species;
+    if (cause.includes('trap')) return 'trap';
+    if (cause.includes('spore')) return 'spores';
+    if (cause.includes('fire') || cause === 'fire') return 'fire';
+    if (cause.includes('hazard')) return 'hazard_vent';
+    return cause.replace(/^the |^a /, '').replace(/\s+/g, '_');
+  }
+
+  /**
+   * A fleeing survivor becomes the nemesis (first one only, after
+   * discovery). Party-mates' deaths feed grudges via killIntruder.
+   */
+  function maybeCreateNemesis(survivor: Intruder): void {
+    if (state.nemesis || !state.dungeonDiscovered) return;
+    if (survivor.isVisitor || survivor.isInspector || survivor.isEnforcement || survivor.isGuest) {
+      return;
+    }
+    state.nemesis = createNemesis(rng, survivor.name);
+    state.nemesis.lastSeenAt = state.time;
+    state.nemesis.nextRaidAfter = state.time + 600;
+    // Whatever killed their party-mates is the first grudge.
+    const deadMate = state.intruders.find(
+      (i) => i.partyId === survivor.partyId && !i.alive && i.hp <= 0,
+    );
+    if (deadMate) state.nemesis = recordGrudge(state.nemesis, 'the_dungeon');
+    const message =
+      `${survivor.name} escapes — and remembers. The village starts calling them ` +
+      `${state.nemesis.name} ${state.nemesis.title}. They will be back.`;
+    pushEvent('nemesis_created', message, ENTRANCE_ROOM_ID, { name: state.nemesis.name });
+    log(state, message, 'narrative');
+    postVillageNotice(
+      `Warning: ${state.nemesis.name} ${state.nemesis.title} survived the dungeon and swears to return.`,
+    );
+    storyletDue = true;
+  }
+
+  /** Fold a finished nemesis raid outcome into state + deeds + notices. */
+  function resolveNemesisOutcome(
+    outcome: 'escaped' | 'wounded' | 'killed' | 'converted' | 'champion',
+  ): void {
+    const nemesis = state.nemesis;
+    if (!nemesis) return;
+    if (nemesis.status !== 'active') return;
+    state.nemesis = onNemesisRaidOutcome(nemesis, outcome, state.time);
+    if (outcome === 'killed' || outcome === 'converted' || outcome === 'champion') {
+      state.deedStats.nemesisOutcomes += 1;
+    }
+    const line =
+      outcome === 'converted'
+        ? nemesisDialogue(state.nemesis, 'converted')
+        : outcome === 'escaped' || outcome === 'wounded'
+          ? nemesisDialogue(state.nemesis, 'fleeing')
+          : outcome === 'champion'
+            ? nemesisDialogue(state.nemesis, 'victory')
+            : '';
+    const message =
+      outcome === 'killed'
+        ? `${nemesis.name} ${nemesis.title} dies in the dungeon they could not leave alone.`
+        : outcome === 'converted'
+          ? `${nemesis.name} ${nemesis.title} stops fighting the dungeon and joins it. "${line}"`
+          : outcome === 'champion'
+            ? `${nemesis.name} ${nemesis.title} becomes the Concord's champion against the dungeon. "${line}"`
+            : `${nemesis.name} ${nemesis.title} escapes again (raid ${state.nemesis.raids}). "${line}"`;
+    pushEvent('nemesis_outcome', message, ENTRANCE_ROOM_ID, { outcome });
+    log(state, message, 'narrative');
+    postVillageNotice(`Notice: ${nemesis.name} ${nemesis.title} — ${outcome}.`);
+    evaluateDeeds();
+    storyletDue = true;
+  }
+
+  /**
+   * Champion escalation: a nemesis who has escaped 5+ times, or who
+   * faces a hated high-level dungeon, stops raiding for themselves
+   * and leads an enforcement-flavoured raid instead.
+   */
+  function nemesisChampionDue(): boolean {
+    const nemesis = state.nemesis;
+    if (!nemesis) return false;
+    if (nemesis.status !== 'active') return false;
+    return (
+      nemesis.escapes >= 5 ||
+      (state.reputation <= -60 && state.dungeonLevel >= 5 && nemesis.escapes >= 2)
+    );
+  }
+
+  /* ---------------------------- possession ----------------------------- */
+
+  function bossRoomContext(): {
+    boss: Monster | undefined;
+    room: Room | undefined;
+    intruders: Intruder[];
+  } {
+    const boss = aliveMonsters().find((m) => m.isFloorBoss && m.faction === 'dungeon');
+    const room = boss ? roomById(boss.homeRoomId) : undefined;
+    const intruders = room
+      ? aliveIntruders().filter(
+          (i) => i.roomId === room.id && !i.isInspector && !i.isVisitor && !i.isGuest,
+        )
+      : [];
+    return { boss, room, intruders };
+  }
+
+  /** Refresh the derived possessionAvailable flag for the scene. */
+  function refreshPossessionAvailability(): void {
+    if (state.possession.active) {
+      state.possessionAvailable = false;
+      return;
+    }
+    const { boss, intruders } = bossRoomContext();
+    state.possessionAvailable = canPossess({
+      bossAlive: Boolean(boss),
+      intrudersInBossRoom: intruders.map((i) => i.id),
+      playerPresent: state.playerPresent,
+      now: state.time,
+      declinedUntil: state.possession.declinedUntil,
+      alreadyActive: false,
+    });
+  }
+
+  function endPossessionWith(reason: 'boss_dead' | 'party_dead' | 'timeout' | 'released'): void {
+    if (!state.possession.active) return;
+    const boss = state.monsters.find((m) => m.id === state.possession.bossMonsterId);
+    state.possession = endPossession(state.possession, reason, state.time);
+    state.possessionAvailable = false;
+    const message =
+      reason === 'boss_dead'
+        ? `The boss falls and the Core is thrown back into the stone. Possession ends.`
+        : reason === 'party_dead'
+          ? `The locked-in party is dead. ${boss?.name ?? 'The boss'} shakes off the Core's grip, pleased.`
+          : reason === 'timeout'
+            ? `The Core drifts; ${boss?.name ?? 'the boss'} fights on alone.`
+            : `The Core releases ${boss?.name ?? 'the boss'} to its own instincts.`;
+    pushEvent('possession_ended', message, state.coreRoomId, { reason });
+    log(state, message, 'event');
+    refreshPossessionAvailability();
+  }
+
+  /** Per-substep possession upkeep: locks prune, end reasons fire. */
+  function possessionBeat(): void {
+    if (!state.possession.active) {
+      refreshPossessionAvailability();
+      return;
+    }
+    state.possession = updatePossessionLocks(state.possession, aliveIntruders());
+    const boss = state.monsters.find((m) => m.id === state.possession.bossMonsterId);
+    const reason = possessionEndReason(state.possession, {
+      bossAlive: Boolean(boss?.alive),
+      intruders: aliveIntruders(),
+      now: state.time,
+    });
+    if (reason) endPossessionWith(reason);
+  }
+
+  /* ------------------------- adventurer / guests ------------------------ */
+
+  // Adventurer speeds/ranges are world units (metres); engine positions
+  // are grid units and one cell is 6m, so convert by /6 (min melee reach
+  // keeps room-scale combat usable).
+  const GRID_PER_METRE = 1 / 6;
+
+  function entrancePos(): { x: number; z: number } {
+    const entrance = roomById(ENTRANCE_ROOM_ID)!;
+    return { x: entrance.x, z: entrance.z - 0.3 }; // inside the entrance cell
+  }
+
+  function placeAdventurerAtEntrance(): void {
+    const adv = state.playerAdventurer;
+    if (!adv) return;
+    const pos = entrancePos();
+    adv.x = pos.x;
+    adv.z = pos.z;
+    adv.floor = 0;
+    adv.roomId = ENTRANCE_ROOM_ID;
+  }
+
+  /** Damage the solo adventurer; death records meta + respawns in village. */
+  function damagePlayerAdventurer(amount: number, cause: string): void {
+    const adv = state.playerAdventurer;
+    if (!adv?.alive || state.mode !== 'adventurer') return;
+    const run = state.adventurerRun;
+    let remaining = Math.max(0, amount - adventurerStats(adv).armor * 0.5);
+    if (run && run.shield > 0 && state.time < run.shieldUntil) {
+      const absorbed = Math.min(run.shield, remaining);
+      run.shield -= absorbed;
+      remaining -= absorbed;
+    }
+    adv.hp -= remaining;
+    if (adv.hp > 0) return;
+    adv.hp = 0;
+    adv.alive = false;
+    state.adventurerMeta = recordAdventurerDeath(state.adventurerMeta, adv);
+    state.village = recordVictim(state.village, adv.name, cause, state.time);
+    const message = `${adv.name} dies (${cause}). ${state.village.name} raises another stone — and sends another fool.`;
+    pushEvent('adventurer_died', message, adv.roomId ?? ENTRANCE_ROOM_ID, { cause });
+    log(state, message, 'combat');
+    // Death -> a fresh adventurer walks in from the village.
+    state.playerAdventurer = rollRespawn(adv, rng, state.village.name);
+    state.adventurerMeta = recordRaidStart(state.adventurerMeta);
+    if (state.adventurerRun) {
+      state.adventurerRun.outcome = 'dead';
+      state.adventurerRun.shield = 0;
+      state.adventurerRun.attackCooldownUntil = 0;
+      state.adventurerRun.abilityCooldownUntil = 0;
+    }
+    placeAdventurerAtEntrance();
+    pushEvent(
+      'adventurer_respawned',
+      `${state.playerAdventurer.name} the ${state.playerAdventurer.classId} arrives from ${state.village.name}.`,
+      ENTRANCE_ROOM_ID,
+    );
+  }
+
+  /** Guest bodies are intruders; damage bypasses kill rewards/deeds. */
+  function damageGuestIntruder(intruder: Intruder, amount: number, cause: string): void {
+    if (!intruder.alive) return;
+    const guest = state.guestAdventurers.find((g) => g.intruderId === intruder.id);
+    let remaining = amount;
+    if (guest && guest.shield > 0 && state.time < guest.shieldUntil) {
+      const absorbed = Math.min(guest.shield, remaining);
+      guest.shield -= absorbed;
+      remaining -= absorbed;
+    }
+    intruder.hp -= remaining;
+    if (intruder.hp <= 0) {
+      intruder.hp = 0;
+      intruder.alive = false;
+      intruder.emotionalState = 'dead';
+      intruder.path = [];
+      const message = `${intruder.name} (guest) falls (${cause}). The host dungeon keeps the body; the guest may rejoin.`;
+      pushEvent('guest_died', message, intruder.roomId, { guestId: intruder.guestId ?? '' });
+      log(state, message, 'combat');
+      refreshRoomLocks();
+    }
+  }
+
+  /**
+   * Shared adventurer/guest combat step: move (clamped to dungeon
+   * rooms), attack nearest monster in reach (or the core), ability.
+   * `body` abstracts playerAdventurer vs guest intruder.
+   */
+  function adventurerCombatStep(opts: {
+    name: string;
+    classId: AdventurerClassId;
+    level: number;
+    gearTier: number;
+    pos: { x: number; z: number };
+    floor: number;
+    roomId: string | null;
+    input: AdventurerInput;
+    dt: number;
+    attackReadyAt: number;
+    abilityReadyAt: number;
+    onKill: (monster: Monster) => void;
+    onHealSelf: (amount: number) => void;
+    onShield: (amount: number, duration: number) => void;
+    isPlayer: boolean;
+  }): { attackReadyAt: number; abilityReadyAt: number; message: string } {
+    const stats = statsForClass(opts.classId, opts.level, opts.gearTier);
+    const dt = clamp(Number.isFinite(opts.dt) ? opts.dt : 0, 0, 1);
+    let message = '';
+    // Movement, clamped so feet stay inside a ready room on this floor
+    // (stair rooms share anchors: stepping onto a stair anchor crosses).
+    if (dt > 0) {
+      const step = stepAdventurerMovement(
+        { x: opts.pos.x, z: opts.pos.z },
+        opts.input,
+        dt,
+        stats.speed * GRID_PER_METRE,
+      );
+      const candidate = { x: step.x, z: step.z };
+      const room = roomAtPos(candidate, opts.floor);
+      if (room) {
+        opts.pos.x = candidate.x;
+        opts.pos.z = candidate.z;
+      } else {
+        // Slide along one axis if the diagonal leaves the dungeon.
+        const xOnly = roomAtPos({ x: candidate.x, z: opts.pos.z }, opts.floor);
+        const zOnly = roomAtPos({ x: opts.pos.x, z: candidate.z }, opts.floor);
+        if (xOnly) opts.pos.x = candidate.x;
+        else if (zOnly) opts.pos.z = candidate.z;
+      }
+    }
+    const room = roomAtPos(opts.pos, opts.floor);
+    const roomId = room?.id ?? opts.roomId;
+    const reach = Math.max(0.65, stats.range * GRID_PER_METRE);
+    const prey = aliveMonsters()
+      .filter((m) => m.roomId === roomId && m.faction === 'dungeon')
+      .sort(
+        (a, b) =>
+          Math.hypot(a.pos.x - opts.pos.x, a.pos.z - opts.pos.z) -
+          Math.hypot(b.pos.x - opts.pos.x, b.pos.z - opts.pos.z),
+      )[0];
+    let attackReadyAt = opts.attackReadyAt;
+    let abilityReadyAt = opts.abilityReadyAt;
+    if (opts.input.attack && state.time >= attackReadyAt) {
+      attackReadyAt = state.time + stats.attackCooldown;
+      if (prey && Math.hypot(prey.pos.x - opts.pos.x, prey.pos.z - opts.pos.z) <= reach + 0.6) {
+        const result = resolveAdventurerAttack(
+          {
+            classId: opts.classId,
+            level: opts.level,
+            gearTier: opts.gearTier,
+            alive: true,
+            name: opts.name,
+          },
+          { hp: prey.hp },
+          rng,
+        );
+        message = result.message;
+        if (result.damage > 0) {
+          const wasAlive = prey.alive;
+          damageMonster(prey, result.damage, `slain by ${opts.name}`);
+          if (wasAlive && !prey.alive) opts.onKill(prey);
+        }
+      } else if (roomId === state.coreRoomId) {
+        // Striking the core: solo victory / guest core damage.
+        const dmg = Math.max(1, Math.round(stats.damage));
+        if (opts.isPlayer) {
+          state.coreHp = Math.max(1, state.coreHp - dmg);
+          message = `${opts.name} strikes the core for ${dmg}! It cracks, singing.`;
+          pushEvent('core_attack', message, state.coreRoomId);
+          log(state, message, 'combat');
+          adventurerVictory();
+        } else {
+          state.coreHp -= dmg;
+          message = `${opts.name} strikes the core for ${dmg}! Core HP ${Math.max(0, Math.round(state.coreHp))}.`;
+          pushEvent('core_attack', message, state.coreRoomId);
+          log(state, message, 'combat');
+        }
+      } else {
+        message = `${opts.name} swings at the dark. Nothing obliges.`;
+      }
+    }
+    if (opts.input.ability && state.time >= abilityReadyAt && room) {
+      const effect = resolveAdventurerAbility({
+        id: 'body',
+        name: opts.name,
+        classId: opts.classId,
+        hp: 1,
+        maxHp: 1,
+        level: opts.level,
+        gearTier: opts.gearTier,
+        x: opts.pos.x,
+        z: opts.pos.z,
+        floor: opts.floor,
+        roomId,
+        alive: true,
+        kills: 0,
+        gold: 0,
+        lookSeed: 0,
+        villageName: null,
+      });
+      abilityReadyAt = state.time + effect.cooldown;
+      message = `${opts.name}: ${effect.label}. ${effect.message}`;
+      const radius = Math.max(0.8, effect.radius * GRID_PER_METRE);
+      if (effect.kind === 'cleave' || effect.kind === 'fireball') {
+        const targets = aliveMonsters()
+          .filter(
+            (m) =>
+              m.roomId === roomId &&
+              m.faction === 'dungeon' &&
+              Math.hypot(m.pos.x - opts.pos.x, m.pos.z - opts.pos.z) <= radius + 0.6,
+          )
+          .slice(0, effect.maxTargets > 0 ? effect.maxTargets : 99);
+        for (const target of targets) {
+          const wasAlive = target.alive;
+          damageMonster(target, effect.damage, `slain by ${opts.name}`);
+          if (wasAlive && !target.alive) opts.onKill(target);
+        }
+        if (effect.terrainHint === 'ignite') {
+          // player/guest fireball always ignites its cell
+          seedTerrainInRoom(room, 'fire', 2, {
+            x: Math.round(opts.pos.x),
+            z: Math.round(opts.pos.z),
+          });
+          message += ' The floor catches!';
+        }
+      } else if (effect.kind === 'disarm') {
+        if (room.traps > 0 && rng() < effect.chance) {
+          room.traps -= 1;
+          message += ` A trap in ${room.name} clicks, harmless (${room.traps} left).`;
+          pushEvent('trap_disarmed', message, room.id);
+        } else {
+          message += room.traps > 0 ? ' The wire slips away.' : ' No trap here to disarm.';
+        }
+      } else if (effect.kind === 'heal') {
+        opts.onHealSelf(effect.heal);
+        // Nearby allies: guests + solo adventurer in the room.
+        for (const guest of state.guestAdventurers) {
+          const body = state.intruders.find((i) => i.id === guest.intruderId && i.alive);
+          if (body && body.roomId === roomId) {
+            body.hp = Math.min(body.maxHp, body.hp + effect.heal);
+          }
+        }
+        const adv = state.playerAdventurer;
+        if (adv?.alive && adv.roomId === roomId && !opts.isPlayer) {
+          adv.hp = Math.min(adv.maxHp, adv.hp + effect.heal);
+        }
+      } else if (effect.kind === 'taunt_shield') {
+        opts.onShield(effect.shield, effect.duration);
+        for (const monster of aliveMonsters().filter((m) => m.roomId === roomId)) {
+          monster.command = 'guard';
+        }
+      }
+      log(state, message, 'combat');
+    }
+    return { attackReadyAt, abilityReadyAt, message };
+  }
+
+  /** Solo adventurer reached and struck the core: raid won. */
+  function adventurerVictory(): void {
+    const adv = state.playerAdventurer;
+    if (!adv || state.mode !== 'adventurer') return;
+    state.adventurerMeta = recordAdventurerVictory(state.adventurerMeta, adv);
+    if (state.adventurerRun) {
+      state.adventurerRun.active = false;
+      state.adventurerRun.outcome = 'victory';
+    }
+    state.mode = 'dungeon';
+    const message =
+      `${adv.name} cracks the core and walks out rich in story. ` +
+      `Victories: ${state.adventurerMeta.victories}. The dungeon, embarrassed, reforms.`;
+    pushEvent('adventurer_victory', message, state.coreRoomId);
+    log(state, message, 'ending');
+    postVillageNotice(`Notice: ${adv.name} beat the dungeon. Drinks are on the hill.`);
+    // The core reforms for dungeon play; the raid was a raid, not an ending.
+    state.coreHp = Math.max(state.coreHp, Math.ceil(state.coreMaxHp / 2));
+  }
+
+  /**
+   * AI-dungeon autopilot while the player raids on foot: periodically
+   * arm traps, command monsters toward the adventurer, seed terrain —
+   * scaled by dungeon level. Simple, legible, no mana economy.
+   */
+  function aiDungeonBeat(): void {
+    const run = state.adventurerRun;
+    const adv = state.playerAdventurer;
+    if (!run?.active || !adv?.alive || state.mode !== 'adventurer') return;
+    if (state.time < run.aiNextAt) return;
+    run.aiNextAt = state.time + Math.max(6, 16 - state.dungeonLevel);
+    const roll = rng();
+    const advRoom = adv.roomId ? roomById(adv.roomId) : undefined;
+    if (roll < 0.4) {
+      // Arm traps ahead of the adventurer.
+      const candidates = readyRooms().filter(
+        (r) => r.traps > 0 && r.kind !== 'entrance' && r.kind !== 'tutorial',
+      );
+      const room = candidates[Math.floor(rng() * candidates.length)];
+      if (room) {
+        room.trapArmed = true;
+        room.trapCooldownUntil = Math.min(room.trapCooldownUntil, state.time);
+        log(
+          state,
+          `Somewhere, traps re-arm themselves in ${room.name}. The dungeon is awake.`,
+          'event',
+        );
+      }
+    } else if (roll < 0.75) {
+      for (const monster of aliveMonsters().filter((m) => m.faction === 'dungeon')) {
+        if (!monster.isFloorBoss) monster.command = 'hunt';
+      }
+      log(
+        state,
+        'The dungeon whispers orders. Its monsters turn, as one, toward the intruder.',
+        'event',
+      );
+    } else if (advRoom && advRoom.kind !== 'entrance') {
+      const kind: TerrainKind =
+        advRoom.kind === 'fungal_cavern' ? 'spores' : state.dungeonLevel >= 3 ? 'fire' : 'oil';
+      seedTerrainInRoom(advRoom, kind, 1, { x: Math.round(adv.x), z: Math.round(adv.z) });
+      log(state, `The floor of ${advRoom.name} changes its mind (${kind}).`, 'event');
+    }
+  }
+
+  /** Trap check when a guest/player body enters a room. */
+  function bodyEnterRoomTrap(room: Room, hurt: (dmg: number, cause: string) => void): void {
+    if (
+      room.trapArmed === false ||
+      !(room.traps > 0 || room.kind === 'trap_room') ||
+      state.time < room.trapCooldownUntil
+    ) {
+      return;
+    }
+    room.trapCooldownUntil = state.time + 8;
+    const dmg = 6 + 3 * room.traps + (state.dungeonLevel - 1) + Math.floor(rng() * 5);
+    pushEvent('trap_triggered', `Traps bite in ${room.name} for ${dmg}.`, room.id);
+    log(state, `Traps in ${room.name} bite for ${dmg}.`, 'combat');
+    if (
+      rng() < 0.3 &&
+      (room.kind === 'fungal_cavern' ||
+        terrainKindAt(state.terrain, room.floor, room.x, room.z) === 'oil')
+    ) {
+      seedTerrainInRoom(room, 'fire', 1);
+      log(state, `Sparks catch in ${room.name}; the floor ignites!`, 'combat');
+    }
+    hurt(dmg, 'traps');
   }
 
   /* ------------- ten-improvements helper systems ------------- */
@@ -1123,6 +2000,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           'and stamps the ledger with something almost like respect.';
         pushEvent('contract_complete', message, ENTRANCE_ROOM_ID, { contractId: next.id });
         log(state, message, 'system');
+        postVillageNotice(`Contract fulfilled: ${next.title}. The Concord pays its debts.`);
+        refreshVillage();
         storyletDue = true;
       }
       return next;
@@ -1155,6 +2034,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ENTRANCE_ROOM_ID,
       );
       log(state, `Guild contracts offered: ${offers.map((o) => o.title).join('; ')}.`, 'system');
+      postVillageNotice(`Contracts posted: ${offers.map((o) => o.title).join('; ')}.`);
     }
   }
 
@@ -1179,6 +2059,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         goal: 'explore',
       });
       visitor.isVisitor = true;
+      visitor.origin = 'village';
       visitor.partyRole = 'fighter';
       visitor.partyName = kind === 'tourist' ? 'Threshold Tours' : 'Pilgrims of the Deep';
       visitor.pos = { x: entrance.x + (i - shown / 2) * 0.2, z: entrance.z - 0.8 };
@@ -1195,6 +2076,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     state.touristsHosted += count;
     progressContracts('escort_tourists', count);
+    log(
+      state,
+      `${count} ${kind === 'tourist' ? 'tourists' : 'pilgrims'} walk down from ${state.village.name}.`,
+      'event',
+    );
+    refreshVillage();
   }
 
   /** Fire a world event's core effect (events.ts scheduler decides when). */
@@ -1252,7 +2139,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (affected === 0) log(state, 'The hill shudders, but the dungeon holds.', 'event');
     } else if (kind === 'festival') {
       state.festivalUntil = state.time + def.durationSeconds;
-      const tourists = Math.round(scale.tourists ?? 8);
+      festivalPostponements = 0;
+      const profile = currentArrivalProfile();
+      const tourists = Math.max(
+        2,
+        Math.round((scale.tourists ?? 8) * Math.min(1.6, profile.festivalWeight)),
+      );
       spawnVisitors(tourists, 'tourist', Math.round(scale.toll ?? 3));
       gainReputation('festival_hosted');
       log(
@@ -1292,6 +2184,34 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   /** Pacing + events + ecology upkeep, run ~1x/sec of sim time. */
   function systemsBeat(): void {
+    refreshVillage();
+    evaluateDeeds();
+    aiDungeonBeat();
+    // Calendar whisper on season/phase change (surface clock).
+    const cal = calendarAt(state.time);
+    const calKey = `${cal.season}:${cal.phase}`;
+    if (lastCalendarKey && calKey !== lastCalendarKey && state.dungeonDiscovered) {
+      const profile = currentArrivalProfile();
+      const message = `Day ${cal.day}, ${cal.season}, ${cal.phase} over ${state.village.name}. ${profile.note}`;
+      pushEvent('calendar', message, ENTRANCE_ROOM_ID, {
+        season: cal.season,
+        phase: cal.phase,
+        day: cal.day,
+      });
+      log(state, message, 'narrative');
+    }
+    lastCalendarKey = calKey;
+    // Nemesis raid scheduling (shouldRaid gates cooldown + level).
+    if (
+      state.dungeonDiscovered &&
+      state.mode === 'dungeon' &&
+      state.nemesis &&
+      shouldRaid(state.nemesis, state.time, state.dungeonLevel) &&
+      !aliveIntruders().some((i) => i.isNemesis) &&
+      state.time - lastArrivalAt >= 20
+    ) {
+      if (spawnNemesisParty()) lastArrivalAt = state.time;
+    }
     // Guidance whispers (first ten minutes).
     const defenseCount =
       state.rooms.reduce((sum, r) => sum + r.traps, 0) +
@@ -1371,7 +2291,27 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           rng,
         );
       }
-      const due = dueEvent(state.worldEvents, state.time);
+      let due = dueEvent(state.worldEvents, state.time);
+      // Festivals prefer summer/daylight: postpone a few times rather
+      // than holding a bunting party in a winter midnight.
+      if (
+        due === 'festival' &&
+        currentArrivalProfile().festivalWeight < 0.55 &&
+        festivalPostponements < 3
+      ) {
+        festivalPostponements += 1;
+        state.worldEvents = {
+          ...state.worldEvents,
+          nextEventAt: state.worldEvents.nextEventAt + 180,
+          omenAt: state.worldEvents.omenAt + 180,
+        };
+        log(
+          state,
+          `${state.village.name} looks at the sky and postpones the festival. Sensible people.`,
+          'event',
+        );
+        due = null;
+      }
       if (due) {
         fireWorldEvent(due);
         state.worldEvents = scheduleNextEvent(
@@ -1393,8 +2333,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.reputation >= 10
     ) {
       const visit = touristVisit(state.reputation, state.dungeonLevel);
-      if (visit.count > 0) {
-        spawnVisitors(visit.count, 'tourist', visit.tollPerTourist);
+      const scaled = Math.round(visit.count * currentArrivalProfile().touristWeight);
+      if (scaled > 0) {
+        spawnVisitors(scaled, 'tourist', visit.tollPerTourist);
         gainReputation('tourist_happy');
         log(state, `Tourists descend. ${visit.label}`, 'event');
       }
@@ -2186,6 +3127,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       partyStrength: intruder.partyStrength,
       collected: false,
     };
+    // Some drops are letters home, addressed to the dungeon's title.
+    if (rng() < LETTER_SHARE_OF_DROPS) {
+      const letter = generateLetter(rng, {
+        title: activeTitle(state.titles)?.epithet,
+        villageName: state.village.name,
+        nemesisName: state.nemesis?.name,
+        recentDeed: `${intruder.name} died (${intruder.partyName})`,
+        roomName: roomById(intruder.roomId)?.name,
+      });
+      drop.name = 'Sealed Letter';
+      drop.letterSubject = letter.subject;
+      drop.letterBody = letter.body;
+      drop.plotTitle = letter.subject;
+      drop.plotText = letter.body;
+    }
     state.droppedItems.push(drop);
     const room = roomById(intruder.roomId);
     const message =
@@ -2201,7 +3157,37 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   }
 
   function killIntruder(intruder: Intruder, cause: string, attacker?: Monster): void {
+    if (intruder.isGuest) {
+      damageGuestIntruder(intruder, intruder.hp + 999, cause);
+      return;
+    }
     const wasFleeing = intruder.goal === 'flee';
+    if (wasFleeing && !intruder.isEnforcement && !intruder.isInspector) {
+      state.deedStats.fleeingKills += 1;
+    }
+    if (cause === 'fire' || cause.includes('fire') || cause.includes('burn')) {
+      state.deedStats.fireKills += 1;
+    }
+    if (cause.includes('spore') || attacker?.species === 'spore_priest') {
+      state.deedStats.sporeKills += 1;
+    }
+    if (!intruder.isInspector) {
+      state.village = recordVictim(
+        state.village,
+        intruder.name ?? 'Unknown Delver',
+        cause,
+        state.time,
+      );
+    }
+    // Nemesis bookkeeping: their own death, or a grudge for a mate.
+    if (intruder.isNemesis) {
+      resolveNemesisOutcome('killed');
+    } else if (
+      state.nemesis?.status === 'active' &&
+      aliveIntruders().some((i) => i.isNemesis && i.partyId === intruder.partyId)
+    ) {
+      state.nemesis = recordGrudge(state.nemesis, grudgeCause(cause, attacker));
+    }
     intruder.alive = false;
     intruder.hp = 0;
     intruder.emotionalState = 'dead';
@@ -2265,6 +3251,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
     }
     if (intruder.isVisitor) gainReputation('tourist_harmed');
+    // Party wipe: every member dead (not fled) counts as a deed.
+    const partyMembers = state.intruders.filter((i) => i.partyId === intruder.partyId);
+    if (
+      partyMembers.length >= 3 &&
+      partyMembers.every((i) => !i.alive && i.hp <= 0) &&
+      !intruder.isVisitor &&
+      !intruder.isInspector
+    ) {
+      state.deedStats.partyWipes += 1;
+      log(state, `${intruder.partyName} is wiped out to the last adventurer.`, 'combat');
+    }
+    evaluateDeeds();
     state.pacing = noteEvent(state.pacing, state.time);
     checkPartyMorale(intruder.partyId);
     checkEnforcementRepelled();
@@ -2335,6 +3333,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function repelIntruder(intruder: Intruder, reason: string, spared: boolean): void {
     intruder.alive = false;
     intruder.path = [];
+    if (intruder.isNemesis) {
+      const wounded = intruder.hp < intruder.maxHp * 0.5;
+      resolveNemesisOutcome(
+        nemesisChampionDue() && !wounded ? 'champion' : wounded ? 'wounded' : 'escaped',
+      );
+    } else if (!spared || intruder.goal === 'flee') {
+      maybeCreateNemesis(intruder);
+    }
+    if (spared && !state.intruders.some((i) => i.alive && i.partyId === intruder.partyId)) {
+      state.deedStats.sparedParties += 1;
+    }
     if (intruder.isVisitor) {
       log(state, `${intruder.name} leaves happy, telling everyone.`, 'event');
       pushEvent('intruder_left', `${intruder.name} leaves happy.`, intruder.roomId);
@@ -2359,6 +3368,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   function killMonster(monster: Monster, cause: string): void {
     monster.alive = false;
     monster.hp = 0;
+    if (monster.isFloorBoss) {
+      state.deedStats.bossKills += 1;
+      evaluateDeeds();
+    }
+    if (state.possession.active && state.possession.bossMonsterId === monster.id) {
+      endPossessionWith('boss_dead');
+    }
     if (monster.isFloorBoss) {
       // Floor bosses reform: after 60s, at a cost of 20 mana / 8 DP
       // (deducted when affordable), the guardian stands again in its
@@ -2460,7 +3476,19 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       effective *= 1 - abilities.antiUndead;
     }
     effective = Math.max(1, Math.round(effective - abilities.armor * 0.35));
+    if (intruder.isGuest) {
+      damageGuestIntruder(intruder, effective, cause);
+      return;
+    }
     intruder.hp -= effective;
+    if (intruder.isNemesis && intruder.alive && intruder.hp > 0) {
+      if (state.nemesis) {
+        state.nemesis = recordGrudge(state.nemesis, grudgeCause(cause, attacker));
+      }
+      if (intruder.hp < intruder.maxHp * 0.5 && rng() < 0.3 && state.nemesis) {
+        log(state, `${intruder.name}: "${nemesisDialogue(state.nemesis, 'wounded')}"`, 'narrative');
+      }
+    }
     intruder.fear = clamp(intruder.fear + 6, 0, 100);
     if (intruder.hp <= 0) {
       if (attacker && attacker.faction === 'dungeon') {
@@ -2836,6 +3864,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         break;
       }
       case 'fungal_grotto': {
+        seedTerrainInRoom(room, 'spores', 1);
         addToInventory('spore_cluster');
         if (fungalResonance() >= 30) {
           // Attuned fungal resonance: the grotto fruits generously.
@@ -2861,6 +3890,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         break;
       }
       case 'hazard': {
+        seedTerrainInRoom(room, 'fire', 1);
         if (!room.tags.includes('hazard')) room.tags.push('hazard');
         room.effectCooldownUntil = state.time + 10;
         gainAffinity(state, 'Chaos_Synthesis', 2);
@@ -2933,6 +3963,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   function intruderGoal(intruder: Intruder): Intruder['goal'] {
     if (intruder.isInspector) return intruder.goal;
+    // Possession lock-in: locked intruders cannot leave the boss room.
+    if (state.possession.active && state.possession.lockedIntruderIds.includes(intruder.id)) {
+      return 'core';
+    }
     if (intruder.isVisitor) {
       // Tourists/pilgrims view the core, then head home happy.
       return intruder.roomId === state.coreRoomId ? 'flee' : intruder.goal;
@@ -3036,6 +4070,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const partySize = Math.min(3 + Math.floor(rng() * 3), cap - alive);
     const entrance = roomById(ENTRANCE_ROOM_ID)!;
     const partyId = nextId('party');
+    // Season/phase arrival profile. threatBias shapes composition and
+    // small stat modifiers ONLY — threatLevel stays exactly the dungeon
+    // level (Joseph's rule); dark parties come at night, prepared.
+    const profile = currentArrivalProfile();
+    const isDark = rng() < profile.darkPartyChance;
     // Threat level = dungeon level exactly; HP/gear/morale scale.
     const threatLevel = state.dungeonLevel;
     const scaling = threatScaling(threatLevel);
@@ -3103,7 +4142,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Party cohesion: one goal for the whole party, set by the leader.
     const leader = members[0];
     const surname = leader.name.split(' ').slice(-1)[0];
-    const partyName = `${surname}'s ${PARTY_SUFFIXES[Math.floor(rng() * PARTY_SUFFIXES.length)]}`;
+    const partyName = isDark
+      ? `${surname}'s ${['Night Ledger', 'Dark Lanterns', 'Unlit Company', 'Grave Shift'][Math.floor(rng() * 4)]}`
+      : `${surname}'s ${PARTY_SUFFIXES[Math.floor(rng() * PARTY_SUFFIXES.length)]}`;
     const partyStrength = partyStrengthFor(
       threatLevel,
       partySize,
@@ -3114,11 +4155,27 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       member.partyName = partyName;
       member.partyStrength = partyStrength;
       member.floor = 0;
+      member.origin = isDark ? 'dark' : 'village';
+      member.isDarkParty = isDark;
+      member.arrivalThreatBias = profile.threatBias;
+      // Small stat modifier from threatBias (not a threat-level change).
+      const hpMult = 1 + profile.threatBias * 0.05 + (isDark ? 0.05 : 0);
+      member.maxHp = Math.max(1, Math.round(member.maxHp * hpMult));
+      member.hp = member.maxHp;
+      member.fear = clamp(member.fear - profile.threatBias * 2 - (isDark ? 5 : 0), 0, 100);
     }
     leader.goal = intruderGoal(leader);
     // Smarter parties: roles by threat + guild countermeasures learned
     // from survivor reports. Leader keeps their named role flavor.
     const countermeasures = countermeasuresFor(state.guildMemory, threatLevel);
+    if (isDark && !countermeasures.some((c) => c.kind === 'trap_kit')) {
+      countermeasures.push({
+        kind: 'trap_kit',
+        label: 'Night Trap Kits',
+        strength: 1,
+        reason: 'Dark parties pack for the traps they expect in the dark.',
+      });
+    }
     const roles = composePartyRoles(partySize, threatLevel, countermeasures);
     members.forEach((member, i) => {
       member.partyRole =
@@ -3137,7 +4194,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     });
     for (const member of members) {
       member.goal = leader.goal;
-      member.path = bfsPath(ENTRANCE_ROOM_ID, goalRoomId(member));
+      member.path = terrainAwarePath(ENTRANCE_ROOM_ID, goalRoomId(member));
     }
     if (countermeasures.length > 0) {
       log(
@@ -3173,11 +4230,128 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     log(
       state,
       `${partyName} (threat level ${threatLevel}, strength ${partyStrength}, ${scaling.gear}) ` +
-        `descends, led by ${leader.name}.`,
+        `descends from ${state.village.name}, led by ${leader.name}.` +
+        (isDark ? ' They did not knock. Dark party — prepared, quiet, wrong.' : ''),
       'event',
     );
     refreshRoomLocks();
     fireStoryBeat(state, 'first_party');
+    storyletDue = true;
+    return true;
+  }
+
+  /**
+   * The nemesis returns, leading a party of 3-5 (themselves + 2-4
+   * archetypes). Power stats from nemesis.ts, countermeasures from
+   * their grudges, dialogue on arrival. Champion-due nemeses lead an
+   * enforcement-flavoured raid (elite gear/goal, guild origin).
+   * Threat level of the party still equals dungeon level.
+   */
+  function spawnNemesisParty(): boolean {
+    const nemesis = state.nemesis;
+    if (!nemesis) return false;
+    if (nemesis.status !== 'active') return false;
+    const gate = state.resonance.gatekeeper;
+    if (gate.mode === 'locked' && state.time < gate.until) return false;
+    const cap = partyCap();
+    const alive = aliveIntruders().filter((i) => !i.isInspector).length;
+    if (cap - alive < 3) return false;
+    const partySize = Math.min(3 + Math.floor(rng() * 3), cap - alive);
+    const entrance = roomById(ENTRANCE_ROOM_ID)!;
+    const partyId = nextId('party');
+    const threatLevel = state.dungeonLevel;
+    const power = nemesisPower(nemesis);
+    const champion = nemesisChampionDue();
+    const partyName = champion
+      ? `${nemesis.name}'s Concord Champions`
+      : `${nemesis.name}'s Returning Lanterns`;
+    const partyStrength =
+      partyStrengthFor(threatLevel, partySize, 'named') + Math.round(power.threat);
+    const gear = nemesisCountermeasures(nemesis);
+    const countermeasures = countermeasuresFor(state.guildMemory, threatLevel);
+    if (gear.some((g) => /trap/.test(g)) && !countermeasures.some((c) => c.kind === 'trap_kit')) {
+      countermeasures.push({
+        kind: 'trap_kit',
+        label: 'Nemesis Trap Kit',
+        strength: 2,
+        reason: `${nemesis.name} remembers the traps personally.`,
+      });
+    }
+    if (
+      gear.some((g) => /spore|fire oil/.test(g)) &&
+      !countermeasures.some((c) => c.kind === 'spore_mask')
+    ) {
+      countermeasures.push({
+        kind: 'spore_mask',
+        label: 'Nemesis Spore Mask',
+        strength: 2,
+        reason: `${nemesis.name} breathes through waxed cloth now.`,
+      });
+    }
+    const roles = composePartyRoles(partySize, Math.max(threatLevel, 3), countermeasures);
+    const members: Intruder[] = [];
+    for (let i = 0; i < partySize; i++) {
+      let member: Intruder;
+      if (i === 0) {
+        member = makeIntruder({
+          name: nemesis.name,
+          role: champion ? 'Concord Champion' : `Nemesis ${nemesis.classId}`,
+          partyId,
+          characterId: `nemesis_${nemesis.name.toLowerCase().replace(/[^a-z]+/g, '_')}`,
+          isPartyLeader: true,
+          hp: Math.round(power.hp * (champion ? 1.25 : 1)),
+          fear: 5,
+          greed: 20,
+          suspicion: 70,
+          trust: 5,
+          loyalty: 90,
+          goal: 'core',
+        });
+        member.isNemesis = true;
+        member.partyRole = nemesis.classId;
+        if (champion) member.isEnforcement = true;
+      } else {
+        const archetype = ARCHETYPES[Math.floor(rng() * ARCHETYPES.length)];
+        const scaling = threatScaling(threatLevel);
+        member = makeIntruder({
+          name: archetype.name,
+          role: archetype.role,
+          partyId,
+          hp: Math.round(scaling.leaderHp * (0.8 + rng() * 0.15)),
+          fear: clamp(archetype.fear - scaling.fearReduction, 0, 100),
+          greed: archetype.greed,
+          goal: 'core',
+        });
+        member.partyRole = roles[i] ?? roleForArchetype(member.role);
+        if (champion) member.isEnforcement = true;
+      }
+      member.threatLevel = threatLevel;
+      member.partyName = partyName;
+      member.partyStrength = partyStrength;
+      member.floor = 0;
+      member.origin = champion ? 'guild' : 'nemesis';
+      member.countermeasures = countermeasures;
+      member.pos = {
+        x: entrance.x + (i - (partySize - 1) / 2) * 0.25,
+        z: entrance.z - 0.8,
+      };
+      member.path = terrainAwarePath(ENTRANCE_ROOM_ID, state.coreRoomId);
+      members.push(member);
+      state.intruders.push(member);
+    }
+    if (champion) state.guild.enforcementActive = true;
+    state.nemesis = { ...nemesis, lastSeenAt: state.time };
+    const line = nemesisDialogue(state.nemesis, 'arrival');
+    const message =
+      `${nemesis.name} ${nemesis.title} returns at the head of ${partyName} ` +
+      `(threat level ${threatLevel}, strength ${partyStrength}` +
+      `${gear.length ? `, carrying ${gear.join(', ')}` : ''}). "${line}"`;
+    pushEvent('nemesis_raid', message, ENTRANCE_ROOM_ID, { partyId, champion });
+    log(state, message, 'narrative');
+    postVillageNotice(
+      `Warning: ${nemesis.name} ${nemesis.title} has come back down the hill. Lock the good silver.`,
+    );
+    refreshRoomLocks();
     storyletDue = true;
     return true;
   }
@@ -3205,6 +4379,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       loyalty: 100,
       goal: 'explore',
     });
+    inspector.origin = 'guild';
+    state.deedStats.maudAudits += 1;
     inspector.pos = { x: entrance.x, z: entrance.z - 0.8 };
     // She walks to the first room beyond the entrance and speaks there;
     // the voice of the Concord carries to the core.
@@ -3344,6 +4520,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         loyalty: 100,
         goal: 'core',
       });
+      member.origin = 'guild';
       member.partyRole = (['leader', 'tank', 'rogue', 'fighter', 'fighter'] as const)[i % 5];
       member.pos = { x: entrance.x + (i - (teamSize - 1) / 2) * 0.25, z: entrance.z - 0.8 };
       member.path = bfsPath(ENTRANCE_ROOM_ID, state.coreRoomId);
@@ -3392,7 +4569,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.pacing.firstPartyArrived ? secondsSinceParty : 0,
     );
     if (state.time < state.manaStormUntil) effectiveEmission *= 2;
-    const lambda = arrivalLambda(state, effectiveEmission);
+    const lambda = arrivalLambda(state, effectiveEmission) * currentArrivalProfile().partyWeight;
     if (lambda <= 0) return;
     const p = 1 - Math.exp(-lambda * dt);
     if (rng() >= p) return;
@@ -3422,6 +4599,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     );
     // Depth edit-lock is derived from where adventurers stand now.
     refreshRoomLocks();
+    refreshPossessionAvailability();
     // Rogue work: a party rogue may spot and disarm the trap first.
     if (
       !intruder.isInspector &&
@@ -3472,12 +4650,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       gainAffinity(state, 'Trap_Architecture', 1);
       log(state, `Traps in ${room.name} bite ${intruder.name} for ${dmg}.`, 'combat');
       pushEvent('trap_triggered', `Traps bite ${intruder.name} for ${dmg}.`, room.id);
+      // Trap sparks can ignite fungal/oil ground.
+      if (
+        rng() < 0.3 &&
+        (room.kind === 'fungal_cavern' ||
+          terrainKindAt(state.terrain, room.floor, room.x, room.z) === 'oil')
+      ) {
+        seedTerrainInRoom(room, 'fire', 1);
+        log(state, `Sparks catch in ${room.name}; the floor ignites!`, 'combat');
+      }
       damageIntruder(intruder, dmg, 'traps');
     }
   }
 
   function intruderStep(intruder: Intruder, dt: number): void {
-    if (!intruder.alive) return;
+    if (!intruder.alive || intruder.isGuest) return;
     intruder.attackCooldown = Math.max(0, intruder.attackCooldown - dt);
 
     const newGoal = intruderGoal(intruder);
@@ -3529,6 +4716,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             'combat',
           );
           damageMonster(prey, burn, `burned by ${intruder.name}`);
+          // Mage fireballs seed fire terrain in the prey's room.
+          const preyRoom = roomById(prey.roomId);
+          if (preyRoom && rng() < 0.5) {
+            seedTerrainInRoom(preyRoom, 'fire', 1, {
+              x: Math.round(prey.pos.x),
+              z: Math.round(prey.pos.z),
+            });
+          }
           return;
         }
       }
@@ -3652,7 +4847,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       intruder.path[intruder.path.length - 1] !== destination ||
       !adjacentReadyRooms(currentRoom).some((r) => r.id === intruder.path[0]);
     if (pathStale && intruder.roomId !== destination && intruder.goal !== 'explore') {
-      intruder.path = bfsPath(intruder.roomId, destination);
+      intruder.path = terrainAwarePath(intruder.roomId, destination);
       if (intruder.path.length === 0 && intruder.goal !== 'flee') {
         // Goal unreachable (should not happen in a connected dungeon):
         // fall back to exploring a random adjacent room.
@@ -3673,7 +4868,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (intruder.goal === 'explore' && intruder.path.length === 0 && !intruder.isInspector) {
       // Arrived while exploring; re-evaluate from here.
       intruder.goal = intruderGoal({ ...intruder, goal: 'core' });
-      intruder.path = bfsPath(intruder.roomId, goalRoomId(intruder));
+      intruder.path = terrainAwarePath(intruder.roomId, goalRoomId(intruder));
     }
 
     let target: { x: number; z: number };
@@ -3688,6 +4883,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         intruder.goal === 'flee'
           ? { x: entrance.x, z: entrance.z }
           : { x: currentRoom.x + offset.x, z: currentRoom.z + offset.z };
+    }
+    // Possession lock-in clamp: locked intruders stay in the boss room.
+    if (
+      state.possession.active &&
+      state.possession.lockedIntruderIds.includes(intruder.id) &&
+      intruder.roomId === state.possession.roomId &&
+      intruder.path.length > 0 &&
+      intruder.path[0] !== state.possession.roomId
+    ) {
+      intruder.path = [];
+      return;
     }
     const baseSpeed = intruder.isEnforcement ? 0.55 : threatScaling(intruder.threatLevel).speed;
     const speed = currentRoom.kind === 'locked_gate' ? baseSpeed / 2 : baseSpeed;
@@ -3757,7 +4963,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       moveToward(monster, { x: room.x + offset.x, z: room.z + offset.z }, 0.5 * dt);
       return;
     }
-    const path = bfsPath(monster.roomId, roomId);
+    const path = terrainAwarePath(monster.roomId, roomId);
     if (path.length === 0) return;
     const next = roomById(path[0])!;
     const offset = offsetFor(monster.id);
@@ -3779,6 +4985,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   function monsterStep(monster: Monster, dt: number): void {
     if (!monster.alive) return;
+    // The possessed boss is player-driven (bossInput), not AI-driven.
+    if (state.possession.active && state.possession.bossMonsterId === monster.id) {
+      monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
+      return;
+    }
     monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
     const currentRoom = roomById(monster.roomId);
     if (!currentRoom) return;
@@ -3830,6 +5041,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const rivalTargets = aliveMonsters().filter(
       (m) => m.faction === 'rival' && m.roomId === monster.roomId,
     );
+    // Solo adventurer in the room is prey too.
+    const adv = state.playerAdventurer;
+    if (
+      state.mode === 'adventurer' &&
+      adv?.alive &&
+      adv.roomId === monster.roomId &&
+      intruderTargets.length === 0
+    ) {
+      if (monster.attackCooldown <= 0) {
+        monster.attackCooldown = 1.4;
+        const dmg = Math.max(1, Math.round(4 + monster.stage * 3 + rng() * 4));
+        log(state, `${monster.name} hits ${adv.name} for ${dmg}.`, 'combat');
+        damagePlayerAdventurer(dmg, `slain by ${monster.name}`);
+      }
+      if (adv.alive) {
+        const dist = Math.hypot(adv.x - monster.pos.x, adv.z - monster.pos.z);
+        if (dist > 0.3) moveToward(monster, { x: adv.x, z: adv.z }, 0.5 * dt);
+      }
+      return;
+    }
     const target: Intruder | Monster | undefined = intruderTargets[0] ?? rivalTargets[0];
     if (target) {
       if (monster.attackCooldown <= 0) monsterAttack(monster, target);
@@ -3972,8 +5203,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
 
     // Probabilistic arrivals: the brighter the mana emission, the more
-    // likely a party is drawn to the entrance this substep.
-    arrivalRoll(dt);
+    // likely a party is drawn to the entrance this substep. Paused
+    // while the player raids on foot (the AI dungeon has one guest).
+    if (state.mode === 'dungeon') arrivalRoll(dt);
 
     // Creatures.
     for (const intruder of aliveIntruders()) intruderStep(intruder, dt);
@@ -3988,6 +5220,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ...aliveMonsters().filter((m) => m.roomId === room.id),
       ];
       pushEvent('hazard_vent', `The hazard vent in ${room.name} erupts!`, room.id);
+      seedTerrainInRoom(room, 'fire', 1);
       if (victims.length === 0) continue;
       const dmg = 4 + Math.floor(rng() * 4);
       log(
@@ -4073,10 +5306,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         }
         gainMonsterXp(monster, xpForSurvival(1));
       }
+      terrainBeat();
       systemsBeat();
     }
 
     guildTimers();
+    possessionBeat();
     inspectorStep();
     claimContestedRooms();
     refreshRoomLocks();
@@ -4130,6 +5365,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     room.harvestReadyAt = state.time + 60;
     state.mana += y.mana;
     state.dp += y.dp;
+    feedAvatarRoom(room, 3);
     const message =
       `Harvested ${room.name}: ${y.what}` +
       `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} DP` : ''}. It will regrow in 60s.`;
@@ -4546,9 +5782,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         partyName: drop.partyName,
         partyThreat: drop.partyThreat,
         partyStrength: drop.partyStrength,
+        letterSubject: drop.letterSubject,
+        letterBody: drop.letterBody,
       });
     }
     addMemoryTag(state, 'lore_collected');
+    evaluateDeeds();
     const message =
       `Read ${drop.name}: "${drop.plotTitle}" — carried by ${drop.partyName} ` +
       `(threat ${drop.partyThreat}, strength ${drop.partyStrength}). ${drop.plotText}`;
@@ -4564,6 +5803,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const engine: GameEngine = {
     getState: () => {
       refreshRoomLocks();
+      refreshPossessionAvailability();
       return clone(state);
     },
 
@@ -4633,6 +5873,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         .filter((m) => m.alive && m.faction === 'dungeon')
         .sort((a, b) => (b.hunger ?? 0) - (a.hunger ?? 0))[0];
       if (hungry) hungry.hunger = Math.max(0, (hungry.hunger ?? 0) - feedValue('absorb'));
+      feedAvatar(biomeForElement(item.id), 3);
       markTutorialStation('absorb');
       notify();
       return ok(
@@ -4726,6 +5967,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         shapeId: placement.shapeId ?? '',
       });
       accrueResonanceAction('loose_rocks', 0.7);
+      feedAvatarRoom(room, 8);
       markTutorialStation('dig');
       notify();
       return { ok: true, message, roomId: room.id, hint, footprint, shapeId, manaCost, dpCost };
@@ -4819,6 +6061,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       log(state, message, 'build');
       pushEvent('trap_placed', message, room.id);
       accrueResonanceAction('rusty_hinges', 0.7);
+      feedAvatarRoom(room, 3);
       markTutorialStation('trap');
       notify();
       return ok(message);
@@ -4879,6 +6122,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         `shaping the ${option.name.toLowerCase()}`,
       );
       gainAffinity(state, option.affinity, Math.ceil(option.affinityGain / 2));
+      feedAvatarRoom(room, 6);
       const message = `${oldName} is repurposed into ${room.name}.`;
       log(state, message, 'build');
       pushEvent('room_repurposed', message, room.id);
@@ -4980,6 +6224,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
       gainAffinity(state, option.affinity, option.affinityGain);
       if (option.affinity !== 'Dungeon_Ecology') gainAffinity(state, 'Dungeon_Ecology', 2);
+      feedAvatarRoom(room, 4);
       log(
         state,
         `${name} the ${option.name} is born in ${room.name}. It ${monster.quirk}.`,
@@ -5191,6 +6436,25 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         registerBreach('no_desecration', `undeath was woven into ${result.name}.`);
       }
       pushEvent('combination', `${result.name} is created in ${room.name}.`, room.id);
+      for (const elementId of elementIds) feedAvatar(biomeForElement(elementId), 4);
+      // Alchemy seeds terrain: fire/water/ice/oil/spore elements leave
+      // their substance on the room floor.
+      const comboHaystack = `${elementIds.join(' ')} ${result.tags.join(' ')}`.toLowerCase();
+      const terrainKind: TerrainKind | null = /torch_flame|flame|fire|ember/.test(comboHaystack)
+        ? 'fire'
+        : /holy_water|water/.test(comboHaystack)
+          ? 'water'
+          : /ice|frost/.test(comboHaystack)
+            ? 'ice'
+            : /oil/.test(comboHaystack)
+              ? 'oil'
+              : /spore|fungal/.test(comboHaystack)
+                ? 'spores'
+                : null;
+      if (terrainKind) {
+        seedTerrainInRoom(room, terrainKind, 1);
+        log(state, `The combination leaves ${terrainKind} on the floor of ${room.name}.`, 'event');
+      }
 
       let backfireNote = '';
       if (rng() * 100 > result.stability) {
@@ -5454,6 +6718,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             );
           }
           monster.command = next;
+          feedAvatarRoom(roomById(monster.roomId), 2);
           if (next === 'guard') monster.homeRoomId = monster.roomId;
           const message =
             next === 'guard'
@@ -5485,6 +6750,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             pushEvent('whisper', message, intruder.roomId);
             log(state, message, 'narrative');
             accrueResonanceAction('watching_adventurers', 0.8);
+            feedAvatar('shadow', 2);
             return finish(ok(message));
           }
           if (verb === 'mark') {
@@ -5533,6 +6799,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             return finish(ok(message));
           }
           if (verb === 'bargain' || verb === 'bribe' || verb === 'trade') {
+            // Bargaining with the nemesis can convert them when gated.
+            if (intruder.isNemesis) {
+              const converted = engine.convertNemesis();
+              if (converted.ok) return finish(converted);
+            }
             if (intruder.isInspector) {
               return finish(
                 ok(
@@ -5683,6 +6954,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           pushEvent('core_pulse', message, coreRoom.id);
           log(state, message, 'event');
           accrueResonanceAction('core_chamber', 1.2);
+          feedAvatar('arcane', 3);
           return finish(ok(message));
         }
 
@@ -5790,6 +7062,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     loadState(loaded) {
       state = clone(loaded);
+      ensureIntegrationSlices();
       // Reseed deterministically from the save: same seed + sim time
       // reproduces the same future rolls on every load (documented).
       rng = createRng(state.seed + Math.floor(state.time));
@@ -5811,6 +7084,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           : 'none';
       inspectorDeliverAt = state.time + 5;
       buildOrderCounter = Math.max(0, ...state.rooms.map((r) => r.builtOrder ?? 0));
+      festivalPostponements = 0;
+      bossAbilityCooldownUntil = 0;
+      lastCalendarKey = '';
+      refreshPossessionAvailability();
       pushEvent('save_loaded', 'The dungeon remembers. Continue.', state.coreRoomId);
       log(state, 'The dungeon remembers. (Save loaded.)', 'system');
       notify();
@@ -5838,6 +7115,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           state.seed + Math.floor(state.time),
         );
         if (outcome.accepted) {
+          state.deedStats.bribes += 1;
           state.dp -= offered;
           // The problem vanishes: warnings cleared, enforcement called off.
           state.guild.warnings = [];
@@ -5870,6 +7148,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         );
       }
       state.guild.lastImpressAt = state.time;
+      state.deedStats.impresses += 1;
       const outcome = impressOutcome({
         rep: state.reputation,
         bossRoomImposing: state.rooms.some((r) => r.isBossRoom),
@@ -5897,6 +7176,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       contract.status = 'active';
       const message = `Contract accepted: ${contract.title} — ${contract.description} Reward ${contract.rewardDp} DP.`;
       pushEvent('contract_accepted', message, ENTRANCE_ROOM_ID, { contractId });
+      postVillageNotice(`Contract accepted: ${contract.title}. The dungeon signed. In ink.`);
       log(state, message, 'system');
       notify();
       return ok(message);
@@ -5989,6 +7269,605 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return ok(message);
     },
 
+    setPlayerPresent(present) {
+      state.playerPresent = Boolean(present);
+      refreshPossessionAvailability();
+    },
+
+    startBossPossession() {
+      const { boss, room, intruders } = bossRoomContext();
+      const reason = possessionBlockReason({
+        bossAlive: Boolean(boss),
+        intrudersInBossRoom: intruders.map((i) => i.id),
+        playerPresent: state.playerPresent,
+        now: state.time,
+        declinedUntil: state.possession.declinedUntil,
+        alreadyActive: state.possession.active,
+      });
+      if (reason || !boss || !room) return fail(reason ?? 'No boss to possess.');
+      state.possession = startPossession(state.possession, {
+        bossMonsterId: boss.id,
+        roomId: room.id,
+        intruderIds: intruders.map((i) => i.id),
+        now: state.time,
+      });
+      bossAbilityCooldownUntil = 0;
+      for (const intruder of intruders) {
+        intruder.path = [];
+        intruder.fear = clamp(intruder.fear + 15, 0, 100);
+      }
+      const message =
+        `The Core wears ${boss.name}. The doors of ${room.name} lock behind ` +
+        `${intruders.length} intruder(s) — nobody leaves until the boss or the party is dead.`;
+      pushEvent('possession_started', message, room.id, { bossMonsterId: boss.id });
+      log(state, message, 'event');
+      feedAvatarRoom(room, 4);
+      notify();
+      return ok(message);
+    },
+
+    declineBossPossession() {
+      state.possession = declinePossession(state.possession, state.time);
+      refreshPossessionAvailability();
+      const message = 'The Core waves the fight off; the boss has it for now.';
+      log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
+    releaseBossPossession() {
+      if (!state.possession.active) return fail('No possession to release.');
+      endPossessionWith('released');
+      notify();
+      return ok('The Core releases the boss to its own instincts.');
+    },
+
+    bossInput(input, dtSeconds) {
+      if (!state.possession.active) return fail('No boss is possessed right now.');
+      const boss = state.monsters.find((m) => m.id === state.possession.bossMonsterId && m.alive);
+      if (!boss) {
+        endPossessionWith('boss_dead');
+        return fail('The possessed boss is dead.');
+      }
+      const dt = clamp(Number.isFinite(dtSeconds) ? dtSeconds : 0, 0, 1);
+      state.possession = touchPossession(state.possession, state.time, input);
+      const theme = boss.bossTheme ?? roomById(boss.homeRoomId)?.bossTheme ?? 'generic';
+      const control = resolveBossControl(input, theme, { dt: dt * GRID_PER_METRE * 6 });
+      // resolveBossControl speed is world units; scale displacement to grid.
+      const dx = control.dx * GRID_PER_METRE;
+      const dz = control.dz * GRID_PER_METRE;
+      const room = roomById(state.possession.roomId ?? boss.homeRoomId);
+      if (room && (dx !== 0 || dz !== 0)) {
+        const candidate = { x: boss.pos.x + dx, z: boss.pos.z + dz };
+        const entered = roomAtPos(candidate, boss.floor);
+        // The possessed boss stays in its boss room (lock-in is mutual).
+        if (entered?.id === room.id) boss.pos = candidate;
+        if (control.facing !== null) boss.heading = Math.atan2(-control.vx, -control.vz);
+      }
+      let message = '';
+      const locked = aliveIntruders().filter((i) =>
+        state.possession.lockedIntruderIds.includes(i.id),
+      );
+      const nearest = locked.sort(
+        (a, b) =>
+          Math.hypot(a.pos.x - boss.pos.x, a.pos.z - boss.pos.z) -
+          Math.hypot(b.pos.x - boss.pos.x, b.pos.z - boss.pos.z),
+      )[0];
+      if (control.attack && boss.attackCooldown <= 0) {
+        boss.attackCooldown = control.attack.cooldown;
+        if (
+          nearest &&
+          Math.hypot(nearest.pos.x - boss.pos.x, nearest.pos.z - boss.pos.z) <=
+            Math.max(0.8, control.attack.range * GRID_PER_METRE + 0.4)
+        ) {
+          message = `${boss.name} strikes ${nearest.name} for ${control.attack.damage}!`;
+          log(state, message, 'combat');
+          damageIntruder(nearest, control.attack.damage, `slain by ${boss.name}`, boss);
+        } else {
+          message = `${boss.name} swings at empty air. The room shakes anyway.`;
+        }
+      }
+      if (control.ability && state.time >= bossAbilityCooldownUntil) {
+        const ability = control.ability;
+        bossAbilityCooldownUntil = state.time + ability.cooldown;
+        message = `${boss.name}: ${ability.label}! ${ability.blurb}`;
+        log(state, message, 'combat');
+        pushEvent('boss_ability', message, boss.roomId, { abilityId: ability.id });
+        const radius = Math.max(0.9, ability.radius * GRID_PER_METRE + 0.4);
+        if (ability.damage > 0) {
+          for (const target of [...locked]) {
+            if (
+              target.alive &&
+              Math.hypot(target.pos.x - boss.pos.x, target.pos.z - boss.pos.z) <= radius
+            ) {
+              damageIntruder(target, ability.damage, ability.label.toLowerCase(), boss);
+            }
+          }
+        }
+        if (ability.heal > 0) boss.hp = Math.min(boss.maxHp, boss.hp + ability.heal);
+        if (ability.terrainHint && room) {
+          const kind: TerrainKind =
+            ability.terrainHint === 'ignite'
+              ? 'fire'
+              : ability.terrainHint === 'freeze'
+                ? 'ice'
+                : ability.terrainHint === 'spores'
+                  ? 'spores'
+                  : 'rubble';
+          seedTerrainInRoom(room, kind, 2, {
+            x: Math.round(boss.pos.x),
+            z: Math.round(boss.pos.z),
+          });
+          message += ` The floor becomes ${kind}.`;
+        }
+        if (ability.movementHint === 'charge' && nearest) {
+          moveToward(boss, nearest.pos, 0.8);
+        } else if (ability.movementHint === 'blink' && room) {
+          boss.pos = { x: room.x, z: room.z };
+        }
+      }
+      possessionBeat();
+      notify();
+      return ok(message || `${boss.name} looms, waiting for your hand.`);
+    },
+
+    convertNemesis() {
+      const nemesis = state.nemesis;
+      if (!nemesis) return fail('There is no active nemesis to convert.');
+      if (nemesis.status !== 'active') {
+        return fail('There is no active nemesis to convert.');
+      }
+      const body = aliveIntruders().find((i) => i.isNemesis);
+      const lowHp = body ? body.hp <= body.maxHp * 0.35 : false;
+      const respected = state.reputation >= 40;
+      if (!body) return fail(`${nemesis.name} is not in the dungeon to bargain with.`);
+      if (!lowHp && !respected) {
+        return fail(
+          `${nemesis.name} will not listen yet: wound them below 35% HP, or earn reputation 40+ first ` +
+            `(now ${state.reputation}).`,
+        );
+      }
+      body.alive = false;
+      body.path = [];
+      body.goal = 'explore';
+      if (body.isEnforcement) {
+        state.guild.enforcementActive = aliveIntruders().some((i) => i.isEnforcement);
+      }
+      resolveNemesisOutcome('converted');
+      gainReputation('spared_party');
+      feedAvatar('shadow', 4);
+      notify();
+      return ok(
+        `${nemesis.name} ${nemesis.title} lays down their weapon and stays. The dungeon gains a keeper.`,
+      );
+    },
+
+    setActiveTitle(titleId) {
+      if (!setTitleActive(state.titles, titleId)) {
+        return fail(`Title not earned yet: ${titleId}.`);
+      }
+      const def = titleById(titleId);
+      const message = `The dungeon wears its name: ${def?.epithet ?? titleId}.`;
+      postVillageNotice(`Notice: address the dungeon as ${def?.epithet ?? titleId} now.`);
+      log(state, message, 'narrative');
+      notify();
+      return ok(message);
+    },
+
+    startAdventurerRun(classId) {
+      if (state.gameOver) return fail('The game is over.');
+      const adv = rollAdventurer(rng, state.village.name);
+      if (classId && ADVENTURER_CLASS_IDS.includes(classId)) {
+        adv.classId = classId;
+        const stats = statsForClass(classId, adv.level, adv.gearTier);
+        adv.hp = stats.maxHp;
+        adv.maxHp = stats.maxHp;
+      }
+      state.playerAdventurer = adv;
+      state.mode = 'adventurer';
+      state.adventurerRun = {
+        active: true,
+        startedAt: state.time,
+        attackCooldownUntil: 0,
+        abilityCooldownUntil: 0,
+        shield: 0,
+        shieldUntil: 0,
+        aiNextAt: state.time + 8,
+        outcome: 'active',
+        dungeonName: state.adventurerRun?.dungeonName ?? null,
+      };
+      state.adventurerMeta = recordRaidStart(state.adventurerMeta);
+      placeAdventurerAtEntrance();
+      const message =
+        `${adv.name} the ${adv.classId} walks down from ${state.village.name} to raid the dungeon. ` +
+        'The AI core is awake. Reach the core and strike it.';
+      pushEvent('adventurer_run_started', message, ENTRANCE_ROOM_ID, { classId: adv.classId });
+      log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
+    adventurerInput(input, dtSeconds) {
+      const adv = state.playerAdventurer;
+      const run = state.adventurerRun;
+      if (state.mode !== 'adventurer' || !adv || !run?.active) {
+        return fail('No adventurer run is active. Start one first.');
+      }
+      if (!adv.alive) return fail(`${adv.name} is dead; a successor is already walking in.`);
+      const beforeRoomId = adv.roomId;
+      const pos = { x: adv.x, z: adv.z };
+      const result = adventurerCombatStep({
+        name: adv.name,
+        classId: adv.classId,
+        level: adv.level,
+        gearTier: adv.gearTier,
+        pos,
+        floor: adv.floor,
+        roomId: adv.roomId,
+        input,
+        dt: dtSeconds,
+        attackReadyAt: run.attackCooldownUntil,
+        abilityReadyAt: run.abilityCooldownUntil,
+        onKill: () => {
+          adv.kills += 1;
+          adv.gold += 3 + Math.floor(rng() * 6);
+        },
+        onHealSelf: (amount) => {
+          adv.hp = Math.min(adv.maxHp, adv.hp + amount);
+        },
+        onShield: (amount, duration) => {
+          run.shield = amount;
+          run.shieldUntil = state.time + duration;
+        },
+        isPlayer: true,
+      });
+      run.attackCooldownUntil = result.attackReadyAt;
+      run.abilityCooldownUntil = result.abilityReadyAt;
+      adv.x = pos.x;
+      adv.z = pos.z;
+      // Room/floor tracking, stair crossing at shared anchors.
+      let room = roomAtPos(pos, adv.floor);
+      if (room?.stairToFloor !== undefined && input.interact) {
+        const landing = state.rooms.find(
+          (r) => r.floor === room!.stairToFloor && r.x === room!.x && r.z === room!.z,
+        );
+        if (landing) {
+          adv.floor = landing.floor;
+          room = landing;
+          log(state, `${adv.name} takes the stair to floor ${landing.floor + 1}.`, 'event');
+        }
+      }
+      if (room && room.id !== beforeRoomId) {
+        adv.roomId = room.id;
+        adv.floor = room.floor;
+        state.adventurerMeta.bestDepth = Math.max(state.adventurerMeta.bestDepth, adv.floor);
+        log(state, `${adv.name} enters ${room.name}.`, 'event');
+        bodyEnterRoomTrap(room, (dmg, cause) => damagePlayerAdventurer(dmg, cause));
+      } else if (room) {
+        adv.roomId = room.id;
+      }
+      notify();
+      return ok(result.message || `${adv.name} moves through the dark.`);
+    },
+
+    respawnAdventurer() {
+      const prev = state.playerAdventurer;
+      if (!prev) return engine.startAdventurerRun();
+      state.playerAdventurer = rollRespawn(prev, rng, state.village.name);
+      state.mode = 'adventurer';
+      state.adventurerRun = {
+        active: true,
+        startedAt: state.time,
+        attackCooldownUntil: 0,
+        abilityCooldownUntil: 0,
+        shield: 0,
+        shieldUntil: 0,
+        aiNextAt: state.time + 8,
+        outcome: 'active',
+        dungeonName: state.adventurerRun?.dungeonName ?? null,
+      };
+      state.adventurerMeta = recordRaidStart(state.adventurerMeta);
+      placeAdventurerAtEntrance();
+      const message = `${state.playerAdventurer.name} the ${state.playerAdventurer.classId} arrives from ${state.village.name}.`;
+      pushEvent('adventurer_respawned', message, ENTRANCE_ROOM_ID);
+      log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
+    returnToDungeon() {
+      if (state.mode !== 'adventurer') return ok('Already the Core.');
+      const adv = state.playerAdventurer;
+      state.mode = 'dungeon';
+      if (state.adventurerRun) {
+        state.adventurerRun.active = false;
+        if (state.adventurerRun.outcome === 'active') state.adventurerRun.outcome = null;
+      }
+      const message = adv
+        ? `${adv.name} slips back to the village. The Core resumes its watch.`
+        : 'The Core resumes its watch.';
+      log(state, message, 'event');
+      notify();
+      return ok(message);
+    },
+
+    addGuestAdventurer(guestId, name, classId) {
+      const cleanId = guestId?.trim();
+      if (!cleanId) return fail('Guest needs an id.');
+      const chosen: AdventurerClassId =
+        classId && ADVENTURER_CLASS_IDS.includes(classId) ? classId : 'fighter';
+      const stats = statsForClass(chosen, Math.max(1, state.dungeonLevel), 0);
+      const existing = state.guestAdventurers.find((g) => g.guestId === cleanId);
+      if (existing) {
+        const body = state.intruders.find((i) => i.id === existing.intruderId);
+        if (body?.alive) return ok(`${existing.name} is already in the dungeon.`);
+        // Rejoin after death: fresh body at the entrance.
+        state.intruders = state.intruders.filter((i) => i.id !== existing.intruderId);
+        state.guestAdventurers = state.guestAdventurers.filter((g) => g.guestId !== cleanId);
+      }
+      const body = makeIntruder({
+        name: name?.trim() || `Guest ${cleanId}`,
+        role: `Guest ${chosen}`,
+        partyId: `guest_${cleanId}`,
+        characterId: `guest_${cleanId}`,
+        hp: stats.maxHp,
+        fear: 5,
+        greed: 20,
+        goal: 'core',
+      });
+      body.isGuest = true;
+      body.guestId = cleanId;
+      body.guestClassId = chosen;
+      body.origin = 'guest';
+      body.partyName = 'Visiting Adventurers';
+      body.partyRole =
+        chosen === 'tank'
+          ? 'tank'
+          : chosen === 'mage'
+            ? 'mage'
+            : chosen === 'healer'
+              ? 'healer'
+              : chosen === 'rogue'
+                ? 'rogue'
+                : 'fighter';
+      body.pos = entrancePos();
+      state.intruders.push(body);
+      state.guestAdventurers.push({
+        guestId: cleanId,
+        name: body.name,
+        classId: chosen,
+        intruderId: body.id,
+        attackCooldownUntil: 0,
+        abilityCooldownUntil: 0,
+        shield: 0,
+        shieldUntil: 0,
+      });
+      const message = `${body.name} (${chosen}) joins as a guest adventurer from ${state.village.name}.`;
+      pushEvent('guest_joined', message, ENTRANCE_ROOM_ID, { guestId: cleanId });
+      log(state, message, 'event');
+      refreshRoomLocks();
+      notify();
+      return ok(message);
+    },
+
+    guestInput(guestId, input, dtSeconds) {
+      const guest = state.guestAdventurers.find((g) => g.guestId === guestId);
+      if (!guest) return fail(`No guest adventurer: ${guestId}.`);
+      const body = state.intruders.find((i) => i.id === guest.intruderId);
+      if (!body?.alive) return fail(`${guest.name} is down; rejoin to respawn.`);
+      const beforeRoomId = body.roomId;
+      const result = adventurerCombatStep({
+        name: body.name,
+        classId: guest.classId,
+        level: Math.max(1, state.dungeonLevel),
+        gearTier: 0,
+        pos: body.pos,
+        floor: body.floor,
+        roomId: body.roomId,
+        input,
+        dt: dtSeconds,
+        attackReadyAt: guest.attackCooldownUntil,
+        abilityReadyAt: guest.abilityCooldownUntil,
+        onKill: () => undefined,
+        onHealSelf: (amount) => {
+          body.hp = Math.min(body.maxHp, body.hp + amount);
+        },
+        onShield: (amount, duration) => {
+          guest.shield = amount;
+          guest.shieldUntil = state.time + duration;
+        },
+        isPlayer: false,
+      });
+      guest.attackCooldownUntil = result.attackReadyAt;
+      guest.abilityCooldownUntil = result.abilityReadyAt;
+      let room = roomAtPos(body.pos, body.floor);
+      if (room?.stairToFloor !== undefined && input.interact) {
+        const landing = state.rooms.find(
+          (r) => r.floor === room!.stairToFloor && r.x === room!.x && r.z === room!.z,
+        );
+        if (landing) {
+          body.floor = landing.floor;
+          room = landing;
+        }
+      }
+      if (room && room.id !== beforeRoomId) {
+        body.roomId = room.id;
+        body.floor = room.floor;
+        log(state, `${body.name} enters ${room.name}.`, 'event');
+        bodyEnterRoomTrap(room, (dmg, cause) => damageGuestIntruder(body, dmg, cause));
+        refreshRoomLocks();
+      } else if (room) {
+        body.roomId = room.id;
+      }
+      notify();
+      return ok(result.message || `${body.name} moves through the dark.`);
+    },
+
+    removeGuest(guestId) {
+      const guest = state.guestAdventurers.find((g) => g.guestId === guestId);
+      if (!guest) return fail(`No guest adventurer: ${guestId}.`);
+      state.guestAdventurers = state.guestAdventurers.filter((g) => g.guestId !== guestId);
+      state.intruders = state.intruders.filter((i) => i.id !== guest.intruderId);
+      const message = `${guest.name} leaves the dungeon (guest removed).`;
+      pushEvent('guest_left', message, ENTRANCE_ROOM_ID, { guestId });
+      log(state, message, 'event');
+      refreshRoomLocks();
+      notify();
+      return ok(message);
+    },
+
+    exportSharedDungeon(name) {
+      return sharedDungeonFromState(state, name);
+    },
+
+    loadSharedDungeon(shared: SharedDungeon) {
+      if (!shared || !Array.isArray(shared.rooms) || shared.rooms.length === 0) {
+        return fail('That shared dungeon has no rooms.');
+      }
+      // Build a raid state: shared rooms/monsters/traps/core, fresh
+      // village/avatar/terrain, titles+meta carried (legacy).
+      const titles = clone(state.titles);
+      const meta = clone(state.adventurerMeta);
+      const mode = state.aiMode;
+      const fresh = initialState(shared.seed || 1337);
+      fresh.aiMode = mode;
+      fresh.titles = titles;
+      fresh.adventurerMeta = meta;
+      fresh.dungeonLevel = Math.max(1, shared.dungeonLevel || 1);
+      fresh.manaSpentTotal =
+        (fresh.dungeonLevel - 1) * MANA_PER_DUNGEON_LEVEL + DISCOVERY_MANA_GATE;
+      fresh.dungeonDiscovered = true;
+      fresh.reputation = clamp(shared.reputation || 0, -100, 100);
+      fresh.guild.standing = fresh.reputation;
+      fresh.discoveredElements = [...(shared.discoveredElements ?? [])];
+      fresh.rooms = shared.rooms.map((sharedRoom, index) => {
+        const isEntrance = sharedRoom.kind === 'entrance';
+        const isCore = index === shared.coreRoomIndex;
+        return {
+          id: isEntrance ? ENTRANCE_ROOM_ID : isCore ? CORE_ROOM_ID : `room_shared_${index}`,
+          kind: sharedRoom.kind,
+          name: isCore
+            ? 'Core Chamber'
+            : isEntrance
+              ? 'Dungeon Entrance'
+              : sharedRoom.kind.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          x: sharedRoom.x,
+          z: sharedRoom.z,
+          floor: sharedRoom.floor,
+          cells: sharedRoom.cells.map((c) => ({ ...c })),
+          level: 1,
+          tags: [sharedRoom.kind],
+          locked: isEntrance,
+          status: 'ready' as const,
+          buildRemaining: 0,
+          buildTotal: 0,
+          traps: clamp(sharedRoom.traps || 0, 0, 3),
+          trapCooldownUntil: 0,
+          effectCooldownUntil: 0,
+          discovery: null,
+          contested: false,
+          isBossRoom: sharedRoom.isBossRoom,
+          bossTheme: sharedRoom.bossTheme,
+          stairToFloor: sharedRoom.stairToFloor,
+          builtOrder: index,
+        };
+      });
+      if (!fresh.rooms.some((r) => r.id === ENTRANCE_ROOM_ID)) {
+        fresh.rooms.unshift({
+          ...fresh.rooms[0],
+          id: ENTRANCE_ROOM_ID,
+          kind: 'entrance',
+          name: 'Dungeon Entrance',
+          locked: true,
+        });
+      }
+      const coreRoom = fresh.rooms[shared.coreRoomIndex] ?? fresh.rooms[fresh.rooms.length - 1];
+      fresh.coreRoomId = coreRoom.id;
+      fresh.coreMaxHp = 100 + fresh.dungeonLevel * 25;
+      fresh.coreHp = fresh.coreMaxHp;
+      fresh.floorsUnlocked = Math.max(0, ...fresh.rooms.map((r) => r.floor));
+      fresh.bossGate = {
+        nextFloor: fresh.floorsUnlocked + 1,
+        required: false,
+        bossRoomId: fresh.rooms.find((r) => r.isBossRoom)?.id ?? null,
+        bossName: null,
+        bossTheme: fresh.rooms.find((r) => r.isBossRoom)?.bossTheme ?? null,
+      };
+      fresh.monsters = (shared.monsters ?? [])
+        .filter((m) => fresh.rooms[m.roomIndex])
+        .map((sharedMonster, index) => {
+          const room = fresh.rooms[sharedMonster.roomIndex];
+          const level = Math.max(1, sharedMonster.level ?? 1);
+          const hp = Math.round(MONSTER_HP[sharedMonster.species] * (1 + 0.15 * (level - 1)));
+          return {
+            id: `monster_shared_${index}`,
+            species: sharedMonster.species,
+            name: sharedMonster.name || sharedMonster.species,
+            stage: room.isBossRoom ? (2 as const) : (1 as const),
+            boss: Boolean(room.isBossRoom),
+            hp,
+            maxHp: hp,
+            loyalty: 80,
+            fear: 10,
+            quirk: 'guards a borrowed dungeon',
+            deeds: 0,
+            roomId: room.id,
+            floor: room.floor,
+            isFloorBoss: Boolean(room.isBossRoom),
+            bossTheme: room.bossTheme,
+            alive: true,
+            faction: 'dungeon' as const,
+            homeRoomId: room.id,
+            pos: { x: room.x, z: room.z },
+            heading: 0,
+            attackCooldown: 0,
+            command: 'guard' as const,
+            xp: 0,
+            level,
+            hunger: 20,
+          };
+        });
+      if (fresh.bossGate.bossRoomId) {
+        fresh.bossGate.bossName =
+          fresh.monsters.find((m) => m.homeRoomId === fresh.bossGate.bossRoomId)?.name ?? null;
+      }
+      state = fresh;
+      rng = createRng(state.seed + Math.floor(state.time));
+      stepCount = 0;
+      accumulatorUs = 0;
+      idCounter = 1000;
+      firedAt = new Map();
+      currentStorylet = null;
+      lastArrivalAt = state.time;
+      bossRespawnAt.clear();
+      manipulateCooldownUntil.clear();
+      festivalPostponements = 0;
+      bossAbilityCooldownUntil = 0;
+      lastCalendarKey = '';
+      const message =
+        `Loaded shared dungeon "${shared.name}" (level ${shared.dungeonLevel}, ` +
+        `${fresh.rooms.length} rooms, ${fresh.monsters.length} monsters). Raid it as an adventurer.`;
+      state.adventurerRun = {
+        active: false,
+        startedAt: state.time,
+        attackCooldownUntil: 0,
+        abilityCooldownUntil: 0,
+        shield: 0,
+        shieldUntil: 0,
+        aiNextAt: 0,
+        outcome: null,
+        dungeonName: shared.name,
+      };
+      pushEvent('shared_dungeon_loaded', message, ENTRANCE_ROOM_ID);
+      log(state, message, 'system');
+      notify();
+      return ok(message);
+    },
+
+    loadChallengeDungeon(seed, level) {
+      return engine.loadSharedDungeon(challengeDungeon(seed, level));
+    },
+
     tick(dtSeconds) {
       if (state.paused || state.gameOver) return;
       if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return;
@@ -6012,8 +7891,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     reset(seed, legacy) {
       const mode = state.aiMode;
+      // NG+ legacy: titles/achievements + adventurer meta carry over;
+      // village/avatar/terrain/nemesis/possession start fresh.
+      const carriedTitles = clone(state.titles);
+      const carriedMeta = clone(state.adventurerMeta);
       state = initialState(seed ?? 1337);
       state.aiMode = mode;
+      state.titles = carriedTitles;
+      state.adventurerMeta = carriedMeta;
       rng = createRng(seed ?? 1337);
       firedAt = new Map();
       currentStorylet = null;
@@ -6041,6 +7926,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       inspectorDeliverAt = 0;
       manipulateCooldownUntil.clear();
       bossRespawnAt.clear();
+      festivalPostponements = 0;
+      bossAbilityCooldownUntil = 0;
+      lastCalendarKey = '';
       if (legacy) applyLegacy(state, legacy.trait, legacy.scars);
       notify();
     },

@@ -25,6 +25,10 @@ export interface ComfortSettings {
   /** 0..1 master volume. */
   masterVolume: number;
   muted: boolean;
+  /** VR movement: teleport/blink (comfort default) or smooth sliding. */
+  locomotionMode: 'teleport' | 'smooth';
+  /** Seated play: lowers the eye height (scene applies the drop). */
+  seated: boolean;
 }
 
 export const DEFAULT_SETTINGS: ComfortSettings = {
@@ -36,6 +40,8 @@ export const DEFAULT_SETTINGS: ComfortSettings = {
   reducedFlashing: false,
   masterVolume: 0.8,
   muted: false,
+  locomotionMode: 'teleport',
+  seated: false,
 };
 
 /** Allowed snap-turn steps, in cycle order (0 = smooth). */
@@ -117,6 +123,8 @@ export function normalizeSettings(raw: unknown): ComfortSettings {
       VOLUME_MAX,
     ),
     muted: boolOr(source.muted, DEFAULT_SETTINGS.muted),
+    locomotionMode: source.locomotionMode === 'smooth' ? 'smooth' : 'teleport',
+    seated: boolOr(source.seated, DEFAULT_SETTINGS.seated),
   };
 }
 

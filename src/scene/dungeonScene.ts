@@ -52,6 +52,20 @@
  * dust falls after a shockwave, NPCs glance up at an obsessed ceiling,
  * and mycelial sight leaves glowing footprints through walls. Band
  * transitions arrive as whispered toasts + a soft hum (audio.ts).
+ *
+ * Expansion visuals: the surface village grows on the plateau north of
+ * the entrance (villageScene.ts: buildings by stage, labelled
+ * graveyard, villagers, notice board, day/night + season weather);
+ * the player is embodied as a glowing wisp (wisp.ts, form/trail from
+ * avatar state); rooms carry seeded experimental dressing
+ * (experimental.ts — irregular clusters, hanging growths, glowing
+ * veins, per-biome/floor palettes, still voxel/pixel-art); terrain
+ * cells render as animated voxel clusters (terrainVisuals.ts); a
+ * translucent clear barrier walls the map edge (barrier.ts) and
+ * sealed-door barriers show during boss possession. Parties walk in
+ * from the village path; nemesis/guest/player-adventurer bodies are
+ * distinct; letter drops get a gold envelope. Guest multiplayer
+ * renders the host snapshot via guestView.ts (setGuestMode).
  */
 import {
   AdditiveBlending,
@@ -86,6 +100,7 @@ import {
   VisibilityState,
   type World,
 } from '@iwsdk/core';
+import { CLASSES } from '../game/adventurer.js';
 import { type ComfortSettings, DEFAULT_SETTINGS, normalizeSettings } from '../game/settings.js';
 import { DISCOVERY_MANA_GATE } from '../game/story.js';
 import type {
@@ -96,8 +111,10 @@ import type {
   Room,
   RoomKind,
 } from '../game/types.js';
+import type { SnapshotMessage } from '../net/protocol.js';
 import { ambienceParams, DungeonAmbience, type StingerKind } from './ambience.js';
 import { DungeonAudio } from './audio.js';
+import { BarrierVisual, buildDoorSeals } from './barrier.js';
 import {
   baseFloorOf,
   bossGateOf,
@@ -121,9 +138,12 @@ import {
   type CreatureParts,
   threatAppearance,
 } from './creatures.js';
+import { addExperimentalDressing } from './experimental.js';
+import { GuestView } from './guestView.js';
 import { emissionFactor } from './keymap.js';
 import { makeTextSprite, type TextSprite, truncateText } from './labels.js';
 import { TUTORIAL_STATION_LABELS, TUTORIAL_STATIONS } from './manipulation.js';
+import { computeWorldBounds, VILLAGE_PATH, VILLAGE_Y, type WorldBounds } from './modes.js';
 import {
   attackerColor,
   type MarkerKind,
@@ -140,6 +160,8 @@ import {
   PEOPLE_SCALE,
   ROOM_SCALE,
 } from './scale.js';
+import { TerrainVisuals } from './terrainVisuals.js';
+import { VillageVisuals } from './villageScene.js';
 import {
   colorMaterial,
   disposeObject,
@@ -153,6 +175,7 @@ import {
   voxelCone,
   voxelSphere,
 } from './voxel.js';
+import { WispVisual } from './wisp.js';
 
 const AUTHORED_WALL_HEIGHT = 3; // authored metres; effective 4.5 after ROOM_SCALE (= scale AUTHORED_WALL_HEIGHT)
 const MAX_POINT_LIGHTS = 5; // room lights; the Core light is the 6th
@@ -485,6 +508,23 @@ export class DungeonScene {
   private dustUntil = -1;
   private corePulseUntil = -1;
   private resPrints: Mesh[] = [];
+  /* Expansion visuals. */
+  private readonly village = new VillageVisuals();
+  private readonly terrainVis = new TerrainVisuals();
+  private readonly barrierVis = new BarrierVisual();
+  private readonly wisp = new WispVisual();
+  private readonly guestView = new GuestView();
+  private guestMode = false;
+  private doorSeals: Group | null = null;
+  private doorSealSignature = '';
+  private bounds: WorldBounds = computeWorldBounds([]);
+  private dirLight: DirectionalLight | null = null;
+  private hemiLight: HemisphereLight | null = null;
+  private ambientLight: AmbientLight | null = null;
+  /** Session-driven wisp hover point (cursor/head/controller). */
+  private wispTarget: { x: number; y: number; z: number } | null = null;
+  /** Village walk-ins: creature key -> progress + formation offset. */
+  private readonly walkIns = new Map<string, { t: number; fx: number; fz: number }>();
   private resPrintMat: MeshBasicMaterial | null = null;
   private mycelialActive = false;
   private readonly tmpColor = new Color();
@@ -506,13 +546,22 @@ export class DungeonScene {
     world.scene.fog = new FogExp2('#0b0814', 0.02);
 
     const ambient = new Group();
-    ambient.add(new AmbientLight('#8a93b8', 0.85));
-    ambient.add(new HemisphereLight('#5a6a9c', '#2b2118', 0.9));
+    this.ambientLight = new AmbientLight('#8a93b8', 0.85);
+    ambient.add(this.ambientLight);
+    this.hemiLight = new HemisphereLight('#5a6a9c', '#2b2118', 0.9);
+    ambient.add(this.hemiLight);
     const dir = new DirectionalLight('#ffe0b8', 0.55);
     dir.position.set(3, 8, 2);
     dir.castShadow = false;
+    this.dirLight = dir;
     ambient.add(dir);
     this.staticEntities.push(world.createTransformEntity(ambient));
+    // Expansion visual roots (village, terrain, barrier, wisp, guest).
+    this.staticEntities.push(world.createTransformEntity(this.village.group));
+    this.staticEntities.push(world.createTransformEntity(this.terrainVis.group));
+    this.staticEntities.push(world.createTransformEntity(this.barrierVis.group));
+    this.staticEntities.push(world.createTransformEntity(this.wisp.group));
+    this.staticEntities.push(world.createTransformEntity(this.guestView.group));
 
     this.settings = normalizeSettings(settings ?? DEFAULT_SETTINGS);
     this.buildParticles();
@@ -659,6 +708,71 @@ export class DungeonScene {
   /** Animated Core room centre (world). Controls anchor tablet/stat UI here. */
   get coreRoomAnchor(): { x: number; y: number; z: number } {
     return this.coreAnchor;
+  }
+
+  /** Current world bounds (dungeon + village) for locomotion clamping. */
+  get worldBounds(): WorldBounds {
+    return this.guestMode ? this.guestView.bounds : this.bounds;
+  }
+
+  /** Host wisp world position (for multiplayer snapshots). */
+  get wispPosition(): { x: number; y: number; z: number } {
+    return this.wisp.position;
+  }
+
+  /** Session sets where the wisp hovers (cursor / head / controller). */
+  setWispTarget(target: { x: number; y: number; z: number } | null): void {
+    this.wispTarget = target;
+  }
+
+  /**
+   * Guest multiplayer: hide the local dungeon and render the host
+   * snapshot instead (rooms/monsters/intruders/wisp/terrain/village).
+   * Pass null to return to the local dungeon.
+   */
+  setGuestSnapshot(snapshot: SnapshotMessage | null): void {
+    if (snapshot) {
+      if (!this.guestMode) {
+        this.guestMode = true;
+        this.setLocalVisible(false);
+        this.guestView.group.visible = true;
+      }
+      this.guestView.setLabelScale(this.settings.labelScale);
+      this.guestView.applySnapshot(snapshot);
+    } else if (this.guestMode) {
+      this.guestMode = false;
+      this.guestView.group.visible = false;
+      this.setLocalVisible(true);
+      const state = this.engine.getState();
+      this.prevState = state;
+      this.sync(state, false);
+    }
+  }
+
+  get inGuestMode(): boolean {
+    return this.guestMode;
+  }
+
+  /** Guest's own body position in the snapshot (camera follow). */
+  guestBodyPosition(guestId: string): { x: number; y: number; z: number } | null {
+    return this.guestView.bodyPosition(guestId);
+  }
+
+  private setLocalVisible(visible: boolean): void {
+    for (const room of this.rooms.values()) room.group.visible = visible;
+    for (const c of this.creatures.values()) c.group.visible = visible;
+    for (const item of this.items.values()) item.group.visible = visible;
+    for (const drop of this.drops.values()) drop.group.visible = visible;
+    for (const marker of this.markers.values()) marker.group.visible = visible && this.overviewOn;
+    this.village.group.visible = visible;
+    this.terrainVis.group.visible = visible;
+    this.barrierVis.group.visible = visible;
+    this.wisp.group.visible = visible;
+    if (this.coreGroup) this.coreGroup.visible = visible;
+    if (this.statusLabel) this.statusLabel.sprite.visible = visible;
+    if (this.narrativeLabel) this.narrativeLabel.sprite.visible = visible;
+    if (this.toastLabel) this.toastLabel.sprite.visible = visible;
+    if (this.doorSeals) this.doorSeals.visible = visible;
   }
   /**
    * Whole-dungeon overview cutaway: ceiling beams clipped, fog thinned,
@@ -865,10 +979,34 @@ export class DungeonScene {
     // notifies), face their heading, chunky bob / hop / wiggle on top.
     // Engine heading 0 faces -z; creature models face +z, hence +PI.
     const moveT = 1 - Math.exp(-dt * 5.5);
-    for (const c of this.creatures.values()) {
+    for (const [creatureKey, c] of this.creatures) {
       const t = time + c.phase;
       const terrified = c.emotionalState === 'terrified';
       const shake = terrified ? Math.sin(time * 34 + c.phase) * 0.02 : 0;
+      const walkIn = this.walkIns.get(creatureKey);
+      if (walkIn) {
+        walkIn.t += dt / 6.5;
+        if (walkIn.t >= 1 || c.targetZ > -6) {
+          this.walkIns.delete(creatureKey);
+        } else {
+          // Along the village path: square -> lanterns -> stair top ->
+          // arch, holding formation offset; blends to sim at the end.
+          const path = VILLAGE_PATH;
+          const seg = Math.min(path.length - 2, Math.floor(walkIn.t * (path.length - 1)));
+          const local = walkIn.t * (path.length - 1) - seg;
+          const a = path[seg];
+          const b = path[seg + 1];
+          const px = a.x + (b.x - a.x) * local + walkIn.fx;
+          const pz = a.z + (b.z - a.z) * local + walkIn.fz;
+          const blend = walkIn.t > 0.82 ? (walkIn.t - 0.82) / 0.18 : 0;
+          c.group.position.x = px + (c.targetX - px) * blend;
+          c.group.position.z = pz + (c.targetZ - pz) * blend;
+          c.baseY = pz < -20.4 ? VILLAGE_Y : groundHeightAt(c.group.position.x, c.group.position.z);
+          c.group.position.y = c.baseY + Math.abs(Math.sin(t * 3.4)) * 0.05;
+          c.group.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+          continue;
+        }
+      }
       c.group.position.x += (c.targetX - c.group.position.x) * moveT;
       c.group.position.z += (c.targetZ - c.group.position.z) * moveT;
       // Feet follow their floor plane (+ entrance stairs on the top
@@ -1004,6 +1142,8 @@ export class DungeonScene {
       for (const marker of this.markers.values()) {
         if (marker.follow === 'core') {
           marker.group.position.set(this.corePos.x, this.coreAnchor.y, this.corePos.z);
+        } else if (marker.follow === 'village') {
+          marker.group.position.set(0, VILLAGE_Y, -35);
         } else if (marker.follow === 'entrance') {
           const entrance = state?.rooms.find((r) => r.kind === 'entrance');
           if (entrance) {
@@ -1035,6 +1175,41 @@ export class DungeonScene {
         const pulse = 1 + Math.sin(time * 4 + marker.group.position.x) * 0.12 * flashDamp;
         marker.group.scale.set(pulse, 1, pulse);
       }
+    }
+
+    // Expansion visuals: village sky/weather/villagers drive the
+    // scene background/fog/light by day phase + season; wisp hovers
+    // at the session target (else above the Core); terrain/barrier
+    // pulse; guest view lerps its snapshot creatures.
+    if (this.guestMode) {
+      this.guestView.update(dt, time, this.settings.reducedFlashing);
+    } else if (state) {
+      const sky = this.village.update(dt, time, state, this.settings);
+      const bg = this.world.scene.background as Color | null;
+      if (bg) bg.lerp(this.tmpColor.set(sky.sky), Math.min(1, dt * 1.2));
+      const fog = this.world.scene.fog as FogExp2 | null;
+      if (fog && !this.overviewOn) {
+        fog.color.lerp(this.tmpColor.set(sky.fog), Math.min(1, dt * 1.2));
+        fog.density += (0.02 - fog.density) * Math.min(1, dt * 2);
+      }
+      const day = sky.sky !== '#10142e'; // night palette sky
+      if (this.dirLight) {
+        this.dirLight.intensity +=
+          ((day ? 0.85 : 0.22) - this.dirLight.intensity) * Math.min(1, dt * 1.5);
+      }
+      if (this.ambientLight) {
+        this.ambientLight.intensity +=
+          ((day ? 1.0 : 0.72) - this.ambientLight.intensity) * Math.min(1, dt * 1.5);
+      }
+      this.terrainVis.update(time, this.settings.reducedFlashing);
+      this.barrierVis.update(time, this.settings.reducedFlashing);
+      const target = this.wispTarget ?? {
+        x: this.corePos.x + Math.sin(time * 0.7) * 0.8,
+        y: this.corePos.y + 0.75,
+        z: this.corePos.z + Math.cos(time * 0.7) * 0.8,
+      };
+      this.wisp.setTarget(target.x, target.y, target.z);
+      this.wisp.update(dt, time, this.settings.reducedFlashing);
     }
 
     // Inventory props: bob, click-to-absorb (desktop), grab-to-Core (VR).
@@ -1084,6 +1259,11 @@ export class DungeonScene {
       }
       entity.dispose({ disposeResources: false });
     }
+    this.village.dispose();
+    this.terrainVis.dispose();
+    this.barrierVis.dispose();
+    this.wisp.dispose();
+    this.guestView.dispose();
     this.statusLabel = null;
     this.narrativeLabel = null;
     this.toastLabel = null;
@@ -1101,6 +1281,10 @@ export class DungeonScene {
   /* ---------------------------------------------------------------- */
 
   private sync(state: GameState, cue: boolean): void {
+    if (this.guestMode) {
+      this.latestState = state;
+      return;
+    }
     this.baseFloor = baseFloorOf(state.rooms);
     // Core follows state.coreRoomId (authoritative; kind fallback),
     // across floors: the anchor Y is the core room's floor plane.
@@ -1153,6 +1337,16 @@ export class DungeonScene {
     if (level !== undefined) this.lastDungeonLevel = level;
     this.syncRooms(state);
     this.syncCreatures(state);
+    // Expansion: village, terrain, barrier bounds, wisp form, seals.
+    this.village.sync(state, this.settings.labelScale);
+    this.terrainVis.sync(state.terrain.cells);
+    const boundCells = state.rooms.flatMap((room) =>
+      roomCells(room).map((cell) => ({ x: cell.x, z: cell.z, floor: roomFloor(room) })),
+    );
+    this.bounds = computeWorldBounds(boundCells);
+    this.barrierVis.sync(this.bounds, this.settings.labelScale);
+    this.wisp.setForm(state.avatar.form, state.avatar.evolutionStage, this.settings.labelScale);
+    this.syncDoorSeals(state);
     this.syncItems(state);
     this.syncDrops(state);
     if (this.overviewOn) this.syncMarkers(state);
@@ -1161,6 +1355,58 @@ export class DungeonScene {
     this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
     this.coreGlowBaseScale = 0.85 + Math.min(0.4, (state.coreLevel - 1) * 0.1);
     this.prevState = state;
+  }
+
+  /** Sealed boss-room doors while a boss is possessed. */
+  private syncDoorSeals(state: GameState): void {
+    const possession = state.possession;
+    const signature = possession?.active && possession.roomId ? `sealed:${possession.roomId}` : '';
+    if (signature === this.doorSealSignature) return;
+    this.doorSealSignature = signature;
+    if (this.doorSeals) {
+      disposeObject(this.doorSeals);
+      const disposers: Array<() => void> = [];
+      this.doorSeals.traverse((obj) => {
+        const dispose = obj.userData.disposeLabel as (() => void) | undefined;
+        if (dispose) disposers.push(dispose);
+      });
+      for (const dispose of disposers) dispose();
+      this.doorSeals.removeFromParent();
+      this.doorSeals = null;
+    }
+    if (!signature || !possession?.roomId) return;
+    const room = state.rooms.find((r) => r.id === possession.roomId);
+    if (!room) return;
+    const floor = roomFloor(room);
+    const occupied = new Map<string, string>();
+    for (const other of state.rooms) {
+      for (const cell of roomCells(other)) {
+        occupied.set(cellKey(cell.x, cell.z, roomFloor(other)), other.id);
+      }
+    }
+    const doors: Array<{ x: number; y: number; z: number; axis: 'x' | 'z' }> = [];
+    const y = floorYOffset(floor, this.baseFloor);
+    for (const cell of roomCells(room)) {
+      const sides: Array<[number, number, 'x' | 'z']> = [
+        [0, -1, 'z'],
+        [0, 1, 'z'],
+        [-1, 0, 'x'],
+        [1, 0, 'x'],
+      ];
+      for (const [dx, dz, axis] of sides) {
+        const owner = occupied.get(cellKey(cell.x + dx, cell.z + dz, floor));
+        if (owner && owner !== room.id) {
+          doors.push({
+            x: (cell.x + dx * 0.5) * CELL_SIZE,
+            y,
+            z: (cell.z + dz * 0.5) * CELL_SIZE,
+            axis,
+          });
+        }
+      }
+    }
+    this.doorSeals = buildDoorSeals(doors);
+    this.staticEntities.push(this.world.createTransformEntity(this.doorSeals));
   }
 
   /** Latest narrative beat as a speech sprite (title + line, truncated). */
@@ -1467,6 +1713,11 @@ export class DungeonScene {
         floorY?: number;
         leaderLabel?: string;
         bossLabel?: string;
+        /** Distinct badge label (nemesis / guest / you) + ring colour. */
+        badgeLabel?: string;
+        badgeColor?: string;
+        /** Walk in from the village path on first appearance. */
+        walkIn?: boolean;
       } = {},
     ): void => {
       seen.add(key);
@@ -1561,6 +1812,33 @@ export class DungeonScene {
           label.sprite.scale.multiplyScalar(1.7);
           group.add(label.sprite);
         }
+        if (extra.badgeLabel) {
+          const ring = voxelBox(
+            colorMaterial(extra.badgeColor ?? '#ffd76b', {
+              basic: true,
+              transparent: true,
+              opacity: 0.6,
+            }),
+            1.15,
+            0.05,
+            1.15,
+            0,
+            0.03,
+            0,
+            Math.PI / 4,
+          );
+          group.add(ring);
+          const label = makeTextSprite(extra.badgeLabel, {
+            lineHeight: 0.16,
+            maxWorldWidth: 2.6,
+            color: '#ffffff',
+            borderColor: extra.badgeColor ?? '#ffd76b',
+            depthTest: false,
+          });
+          label.sprite.position.set(0, authoredTopY + 1.15, 0);
+          label.sprite.scale.multiplyScalar(1.7);
+          group.add(label.sprite);
+        }
         if (extra.inspector || extra.enforcement) {
           const label = makeTextSprite(
             extra.inspector ? '⚖ GUILD INSPECTOR' : '⚔ GUILD ENFORCEMENT',
@@ -1581,6 +1859,12 @@ export class DungeonScene {
         const floorY = extra.floorY ?? 0;
         const spawnY = floorY + (floorY === 0 ? groundHeightAt(targetX, targetZ) : 0);
         group.position.set(targetX, spawnY, targetZ);
+        if (extra.walkIn && floorY === 0 && targetZ < -9) {
+          // Parties come from the village: start at the square and
+          // walk the lantern path down the stairs (update() drives).
+          this.walkIns.set(key, { t: 0, fx: fx * 1.6, fz: fz * 1.6 });
+          group.position.set(VILLAGE_PATH[0].x + fx * 1.6, VILLAGE_Y, VILLAGE_PATH[0].z + fz * 1.6);
+        }
         group.rotation.y = heading + Math.PI;
         const entity = this.world.createTransformEntity(group);
         visual = {
@@ -1680,10 +1964,23 @@ export class DungeonScene {
       }
       const leader = ext.isPartyLeader === true;
       const threat = threatAppearance(ext.threatLevel, { leader });
+      const origin = intruder.origin;
+      const fromVillage =
+        origin === 'village' || origin === 'surface' || origin === 'guild' || origin === 'nemesis';
+      const originSuffix =
+        origin === 'village'
+          ? ' · from the village'
+          : origin === 'guild'
+            ? ' · guild-sent'
+            : origin === 'surface'
+              ? ' · from the surface'
+              : origin === 'dark'
+                ? ' · dark party'
+                : '';
       const floorY = floorYOffset(creatureFloor(ext, state.rooms, this.baseFloor), this.baseFloor);
       place(
         `i:${intruder.id}`,
-        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}|t${threat.band}|${leader ? 'leader' : ''}`,
+        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}|t${threat.band}|${leader ? 'leader' : ''}|${intruder.isNemesis ? 'nemesis' : ''}|${intruder.isGuest ? 'guest' : ''}|${origin ?? ''}`,
         'intruder',
         intruder.role,
         intruder.emotionalState,
@@ -1711,8 +2008,39 @@ export class DungeonScene {
           // Threat pips over the party leader: danger at a glance.
           leaderLabel:
             leader && !inspector
-              ? `⚔ ${ext.partyName ?? intruder.name} ${threatPips(ext.threatLevel)} ${threat.label}`
+              ? `⚔ ${ext.partyName ?? intruder.name} ${threatPips(ext.threatLevel)} ${threat.label}${originSuffix}`
               : undefined,
+          badgeLabel: intruder.isNemesis
+            ? `⚔ NEMESIS ${intruder.name}`
+            : intruder.isGuest
+              ? `🎮 ${intruder.name} (guest)`
+              : intruder.isDarkParty
+                ? `🌑 ${intruder.name}`
+                : undefined,
+          badgeColor: intruder.isNemesis ? '#ff2233' : intruder.isGuest ? '#59ffc0' : '#8a6bff',
+          walkIn: fromVillage && !intruder.isGuest,
+        },
+      );
+    }
+    // The player's own adventurer body (solo raid / shared raid).
+    const adv = state.playerAdventurer;
+    if (adv?.alive && state.mode === 'adventurer') {
+      const classDef = CLASSES[adv.classId];
+      place(
+        `p:${adv.id}`,
+        `player|${adv.classId}|${adv.name}`,
+        'intruder',
+        adv.classId,
+        'wary',
+        adv.maxHp > 0 ? adv.hp / adv.maxHp : 1,
+        { x: adv.x, z: adv.z },
+        0,
+        false,
+        () => buildIntruderMesh(adv.classId, adv.name, { leader: true, threatLevel: 3 }),
+        {
+          floorY: floorYOffset(adv.floor, this.baseFloor),
+          badgeLabel: `⭐ YOU · ${adv.name} the ${classDef?.label ?? adv.classId}`,
+          badgeColor: '#ffd76b',
         },
       );
     }
@@ -1720,6 +2048,7 @@ export class DungeonScene {
       if (!seen.has(key)) {
         this.destroyVisual(visual.entity, visual.group);
         this.creatures.delete(key);
+        this.walkIns.delete(key);
       }
     }
   }
@@ -1802,7 +2131,7 @@ export class DungeonScene {
     const seen = new Set<string>();
     for (const drop of droppedItemsOf(state)) {
       seen.add(drop.id);
-      const signature = `${drop.name}|${drop.plotTitle}|${drop.partyThreat}`;
+      const signature = `${drop.name}|${drop.plotTitle}|${drop.partyThreat}|${drop.letterSubject ?? ''}`;
       let visual = this.drops.get(drop.id);
       if (!visual || visual.signature !== signature) {
         if (visual) this.destroyVisual(visual.entity, visual.group);
@@ -1904,6 +2233,7 @@ export class DungeonScene {
     };
 
     ensure('core', 'core', 'core', markerStyleFor('core').color, '◆ CORE');
+    ensure('village', 'entrance', 'village', '#ffd76b', `🏘 ${state.village.name}`);
     if (state.rooms.some((r) => r.kind === 'entrance')) {
       ensure('entrance', 'entrance', 'entrance', markerStyleFor('entrance').color, '☀ ENTRANCE');
     }
@@ -2614,6 +2944,13 @@ export class DungeonScene {
       ({ earthGroup, earthLabel } = this.addExcavation(room, group, rng));
     } else {
       this.addRoomProps(room, group, rng, wantLight);
+      // Experimental varied dressing: irregular clusters, hanging
+      // growths, glowing veins (seeded, capped, corners/walls only).
+      addExperimentalDressing(
+        room,
+        group,
+        cells.map((cell) => ({ ox: (cell.x - room.x) * 4, oz: (cell.z - room.z) * 4 })),
+      );
       // Extra footprint cells get corner pillars + rubble so big rooms
       // do not read as one dressed cell with empty wings.
       for (const cell of cells) {
@@ -3184,14 +3521,8 @@ export class DungeonScene {
       group.add(voxelBox(mats.rock, s, s * 0.7, s, x, topY + s * 0.3, z, rng()));
     }
 
-    // Daylight backdrop: painted sky plane (fog-exempt so it stays bright).
-    const sky = new Mesh(
-      new PlaneGeometry(19, 9.5),
-      new MeshBasicMaterial({ map: makeSkyTexture(), fog: false }),
-    );
-    sky.material.userData.owned = true;
-    sky.position.set(0, 3.6, -10.6);
-    group.add(sky);
+    // No painted sky plane here anymore: the surface village plateau
+    // and its day/night sky backdrop stand north of the arch.
 
     // Sunlight spill through the mouth + torches flanking the arch inside.
     if (wantLight()) {
@@ -4119,67 +4450,6 @@ export class DungeonScene {
   }
 }
 
-let skyTexture: CanvasTexture | null = null;
-
-/** Painted daylight backdrop for the entrance mouth (cached singleton). */
-function makeSkyTexture(): CanvasTexture {
-  if (skyTexture) return skyTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('2d canvas context unavailable for sky backdrop');
-  const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-  gradient.addColorStop(0, '#3d7ac8');
-  gradient.addColorStop(0.45, '#7db8e8');
-  gradient.addColorStop(0.78, '#cfe8f5');
-  gradient.addColorStop(1, '#fdf3d0');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 512, 256);
-  // Sun with a soft halo, upper right.
-  const sun = ctx.createRadialGradient(392, 62, 6, 392, 62, 90);
-  sun.addColorStop(0, 'rgba(255, 252, 220, 1)');
-  sun.addColorStop(0.25, 'rgba(255, 240, 180, 0.85)');
-  sun.addColorStop(1, 'rgba(255, 240, 180, 0)');
-  ctx.fillStyle = sun;
-  ctx.fillRect(280, 0, 232, 190);
-  ctx.fillStyle = '#fffbe8';
-  ctx.beginPath();
-  ctx.arc(392, 62, 24, 0, Math.PI * 2);
-  ctx.fill();
-  // Chunky pixel clouds.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  const cloud = (x: number, y: number, s: number): void => {
-    ctx.fillRect(x, y, 74 * s, 16 * s);
-    ctx.fillRect(x + 14 * s, y - 12 * s, 44 * s, 14 * s);
-    ctx.fillRect(x + 26 * s, y + 14 * s, 40 * s, 10 * s);
-  };
-  cloud(48, 52, 1);
-  cloud(196, 96, 0.75);
-  cloud(330, 140, 0.6);
-  cloud(96, 150, 0.55);
-  // Distant green hills along the bottom edge.
-  ctx.fillStyle = '#5d9c4a';
-  ctx.beginPath();
-  ctx.moveTo(0, 256);
-  ctx.quadraticCurveTo(110, 196, 250, 232);
-  ctx.quadraticCurveTo(380, 262, 512, 214);
-  ctx.lineTo(512, 256);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#4a843c';
-  ctx.beginPath();
-  ctx.moveTo(0, 256);
-  ctx.quadraticCurveTo(160, 226, 330, 248);
-  ctx.quadraticCurveTo(440, 262, 512, 240);
-  ctx.lineTo(512, 256);
-  ctx.closePath();
-  ctx.fill();
-  skyTexture = new CanvasTexture(canvas);
-  skyTexture.colorSpace = SRGBColorSpace;
-  return skyTexture;
-}
-
 function floorMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material>) {
   switch (kind) {
     case 'entrance':
@@ -4232,6 +4502,58 @@ function wallMaterialFor(kind: RoomKind, mats: Record<VoxelMaterialKey, Material
 /** Glowing letter with wax seal + floating plot badge. */
 function buildDropProp(drop: DroppedItemLike): Group {
   const g = new Group();
+  if (drop.letterSubject) {
+    // Adventurer letter: big gold envelope, red wax seal, LETTER label
+    // — unmistakable next to violet plot drops.
+    const envelope = voxelBox(
+      colorMaterial('#ffd76b', { emissive: '#8a6a2b', emissiveIntensity: 0.7 }),
+      0.85,
+      0.1,
+      0.6,
+      0,
+      0,
+      0,
+      0.3,
+    );
+    envelope.rotation.z = 0.14;
+    g.add(envelope);
+    const flap = voxelBox(colorMaterial('#e8b84d'), 0.7, 0.06, 0.34, 0, 0.07, -0.08, 0.3);
+    flap.rotation.x = 0.35;
+    g.add(flap);
+    g.add(
+      voxelBox(
+        colorMaterial('#c22b3a', { basic: true }),
+        0.2,
+        0.12,
+        0.2,
+        0,
+        0.09,
+        0.05,
+        Math.PI / 4,
+      ),
+    );
+    const ring = voxelBox(
+      colorMaterial('#ffd76b', { basic: true, transparent: true, opacity: 0.55 }),
+      1.1,
+      0.04,
+      1.1,
+      0,
+      -0.5,
+      0,
+      Math.PI / 4,
+    );
+    g.add(ring);
+    const label = makeTextSprite(`✉ LETTER · ${truncateText(drop.letterSubject, 30)}`, {
+      lineHeight: 0.16,
+      maxWorldWidth: 2.6,
+      color: '#ffe9a8',
+      borderColor: 'rgba(255, 215, 107, 0.9)',
+      depthTest: false,
+    });
+    label.sprite.position.set(0, 0.68, 0);
+    g.add(label.sprite);
+    return g;
+  }
   const parchment = colorMaterial('#f0e6cc', {
     emissive: '#8a6a2b',
     emissiveIntensity: 0.55,

@@ -12,15 +12,19 @@
  * (collected plot fragments and uncollected drops), and Story &
  * Guild Rules (chapter, rules once known, kill count, mana gate).
  */
+import { evolutionProgress, wispFormDef } from './avatar';
 import { COMBINE_ELEMENTS } from './catalog';
 import { CHARACTERS } from './data';
 import { DISCOVERY_LABELS } from './delving';
+import { countermeasuresFor as nemesisCountermeasures, nemesisPower, topGrudge } from './nemesis';
 import { reputationLabel } from './reputation';
 import { RESONANCE_BY_ID, RESONANCE_VERBS } from './resonance';
 import type { ComfortSettings } from './settings';
 import { DISCOVERY_MANA_GATE, GUILD_NAME, GUILD_RULES } from './story';
+import { ACHIEVEMENTS, achievementById, activeTitle, TITLES, titleById } from './titles';
 import type { GameState } from './types';
 import { AFFINITIES, AFFINITY_LABELS, AFFINITY_THRESHOLD } from './types';
+import { arrivalProfile, calendarAt, villageStageLabel } from './village';
 
 export interface StatScreenSection {
   heading: string;
@@ -117,7 +121,7 @@ function namesSection(state: GameState): StatScreenSection {
       const room = state.rooms.find((r) => r.id === m.roomId);
       lines.push(
         `    ${m.name} (${m.role}${m.partyRole ? `/${m.partyRole}` : ''}) — ${Math.ceil(m.hp)}/${m.maxHp} HP, ${m.goal}, ` +
-          `in ${room?.name ?? 'the dark'}${m.marked ? ', MARKED' : ''}`,
+          `in ${room?.name ?? 'the dark'}${m.marked ? ', MARKED' : ''}${m.isGuest ? ', GUEST' : ''}${m.isNemesis ? ', NEMESIS' : ''}${m.isDarkParty ? ', DARK PARTY' : ''}${m.origin ? `, from ${m.origin}` : ''}`,
       );
     }
   }
@@ -279,7 +283,7 @@ function loreSection(state: GameState): StatScreenSection {
     for (const drop of drops) {
       const room = state.rooms.find((r) => r.id === drop.roomId);
       lines.push(
-        `  ${drop.name} — "${drop.plotTitle}", in ${room?.name ?? 'the dark'} ` +
+        `  ${drop.name} — "${drop.letterSubject ?? drop.plotTitle}", in ${room?.name ?? 'the dark'} ` +
           `(floor ${drop.floor + 1}), carried by ${drop.partyName} ` +
           `(threat ${drop.partyThreat}, strength ${drop.partyStrength})`,
       );
@@ -289,8 +293,8 @@ function loreSection(state: GameState): StatScreenSection {
     lines.push(`Collected lore (${lore.length}):`);
     for (const entry of lore) {
       lines.push(
-        `  "${entry.title}" — carried by ${entry.partyName} ` +
-          `(threat ${entry.partyThreat}, strength ${entry.partyStrength}): ${entry.text}`,
+        `  "${entry.letterSubject ?? entry.title}" — carried by ${entry.partyName} ` +
+          `(threat ${entry.partyThreat}, strength ${entry.partyStrength}): ${entry.letterBody ?? entry.text}`,
       );
     }
   }
@@ -416,6 +420,176 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   return { heading: 'Guild & Standing', lines };
 }
 
+function villageSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const cal = calendarAt(state.time ?? 0);
+  const profile = arrivalProfile(cal.season, cal.phase);
+  lines.push(`Calendar: day ${cal.day}, ${cal.season}, ${cal.phase}. ${profile.note}`);
+  lines.push(
+    `Arrivals now: tourists x${profile.touristWeight}, parties x${profile.partyWeight}, ` +
+      `dark-party chance ${Math.round(profile.darkPartyChance * 100)}%, festival weight ${profile.festivalWeight}. ` +
+      'Party threat level still equals dungeon level; season only flavours who comes.',
+  );
+  const village = state.village;
+  if (!village) {
+    lines.push('Village: a bare hill, for now.');
+    return { heading: 'Village & Seasons', lines };
+  }
+  lines.push(
+    `${village.name} — ${villageStageLabel(village.stage)} (stage ${village.stage}/6), ` +
+      `~${village.population} souls. Buildings: ${village.buildings.length ? village.buildings.join(', ') : 'none yet'}.`,
+  );
+  if (village.noticeBoard.length > 0) {
+    lines.push('Notice board:');
+    for (const notice of village.noticeBoard.slice(-5)) lines.push(`  ${notice}`);
+  }
+  if (village.graveyard.length > 0) {
+    lines.push(`Graveyard (${village.graveyard.length} stones):`);
+    for (const stone of village.graveyard.slice(-8)) {
+      lines.push(`  ${stone.name} (day ${stone.day}) — ${stone.epitaph}`);
+    }
+  } else {
+    lines.push('Graveyard: empty. The hill is optimistic.');
+  }
+  return { heading: 'Village & Seasons', lines };
+}
+
+function avatarSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const avatar = state.avatar;
+  if (!avatar) {
+    lines.push('Wisp: a plain knot of core-light.');
+    return { heading: 'Wisp Avatar', lines };
+  }
+  const def = wispFormDef(avatar.form);
+  lines.push(
+    `Form: ${avatar.formName} (${def.trailStyle} trail, evolution stage ${avatar.evolutionStage}). ${def.blurb}`,
+  );
+  const top = Object.entries(avatar.interactions)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  lines.push(
+    top.length
+      ? `Biomes learned: ${top.map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')} ` +
+          `(next form progress ${Math.round(evolutionProgress(avatar) * 100)}%).`
+      : 'Biomes learned: none yet. Dig, build, and combine — the wisp is watching what you touch.',
+  );
+  if (state.mode === 'adventurer' && state.playerAdventurer) {
+    const adv = state.playerAdventurer;
+    lines.push(
+      `Adventurer mode: ${adv.name} the ${adv.classId}, ${Math.ceil(adv.hp)}/${adv.maxHp} HP, ` +
+        `${adv.kills} kills, ${adv.gold} gold, floor ${adv.floor + 1}. ` +
+        `Meta: ${state.adventurerMeta?.deaths ?? 0} deaths, ${state.adventurerMeta?.victories ?? 0} victories, ` +
+        `${state.adventurerMeta?.raids ?? 0} raids.`,
+    );
+  }
+  if ((state.guestAdventurers ?? []).length > 0) {
+    lines.push(
+      `Guest adventurers: ${state.guestAdventurers.map((g) => `${g.name} (${g.classId})`).join(', ')}.`,
+    );
+  }
+  if (state.possession?.active) {
+    lines.push('Boss possession: ACTIVE — the party is locked in with you.');
+  } else if (state.possessionAvailable) {
+    lines.push('Boss possession: available — intruders are in the boss room.');
+  }
+  return { heading: 'Wisp Avatar', lines };
+}
+
+function titlesSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const titles = state.titles;
+  const active = titles ? activeTitle(titles) : null;
+  lines.push(
+    active
+      ? `Active title: ${active.epithet} — ${active.blurb}`
+      : 'Active title: none yet. Do something the village can name.',
+  );
+  const earned = titles?.earned ?? [];
+  lines.push(
+    earned.length
+      ? `Titles earned (${earned.length}/${TITLES.length}): ${earned
+          .map((e) => titleById(e.id)?.epithet ?? e.id)
+          .join('; ')}`
+      : `Titles earned: none of ${TITLES.length} yet.`,
+  );
+  const achievements = titles?.achievements ?? [];
+  lines.push(
+    achievements.length
+      ? `Achievements (${achievements.length}/${ACHIEVEMENTS.length}): ${achievements
+          .map((e) => achievementById(e.id)?.name ?? e.id)
+          .join('; ')}`
+      : `Achievements: none of ${ACHIEVEMENTS.length} yet.`,
+  );
+  const deeds = state.deedStats;
+  if (deeds) {
+    lines.push(
+      `Deeds: ${deeds.kills} kills, ${deeds.partyWipes} party wipes, ${deeds.fleeingKills} fleeing kills, ` +
+        `${deeds.fireKills} fire kills, ${deeds.sporeKills} spore kills, ${deeds.bossKills} boss kills, ` +
+        `${deeds.sparedParties} spared, ${deeds.bribes} bribes, ${deeds.impresses} impresses.`,
+    );
+  }
+  return { heading: 'Titles & Achievements', lines };
+}
+
+function nemesisSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const nemesis = state.nemesis;
+  if (!nemesis) {
+    lines.push('No nemesis yet. Let someone flee, and the story may start.');
+    return { heading: 'Nemesis', lines };
+  }
+  const power = nemesisPower(nemesis);
+  const grudge = topGrudge(nemesis);
+  lines.push(
+    `${nemesis.name} ${nemesis.title} — ${nemesis.classId}, level ${nemesis.level}, gear tier ${nemesis.gearTier}, ` +
+      `status ${nemesis.status}. Raids ${nemesis.raids}, escapes ${nemesis.escapes}.`,
+  );
+  lines.push(
+    `Power: ${power.hp} HP, damage ${power.damage.toFixed(1)}, armor ${power.armor}, threat ${power.threat}.`,
+  );
+  lines.push(
+    grudge
+      ? `Top grudge: ${grudge.cause.replace(/_/g, ' ')} x${grudge.count}. ` +
+          `Countermeasures carried: ${nemesisCountermeasures(nemesis).join(', ') || 'none'}.`
+      : 'Grudges: none recorded. Give them a reason.',
+  );
+  lines.push(
+    nemesis.nextRaidAfter === null
+      ? 'Next raid: never. The story is settled.'
+      : `Next raid: after sim time ${Math.round(nemesis.nextRaidAfter)} (now ${Math.round(state.time)}).`,
+  );
+  return { heading: 'Nemesis', lines };
+}
+
+function terrainSection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const cells = state.terrain?.cells ?? [];
+  if (cells.length === 0) {
+    lines.push(
+      'Terrain: clear stone. Fire, water, ice, oil, spores, lava and steam can all be seeded — by mages, combinations, vents, and boss breath.',
+    );
+    return { heading: 'Terrain', lines };
+  }
+  const counts = new Map<string, number>();
+  for (const cell of cells) counts.set(cell.kind, (counts.get(cell.kind) ?? 0) + 1);
+  lines.push(
+    `Active terrain (${cells.length} cells): ${[...counts.entries()]
+      .map(([k, v]) => `${k} x${v}`)
+      .join(', ')}.`,
+  );
+  for (const cell of cells.slice(0, 12)) {
+    const room = state.rooms.find((r) => r.id === cell.roomId);
+    lines.push(
+      `  ${cell.kind} (intensity ${cell.intensity}) in ${room?.name ?? 'the dark'} ` +
+        `at (${cell.x}, ${cell.z}), floor ${cell.floor + 1}${cell.ttl < 0 ? ', persistent' : `, ${Math.ceil(cell.ttl)}s left`}`,
+    );
+  }
+  lines.push('Parties path around fire and lava when another way exists.');
+  return { heading: 'Terrain', lines };
+}
+
 /** Build the read-only pull-up stat screen model from authoritative state. */
 export function buildStatScreen(state: GameState, settings?: ComfortSettings): StatScreen {
   return {
@@ -428,6 +602,11 @@ export function buildStatScreen(state: GameState, settings?: ComfortSettings): S
       loreSection(state),
       storySection(state),
       guildSection(state, settings),
+      villageSection(state),
+      avatarSection(state),
+      titlesSection(state),
+      nemesisSection(state),
+      terrainSection(state),
     ],
   };
 }

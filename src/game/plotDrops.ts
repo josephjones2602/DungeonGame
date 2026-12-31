@@ -13,6 +13,14 @@
 
 export const PLOT_DROP_CHANCE = 0.3;
 
+/**
+ * Share of successful plot drops that arrive as adventurer letters
+ * (addressed using the dungeon's active title / village / nemesis)
+ * instead of a lore fragment. Overall letter chance per eligible
+ * death is PLOT_DROP_CHANCE * LETTER_SHARE_OF_DROPS.
+ */
+export const LETTER_SHARE_OF_DROPS = 0.35;
+
 export interface PlotFragment {
   id: string;
   /** Physical item name lying in the room. */

@@ -1,8 +1,21 @@
+import type {
+  AdventurerClassId,
+  AdventurerInput,
+  AdventurerMeta,
+  PlayerAdventurer,
+} from './adventurer';
+import type { AvatarState } from './avatar';
 import type { EndingId, LegacyTrait } from './endings';
 import type { EventSchedulerState, MerchantOffer } from './events';
+import type { NemesisState } from './nemesis';
 import type { PacingState } from './pacing';
 import type { Countermeasure, GuildMemory, PartyRole } from './partyRoles';
+import type { PossessionState } from './possession';
 import type { GuildContract } from './reputation';
+import type { SharedDungeon } from './share';
+import type { TerrainState } from './terrain';
+import type { DeedStats, TitlesState } from './titles';
+import type { VillageState } from './village';
 
 /**
  * Shared contracts for the Dungeon Core game.
@@ -264,6 +277,21 @@ export interface Intruder {
   countermeasures?: Countermeasure[];
   /** Tourist/pilgrim visitor: harmless, pays tolls, leaves happy. */
   isVisitor?: boolean;
+  /** Where they conceptually came from; scene/net render the approach. */
+  origin?: 'village' | 'surface' | 'guild' | 'guest' | 'nemesis' | 'dark';
+  /** Night/dark party: countermeasure-heavy, grimmer flavour (village.ts). */
+  isDarkParty?: boolean;
+  /**
+   * Arrival-profile threatBias at spawn. Composition/stat flavour only:
+   * threatLevel itself stays exactly the dungeon level (Joseph's rule).
+   */
+  arrivalThreatBias?: number;
+  /** The returning nemesis (nemesis.ts), leading/joining this party. */
+  isNemesis?: boolean;
+  /** Multiplayer guest adventurer, host-authoritative (see guestInput). */
+  isGuest?: boolean;
+  guestId?: string;
+  guestClassId?: AdventurerClassId;
 }
 
 /** A plot fragment dropped by a dead adventurer (30% chance per death). */
@@ -280,6 +308,9 @@ export interface DroppedItem {
   partyThreat: number;
   partyStrength: number;
   collected: boolean;
+  /** Some drops are letters (titles.ts generateLetter): subject/body. */
+  letterSubject?: string;
+  letterBody?: string;
 }
 
 /** Boss gate for the next floor (see GameState.bossGate). */
@@ -299,6 +330,8 @@ export interface LoreEntry {
   partyName: string;
   partyThreat: number;
   partyStrength: number;
+  letterSubject?: string;
+  letterBody?: string;
 }
 
 export interface InventoryItem {
@@ -486,6 +519,34 @@ export interface TutorialState {
   stations: Record<string, boolean>;
 }
 
+/** A multiplayer guest: rendered/fought as a flagged Intruder entry. */
+export interface GuestAdventurer {
+  guestId: string;
+  name: string;
+  classId: AdventurerClassId;
+  /** Intruder entry carrying position/HP for scene + combat. */
+  intruderId: string;
+  attackCooldownUntil: number;
+  abilityCooldownUntil: number;
+  shield: number;
+  shieldUntil: number;
+}
+
+/** Solo adventurer-mode run bookkeeping (playerAdventurer is the body). */
+export interface AdventurerRunState {
+  active: boolean;
+  startedAt: number;
+  attackCooldownUntil: number;
+  abilityCooldownUntil: number;
+  shield: number;
+  shieldUntil: number;
+  /** Next AI-dungeon autopilot verb (trap/monster/terrain), sim time. */
+  aiNextAt: number;
+  outcome: 'active' | 'dead' | 'victory' | null;
+  /** Shared/challenge dungeon name when raiding a loaded dungeon. */
+  dungeonName: string | null;
+}
+
 export interface GameState {
   mana: number;
   dp: number;
@@ -590,6 +651,34 @@ export interface GameState {
   continueAfterEnding: boolean;
   /** New Game+ legacy trait carried into this dungeon, if any. */
   legacy: LegacyTrait | null;
+  /* --- Village/avatar/terrain/titles/nemesis/adventurer systems --- */
+  /** Surface village, graveyard, notice board (village.ts). */
+  village: VillageState;
+  /** Wisp avatar form learned from interactions (avatar.ts). */
+  avatar: AvatarState;
+  /** Elemental terrain cells (terrain.ts). */
+  terrain: TerrainState;
+  /** Earned titles + achievements (titles.ts); carried across NG+. */
+  titles: TitlesState;
+  /** Lifetime deed counters feeding titles/achievements (titles.ts). */
+  deedStats: DeedStats;
+  /** The returning survivor, once one exists (nemesis.ts). */
+  nemesis: NemesisState | null;
+  /** Boss-possession state (possession.ts). */
+  possession: PossessionState;
+  /** Derived: a boss-possession offer is available right now. */
+  possessionAvailable: boolean;
+  /** Scene sets this (setPlayerPresent); gates possession offers. */
+  playerPresent: boolean;
+  /** 'dungeon' = core play; 'adventurer' = solo raid on foot. */
+  mode: 'dungeon' | 'adventurer';
+  /** Solo player adventurer body, null outside adventurer mode. */
+  playerAdventurer: PlayerAdventurer | null;
+  adventurerRun: AdventurerRunState | null;
+  /** Adventurer meta record; carried across NG+ (adventurer.ts). */
+  adventurerMeta: AdventurerMeta;
+  /** Multiplayer guests; bodies live in intruders flagged isGuest. */
+  guestAdventurers: GuestAdventurer[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -915,6 +1004,32 @@ export interface GameEngine {
   guildAction(kind: 'bribe' | 'impress', amount?: number): ActionResult;
   acceptContract(contractId: string): ActionResult;
   merchantBuy(offerId: string): ActionResult;
+  /** Scene presence flag; boss possession is only offered while present. */
+  setPlayerPresent(present: boolean): void;
+  /** Take direct control of the floor boss (intruders locked in). */
+  startBossPossession(): ActionResult;
+  declineBossPossession(): ActionResult;
+  releaseBossPossession(): ActionResult;
+  bossInput(input: AdventurerInput, dtSeconds: number): ActionResult;
+  /** Convert the nemesis via speak/bargain when gated conditions hold. */
+  convertNemesis(): ActionResult;
+  /** Wear an earned title (letters/stat screen use it). */
+  setActiveTitle(titleId: string): ActionResult;
+  /** Solo adventurer mode: raid the current (AI-run) dungeon on foot. */
+  startAdventurerRun(classId?: AdventurerClassId): ActionResult;
+  adventurerInput(input: AdventurerInput, dtSeconds: number): ActionResult;
+  /** Roll a fresh adventurer in the village after death/retirement. */
+  respawnAdventurer(): ActionResult;
+  /** End a solo raid and return to Core play (fled / mode switch). */
+  returnToDungeon(): ActionResult;
+  /** Multiplayer guests (host-authoritative intruder entries). */
+  addGuestAdventurer(guestId: string, name: string, classId?: AdventurerClassId): ActionResult;
+  guestInput(guestId: string, input: AdventurerInput, dtSeconds: number): ActionResult;
+  removeGuest(guestId: string): ActionResult;
+  /** Share/challenge dungeons (share.ts); URL/hash is scene/index work. */
+  exportSharedDungeon(name?: string): SharedDungeon;
+  loadSharedDungeon(shared: SharedDungeon): ActionResult;
+  loadChallengeDungeon(seed: number, level: number): ActionResult;
   /** Advance the continual simulation by dt sim seconds (clamped to 5). */
   tick(dtSeconds: number): void;
   reset(seed?: number, legacy?: { trait: LegacyTrait; scars: Record<string, number> }): void;

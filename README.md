@@ -32,6 +32,19 @@ emission (the brighter the Core glows, the sooner they come, and spending
 mana dims it). Every time you build a new room, **the Core moves to the
 very back room** — watch it migrate, rumble and all.
 
+Above the entrance, a **surface village** grows on the plateau as your
+reputation spreads — campfire and tents, then an inn, guild hall, market,
+shrine, notice board, and watchtower, with a graveyard naming your
+victims, villagers wandering the square, and parties walking in down the
+lantern path. You are embodied as a **glowing wisp** whose form evolves
+with the biomes you touch. You can also flip sides: **raid your own
+dungeon as an adventurer**, raid a **shared/challenge dungeon** from a
+link or seed, **host friends P2P** while they raid you live, **join** a
+friend's dungeon as a guest adventurer, or **possess your boss** when a
+party reaches its room. Menus are ~0.7× their old size, a translucent
+**clear barrier** walls the edge of the world, and VR locomotion defaults
+to comfort (teleport/blink + snap turn + vignette).
+
 ## Scale: bigger dungeon, smaller people, smaller viewpoint
 
 | | Before | After |
@@ -143,7 +156,7 @@ and a plain click always does something meaningful.
 | `4` Reshape | Click an editable room to reshape it into the selected room type |
 | `5` Combine | `Q`/`E` choose a discovered element, `Enter` adds it (up to 3; `Enter` on a full combo fires), `F` fires at the last pointed room or the Core chamber, or click a room to place it there |
 | `6` Speak | `Q`/`E` choose a phrase, `Enter`/`F` whispers it |
-| `7` Voice | `F` starts/stops listening (browser speech recognition) |
+| `7` Voice | `F` toggles listening; **hold `T`** is push-to-talk (browser speech recognition; `V` stays jump) |
 | `8` Pause | Pause/resume time (keeps the current tool) |
 | `9` Promote | Click a room to promote its best monster, or `F` for the best overall |
 | `Q` / `E` | Previous/next selection (room type, species, discovered element, phrase) |
@@ -169,12 +182,16 @@ and a plain click always does something meaningful.
 | `B` | Designate the pointed room as the boss room (needed before descending) |
 | `N` | Build the stair down from the boss room (once the boss gate is satisfied) |
 | `P` | Save now ("the dungeon remembers"; autosave also runs every ~20s) |
-| `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume |
+| `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume → **VR locomotion (teleport/smooth)** → **seated height** |
 | `H` | Accept the first guild contract offered |
 | `J` | Bribe the guild 50 DP |
 | `K` | Impress the guild (invite inspection) |
 | `L` | Buy the first merchant offer |
 | `Y` | Dig on: continue past the epilogue after an ending |
+| `U` | **Mode menu** (small, top-left): Dungeon / Adventurer solo / Raid shared-challenge / Host multiplayer / Join multiplayer, class choice, codes, share link, chat |
+| `T` (hold) | **Push-to-talk voice** — interim transcript shows while held; release submits the whisper |
+| `I` | Accept a **boss possession** offer |
+| `X` | Decline a possession offer / release a running possession |
 
 Pressing the current tool's number key again cycles its selection (or
 toggles voice / promotes the best monster). Locked or resting resonant
@@ -229,6 +246,133 @@ role. There are **no action buttons**:
 closes it, and all actions stay in the dungeon, by clicking things or
 using the wheel/keys. Opening it checks off the tutorial's stat-screen
 station.
+
+## Modes: village, wisp, adventurer, multiplayer, possession
+
+Press `U` (or the small **Modes** button) for the mode menu. It is
+deliberately compact, like the shrunken stat screen, wrist wheel, rune
+tablet, and bottom bar (~0.7×).
+
+### The surface village + seasons
+
+The village sits on the plateau north of the entrance arch. As reputation
+and time grow it, buildings appear by stage: **campfire + tents → inn →
+guild hall → market stalls → shrine → notice board + watchtower**
+(Bare Hill → Camp → Hamlet → Village → Market Village → Pilgrim Village →
+Threshold Town). Villagers and tourists wander the square and lantern
+path; parties visibly **walk in from the village** down the stairs, and
+their leader label says where they came from. The **graveyard** raises
+labelled grave markers for your victims (render-capped; full epitaphs are
+in the stat screen), and the **notice board** pins village notices plus
+the title the dungeon currently answers to. Days run dawn → day → dusk →
+night (sky, sun/moon, stars, lanterns, and fog follow), and seasons turn
+every 7 days: spring petals, summer fireflies at night, autumn leaves,
+winter snow — particle counts capped, reduced flashing calms them. The
+overview (`M`) and desktop pan include the village.
+
+### The wisp (you)
+
+The dungeon player is a glowing voxel **wisp** — core-like energy with
+eyes and a flame tongue. Its **form** (plain, fungal, ember, frost,
+shadow, radiant, arcane, blood, chaos, verdant…) follows the biome you
+interact with most, with matching colours and trail; evolution stages
+(Greater, Elder) grow it and add horn shards, orbiting motes, and crown
+shards. On desktop it hovers at your cursor/focus point; in VR at your
+head/controller; guests see the host's wisp in multiplayer snapshots.
+
+> **VR entry assumption:** Joseph's direction "when dungeon player enters
+> VR mode they should…" arrived truncated. Implemented assumption:
+> **spawn as a wisp at the Core, with smaller menus and comfort
+> locomotion by default** (teleport/blink + snap turn + vignette).
+
+### Adventurer solo / raid shared / challenge
+
+Pick a class (Fighter, Rogue, Healer, Mage, Tank — each with an ability)
+and raid on foot. **Adventurer solo** raids your own dungeon; **Raid**
+opens a `#raid=` share link against an AI-defended dungeon, or a
+**challenge seed** (any text + level) for a deterministic generated
+dungeon. Strike the Core to win; die and you **respawn as a new random
+adventurer in the village** (the banner shows your successor; your old
+name joins the graveyard). Victory, death, and fleeing all produce a
+copyable **result link** (`#result=`) to send back.
+
+| Adventurer / boss body | Desktop | Mobile | VR |
+| --- | --- | --- | --- |
+| Move | `WASD` (camera-relative), mouse turns, arrows turn | Virtual joystick | Dominant thumbstick (head-relative) |
+| Attack | Left click or `J` | ⚔ button | Trigger |
+| Ability | `F` or `K` / right click | ✦ button | A/X |
+| Interact | `E` | ✋ button | B/Y |
+| Jump | `Space` | — | Thumbstick click |
+| Camera | `C` first/third person | third person | Head tracking, snap turn on off-hand stick flick |
+| Leave | `Esc` (flee / release boss) | Modes menu | Both grips |
+
+### Boss possession
+
+When a party enters the boss room while you are present, a small prompt
+offers the boss's body: **`I`** (VR: trigger/A) accepts, **`X`** (VR:
+grip/B) declines. The boss-room doors seal with a visible barrier —
+**boss or party dies** — and you drive the boss in third person with the
+body controls above (`X` releases early; idling 45s shakes you off). An
+end banner reports how it finished.
+
+### Multiplayer (P2P, host-authoritative)
+
+**Host:** Modes → Host → *Create offer code*, send the code to a guest,
+paste their answer, *Accept*. You stay the Core; guests raid you live
+(~10Hz snapshots; their input is rate-gated host-side). Create one offer
+per guest. **Join:** Modes → Join → paste the host's offer, *Make answer
+code*, send it back; you spawn as a guest adventurer (class from the
+menu) with the body controls above, chat/event feed in the menu.
+
+Codes are ~660 characters: **paste or send them as a message/link
+(QR-friendly) — never hand-type**. Transport is direct WebRTC with public
+STUN and **no TURN relay**, so some strict NATs/firewalls will fail to
+connect; try another network if so. Guest room shapes render as their
+bounding rectangle (positions/HP/identities are exact).
+
+### Share links
+
+Modes → *Export share link* copies a `#raid=` link encoding your dungeon
+(rooms, monsters, Core, level, reputation). Opening it raids that dungeon
+against the AI Core without touching the opener's home save. After a raid,
+the banner's `#result=` link reports outcome/kills/time back.
+
+### Voice (push-to-talk)
+
+Hold **`T`** or the mic button, speak, release. The interim transcript
+shows in a small overlay; the final transcript is submitted as your
+whisper. **Privacy:** audio goes only to your browser's speech recognizer
+while you hold the key; the game records and stores nothing, and there is
+no always-listening mode. Unsupported browsers and denied microphones get
+a plain fallback message — the whisper box and SPEAK phrases always work.
+
+### Terrain, titles, nemesis, letters
+
+Combinations and hazards leave **terrain** — fire, water, ice, lava, oil,
+spores, steam, rubble — rendered as animated irregular voxel clusters
+that spread, conduct, freeze, and burn by the engine's rules. Deeds earn
+**titles/achievements** (casual-voice epithets on the stat screen and
+notice board; the active title is how the village addresses you). A
+survivor with a grudge becomes your **nemesis**: distinct red-ringed
+figure with a name label, brooding by the notice board between raids,
+returning stronger until dead or converted. Adventurer **letter drops**
+are big gold envelopes with a red seal, unmistakable next to violet plot
+drops.
+
+### Look, menus, barrier, comfort
+
+The voxel/pixel-art family stays, but **less regular**: seeded irregular
+cube sizes/rotations/offsets, organic corner clusters, hanging growths,
+glowing veins, wall sprouts, per-biome and per-floor palettes, and varied
+building/prop silhouettes — instanced/shared materials and capped counts
+keep the Quest budget; hit volumes and threat bands are unchanged. All
+menus are ~0.7×. A translucent **clear barrier** walls the map edge
+(dungeon + village + overview) and every locomotion path — desktop pan,
+VR teleport/smooth, adventurer/boss/guest movement — is clamped inside
+it. VR defaults to **teleport/blink + snap turn + vignette**; smooth
+sliding and **seated height** are opt-in comfort settings (`O` cycle or
+wrist-wheel comfort page, persisted).
+
 
 ## How to play
 
@@ -389,7 +533,9 @@ station.
   but the dungeon remembers who you were. On desktop, your pan position,
   mouse gaze, crouch (`C`), and jump (`V`) feed the same watching.
 
-- **Save, continue, export**: the full dungeon autosaves to
+- **Save, continue, export**: saves are **version 2** (village, avatar,
+  terrain, titles, nemesis, possession, adventurer meta included; older
+  saves migrate with defaults). The full dungeon autosaves to
   `localStorage` every ~20s and when the tab hides/closes (versioned
   schema, migration-tolerant: old or hand-edited saves hydrate with
   defaults; a corrupt save falls back to a fresh dungeon with a notice
@@ -454,11 +600,13 @@ station.
   wind by room theme; arrival horns, boss/inspector/event/level-up/save
   stingers from deterministic motifs. Starts only after a user gesture,
   node-capped, mute/volume respected.
-- **Comfort**: snap turn (0/15/30/45°), movement vignette, seated/
-  standing height offset (±0.5m), label size (0.5–2×), left-handed
-  controller swap, reduced flashing, master volume/mute. Adjust via `O`,
-  the VR wheel comfort page, or the overlay Comfort button; persisted
-  separately from the save so they survive a new dungeon.
+- **Comfort**: teleport/blink locomotion by default (smooth sliding
+  opt-in), snap turn (0/15/30/45°), movement vignette, seated height
+  toggle, standing height offset (±0.5m), label size (0.5–2×),
+  left-handed controller swap, reduced flashing, master volume/mute.
+  Adjust via `O`, the VR wheel comfort page, or the overlay Comfort
+  button; persisted separately from the save so they survive a new
+  dungeon.
 - **Endings + New Game+**: six deed-based endings — Slaughterhouse
   Throne (60+ kills as Blood_Slaughter, or 100 kills), A Respectable
   Institution (reputation ≥70 + 3 contracts), Ally of the Open Threshold
@@ -502,6 +650,17 @@ The LLM never mutates game state directly.
   Any OpenAI-compatible chat endpoint works via `LLM_API_URL` / `LLM_MODEL`.
   If the proxy or model fails, the game silently falls back to mock mode.
 
+- **Session + modes** (`src/scene/session.ts`, `src/scene/modes.ts`,
+  `src/ui/modeOverlay.ts`): play-mode state machine, body cameras/input
+  (desktop/mobile/VR), boss possession prompt, push-to-talk voice
+  (`src/scene/voice.ts`), share-hash routing, comfort-locomotion
+  enforcement, and barrier clamping. Multiplayer is `src/net/peer.ts`
+  (WebRTC data channels, STUN only, no TURN) + `src/net/protocol.ts`
+  (validated messages, snapshot diffing, guest-input gate); the guest
+  renders host snapshots in `src/scene/guestView.ts`. Village, wisp,
+  terrain, barrier, and experimental dressing are
+  `src/scene/villageScene.ts`, `wisp.ts`, `terrainVisuals.ts`,
+  `barrier.ts`, `experimental.ts`.
 - **Scene** (`src/scene/`): procedural voxel dungeon — canvas pixel-art
   textures with `NearestFilter`, `InstancedMesh` blocks, simple Lambert/basic
   materials, capped point lights (5 room + Core), no dynamic shadows
@@ -582,6 +741,11 @@ The LLM never mutates game state directly.
   Save).
 - Live AI needs you to run the proxy with your own key; there is no hosted
   backend. Mock mode is the always-available default.
+- **Multiplayer has no TURN relay**: direct P2P only, so strict
+  NAT/firewall pairs may fail to connect. Guest room footprints render
+  as bounding rectangles. Voice needs a browser with the Web Speech API
+  (Chrome/Edge/Quest Browser vary) and microphone permission; it is
+  push-to-talk only.
 - Desktop pan/zoom moves the player rig directly and may fight IWSDK
   locomotion/IWER on some setups; VR locomotion defaults do the heavy
   lifting in-headset.

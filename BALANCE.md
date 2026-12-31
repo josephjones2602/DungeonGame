@@ -257,3 +257,25 @@ naive 25%, idle 0% (and 0 progress: no discovery, level 1).
   warning — again a design call, flagged not made.
 - Balance is simulation-only: bots ≠ humans, resonance attention is not
   modeled (it only helps the player), and physical Quest 2 is untested.
+
+## Engine integration note (2026-12-30, village/terrain/nemesis phase)
+
+Arrival pressure is now modulated by season/phase (`arrivalProfile`):
+party emission lambda scales by `partyWeight`, tourist/festival counts by
+`touristWeight`/`festivalWeight` (festivals postpone up to 3x to prefer
+summer/daylight), and night/winter parties can be dark parties
+(countermeasure-heavy, extra trap kit). `threatBias` applies only as a
+small HP/fear modifier and composition flavour — party `threatLevel`
+remains exactly the dungeon level, per Joseph's rule. Terrain (fire/
+spores/etc.) adds cell-precise damage and path avoidance; nemesis raids
+add a recurring named party on a cooldown. Joseph's numbers unchanged
+(67 / 200-per-level / 30% drops, of which 35% are letters / 20-kill
+inspector / parties 3-5 / floor every 5 levels).
+
+Quick sim after integration (`npm run simulate -- --quick`, 159 runs,
+357s): invariant violations 0; full-run competent-bot death 25% on the
+quick subset's 4 seeds/strategy (naive/trap rows; small-sample), gauntlet
+death 0% except trap-L3 33% (1/3 seeds), idle still never progresses,
+discovery ~241-356s, first party ~315-430s. No target broke badly, so
+no constants were tuned in this phase; a full 342-run sim should be
+re-run before the next tuning pass.

@@ -7,6 +7,12 @@
  * follows. This module is pure (no DOM, no Three) so it can be unit
  * tested directly.
  *
+ * Modes/voice/possession: U opens the small mode menu (Dungeon /
+ * Adventurer / Raid / Host / Join), hold T is push-to-talk voice
+ * (V stays jump), I accepts a boss-possession offer, X declines it
+ * (or releases a running possession). Adventurer/boss body controls
+ * are mode-dependent and documented in the README + mode menu.
+ *
  * Whole-dungeon overview is M (VR: B/Y or thumbstick click), R re-rolls
  * the dig shape preview, [ ] / PgUp PgDn shift the focus floor (ghost
  * cells and digging follow it; the desktop rig sinks/rises with it),
@@ -272,6 +278,38 @@ export const KEYMAP: readonly KeyBinding[] = [
     kind: 'action',
   },
   {
+    id: 'mode-menu',
+    codes: ['KeyU'],
+    display: 'U',
+    label: 'Modes',
+    detail: 'dungeon · adventurer · raid · host · join',
+    kind: 'action',
+  },
+  {
+    id: 'voice-ptt',
+    codes: ['KeyT'],
+    display: 'T (hold)',
+    label: 'Push to talk',
+    detail: 'hold, speak, release to whisper',
+    kind: 'action',
+  },
+  {
+    id: 'possess-accept',
+    codes: ['KeyI'],
+    display: 'I',
+    label: 'Possess boss',
+    detail: 'accept the possession offer',
+    kind: 'action',
+  },
+  {
+    id: 'possess-decline',
+    codes: ['KeyX'],
+    display: 'X',
+    label: 'Decline / release',
+    detail: 'wave off or release the boss',
+    kind: 'action',
+  },
+  {
     id: 'pan',
     codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'],
     display: 'WASD / Arrows',
@@ -362,6 +400,7 @@ export const KEY_HINT: string = [
   `${bindingById('designate-boss')?.display} boss room`,
   `${bindingById('build-stair')?.display} stair down`,
   'P save · O comfort · H/J/K/L guild+merchant · Y dig on past epilogue',
+  'U modes · hold T push-to-talk · I possess boss · X decline/release',
   'click anything to manipulate it',
   'the carved tablet by the Core lists them all',
 ].join(' · ');

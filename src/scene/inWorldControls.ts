@@ -132,6 +132,18 @@ import {
   TUTORIAL_STATIONS,
   type TutorialStationId,
 } from './manipulation.js';
+import {
+  clampToBounds,
+  computeWorldBounds,
+  MENU_SCALE,
+  SEATED_DROP_M,
+  STAT_PANEL_DISTANCE,
+  STAT_PANEL_SIZE,
+  TABLET_SCALE,
+  VILLAGE_OVERVIEW_CELLS,
+  WHEEL_RADIUS,
+  type WorldBounds,
+} from './modes.js';
 import { type DungeonFrame, frameDungeon } from './overview.js';
 import {
   CELL_SIZE,
@@ -148,6 +160,7 @@ import {
   type StatScreenData,
   StatScreenModel,
 } from './statScreen.js';
+import { VoiceInput } from './voice.js';
 import {
   colorMaterial,
   disposeObject,
@@ -312,17 +325,6 @@ interface PlateVisual {
   signature: string;
 }
 
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start(): void;
-  stop(): void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-}
-
 export interface InWorldControlsOptions {
   onToast?: (message: string) => void;
   audio?: DungeonAudio;
@@ -335,6 +337,18 @@ export interface InWorldControlsOptions {
   onSettingsChange?: (settings: ComfortSettings) => void;
   /** Manual save request (P key / VR wheel). Host writes localStorage. */
   onSaveRequest?: () => void;
+  /**
+   * Session keys (mode menu U, push-to-talk T hold, possession I/X).
+   * The session controller owns modes/voice/possession; controls just
+   * route the key edges.
+   */
+  onSessionKey?: (
+    id: 'mode-menu' | 'voice-ptt-down' | 'voice-ptt-up' | 'possess-accept' | 'possess-decline',
+  ) => void;
+  /** Voice tool/F toggle delegates to the session push-to-talk. */
+  onVoiceToggle?: () => void;
+  /** World bounds (dungeon + village) for barrier-clamped locomotion. */
+  getBounds?: () => WorldBounds;
 }
 
 interface ProxyVisual {
@@ -373,7 +387,9 @@ export class InWorldControls {
   private readonly staticEntities: Entity[] = [];
   private toastLabel: TextSprite | null = null;
   private toastUntil = -1;
-  private recognition: SpeechRecognitionLike | null = null;
+  private voice: VoiceInput | null = null;
+  private bodyMode = false;
+  private vrPromptMode = false;
   private readonly heldKeys = new Set<string>();
   /** Last room clicked or pointed at (combine/verb target). */
   private lastRoomId: string | null = null;
@@ -555,7 +571,8 @@ export class InWorldControls {
     const dt = Math.min(Math.max(delta, 0), 0.1);
 
     // Pressed-edge clicks + hover changes (mouse ray and VR ray alike).
-    for (const clickable of this.clickables) {
+    // In body mode clicks belong to the body (attack), not editing.
+    for (const clickable of this.bodyMode ? [] : this.clickables) {
       const pressed = clickable.entity.hasComponent(Pressed);
       if (pressed && !clickable.wasPressed) clickable.onClick();
       clickable.wasPressed = pressed;
@@ -598,6 +615,7 @@ export class InWorldControls {
     // Desktop pan (non-immersive only; VR uses locomotion). Held in
     // overview, where the rig pose is the cutaway eye.
     if (
+      !this.bodyMode &&
       this.heldKeys.size > 0 &&
       !this.overviewOn &&
       !this.overviewAnim &&
@@ -610,8 +628,9 @@ export class InWorldControls {
       if (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) pos.z += speed;
       if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) pos.x -= speed;
       if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) pos.x += speed;
-      pos.x = Math.min(30, Math.max(-30, pos.x));
-      pos.z = Math.min(24, Math.max(-42, pos.z));
+      const clamped = clampToBounds(pos, this.bounds());
+      pos.x = clamped.x;
+      pos.z = clamped.z;
     }
 
     // Overview glide: smooth rig move to/from the cutaway eye.
@@ -630,7 +649,7 @@ export class InWorldControls {
     // lift + desktop posture (hold C crouch / V jump hop). Diff-applied
     // so locomotion/wheel keep working. VR posture is real head height;
     // the floor-plane shift still applies so [ ] focus works in VR.
-    if (!this.overviewOn && !this.overviewAnim) {
+    if (!this.bodyMode && !this.overviewOn && !this.overviewAnim) {
       const state = this.latestState;
       const targetFloorY = state
         ? floorYOffset(this.viewFloor, baseFloorOf(state.rooms))
@@ -649,13 +668,22 @@ export class InWorldControls {
       }
       this.appliedPostureOffset = posture;
       const desiredRigY =
-        this.baseRigY + this.floorRigY + this.wheelLift + posture + this.settings.heightOffsetM;
+        this.baseRigY +
+        this.floorRigY +
+        this.wheelLift +
+        posture +
+        this.settings.heightOffsetM -
+        (this.settings.seated ? SEATED_DROP_M : 0);
       this.world.player.position.y += desiredRigY - this.appliedRigY;
       this.appliedRigY = desiredRigY;
     }
 
     // Gentle desktop recentre after a Core migration (never in VR).
-    if (this.panTarget && this.world.visibilityState.peek() === VisibilityState.NonImmersive) {
+    if (
+      !this.bodyMode &&
+      this.panTarget &&
+      this.world.visibilityState.peek() === VisibilityState.NonImmersive
+    ) {
       const pos = this.world.player.position;
       const k = Math.min(1, dt * 1.1);
       pos.x += (this.panTarget.x - pos.x) * k;
@@ -665,8 +693,8 @@ export class InWorldControls {
       }
     }
 
-    this.followCoreAnchors(dt, time);
-    this.pollVrButtons();
+    if (!this.bodyMode) this.followCoreAnchors(dt, time);
+    if (!this.bodyMode) this.pollVrButtons();
     for (const proxy of this.proxies.values()) {
       if (time < proxy.flashUntil) {
         proxy.material.opacity = 0.32 * Math.max(0, (proxy.flashUntil - time) / 0.45);
@@ -691,7 +719,7 @@ export class InWorldControls {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('pointermove', this.onPointerMove);
-    this.recognition?.stop();
+    this.voice?.abort();
     for (const clickable of this.clickables) {
       this.destroyGroup(clickable.entity, clickable.group);
     }
@@ -784,7 +812,7 @@ export class InWorldControls {
     const buildGroup = (): Group => {
       const mats = getVoxelMaterials();
       const group = new Group();
-      group.scale.setScalar(1.3);
+      group.scale.setScalar(TABLET_SCALE); // ~0.7x menu scale
       group.add(voxelBox(mats.rockDark, 2.2, 0.18, 0.52, 0, 0.09, 0));
       group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, -0.88, 0.4, -0.04));
       group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, 0.88, 0.4, -0.04));
@@ -927,8 +955,8 @@ export class InWorldControls {
   /** Diegetic tool/selection label floating west of the Core (follows it). */
   private buildToolLabel(): void {
     this.toolLabel = makeTextSprite('', {
-      lineHeight: 0.21,
-      maxWorldWidth: 3.0,
+      lineHeight: 0.21 * MENU_SCALE,
+      maxWorldWidth: 3.0 * MENU_SCALE,
       wrapWidthPx: 860,
       align: 'left',
       background: 'rgba(10, 8, 20, 0.62)',
@@ -1013,7 +1041,7 @@ export class InWorldControls {
           if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
           this.tmpFwd2.normalize();
         }
-        const dist = 1.75;
+        const dist = STAT_PANEL_DISTANCE;
         const tx = hx + this.tmpFwd2.x * dist;
         const tz = hz + this.tmpFwd2.z * dist;
         const ty = Math.min(2.1, Math.max(0.95, hy - 0.08));
@@ -1044,13 +1072,15 @@ export class InWorldControls {
     const material = new MeshBasicMaterial({ map: texture, transparent: true });
     material.userData.owned = true;
     const group = new Group();
-    const face = new Mesh(new PlaneGeometry(1.55, 1.94), material);
+    const face = new Mesh(new PlaneGeometry(STAT_PANEL_SIZE.w, STAT_PANEL_SIZE.h), material);
     group.add(face);
     const mats = getVoxelMaterials();
-    group.add(voxelBox(mats.runes, 1.63, 0.07, 0.05, 0, 1.0, -0.02));
-    group.add(voxelBox(mats.runes, 1.63, 0.07, 0.05, 0, -1.0, -0.02));
-    group.add(voxelBox(mats.rockDark, 0.07, 2.02, 0.05, -0.81, 0, -0.02));
-    group.add(voxelBox(mats.rockDark, 0.07, 2.02, 0.05, 0.81, 0, -0.02));
+    const hw = STAT_PANEL_SIZE.w / 2;
+    const hh = STAT_PANEL_SIZE.h / 2;
+    group.add(voxelBox(mats.runes, STAT_PANEL_SIZE.w + 0.08, 0.05, 0.05, 0, hh + 0.03, -0.02));
+    group.add(voxelBox(mats.runes, STAT_PANEL_SIZE.w + 0.08, 0.05, 0.05, 0, -hh - 0.03, -0.02));
+    group.add(voxelBox(mats.rockDark, 0.05, STAT_PANEL_SIZE.h + 0.08, 0.05, -hw - 0.03, 0, -0.02));
+    group.add(voxelBox(mats.rockDark, 0.05, STAT_PANEL_SIZE.h + 0.08, 0.05, hw + 0.03, 0, -0.02));
     group.position.set(0, 1.4, 0.6);
     group.scale.setScalar(0.001);
     group.visible = false;
@@ -1169,9 +1199,13 @@ export class InWorldControls {
     this.cue();
     const state = this.engine.getState();
     if (!this.overviewOn) {
-      const cells = state.rooms.flatMap((room) =>
-        roomCells(room).map((cell) => ({ ...cell, floor: roomFloor(room) })),
-      );
+      const cells = [
+        ...state.rooms.flatMap((room) =>
+          roomCells(room).map((cell) => ({ ...cell, floor: roomFloor(room) })),
+        ),
+        // Overview includes the surface village plateau.
+        ...VILLAGE_OVERVIEW_CELLS,
+      ];
       const aspect =
         typeof window !== 'undefined' && window.innerHeight > 0
           ? window.innerWidth / window.innerHeight
@@ -1315,6 +1349,7 @@ export class InWorldControls {
 
   private applySettings(next: ComfortSettings, announce: string): void {
     this.settings = next;
+    this.toolLabel?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
@@ -1324,7 +1359,74 @@ export class InWorldControls {
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
   setSettings(next: ComfortSettings): void {
     this.settings = next;
+    this.toolLabel?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
+  }
+
+  /**
+   * Body mode (adventurer / possession / guest): dungeon editing,
+   * pan, rig-Y, and VR dungeon actions stand down; the session owns
+   * camera + body input. Editing furniture hides.
+   */
+  setBodyMode(on: boolean): void {
+    if (on === this.bodyMode) return;
+    this.bodyMode = on;
+    this.heldKeys.clear();
+    this.panTarget = null;
+    if (on) this.closeWheel();
+    const visible = !on;
+    if (this.tabletGroup) this.tabletGroup.visible = visible;
+    if (this.tutorialTabletGroup) this.tutorialTabletGroup.visible = visible;
+    if (this.toolLabel) this.toolLabel.sprite.visible = visible;
+    if (this.statGroup && on) this.statGroup.visible = false;
+    for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
+    for (const plate of this.plates.values()) plate.group.visible = visible;
+    for (const proxy of this.proxies.values()) proxy.group.visible = visible;
+  }
+
+  get inBodyMode(): boolean {
+    return this.bodyMode;
+  }
+
+  /**
+   * Boss-possession prompt is up: VR A/X + B/Y belong to accept /
+   * decline (session polls them), so legacy stat/overview toggles and
+   * snap-turn stand down until the prompt resolves.
+   */
+  setVrPromptMode(on: boolean): void {
+    this.vrPromptMode = on;
+  }
+
+  /** Wisp hover point: hovered ghost cell, else pointed room, else Core. */
+  focusPoint(): { x: number; y: number; z: number } {
+    const ghost = this.hoveredGhostKey ? this.ghosts.get(this.hoveredGhostKey) : undefined;
+    if (ghost) {
+      const p = ghost.group.position;
+      return { x: p.x, y: p.y + 2.2, z: p.z };
+    }
+    const state = this.latestState;
+    const room = state?.rooms.find((r) => r.id === this.lastRoomId);
+    if (room && state) {
+      return {
+        x: room.x * CELL_SIZE,
+        y: floorYOffset(roomFloor(room), baseFloorOf(state.rooms)) + 2.4,
+        z: room.z * CELL_SIZE,
+      };
+    }
+    const anchor = this.coreAnchor();
+    return { x: anchor.x, y: anchor.y + 2.3, z: anchor.z - 2.1 };
+  }
+
+  /** Barrier bounds: session/scene supplied, else computed from rooms. */
+  private bounds(): WorldBounds {
+    if (this.opts.getBounds) return this.opts.getBounds();
+    const state = this.latestState;
+    const cells = state
+      ? state.rooms.flatMap((room) =>
+          roomCells(room).map((cell) => ({ x: cell.x, z: cell.z, floor: roomFloor(room) })),
+        )
+      : [];
+    return computeWorldBounds(cells);
   }
 
   /** O key: cycle through comfort adjustments one press at a time. */
@@ -1361,6 +1463,19 @@ export class InWorldControls {
         const next = adjustVolume(this.settings, 0.2);
         this.applySettings(next, `Comfort: volume ${Math.round(next.masterVolume * 100)}%.`);
       },
+      () =>
+        this.applySettings(
+          {
+            ...this.settings,
+            locomotionMode: this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport',
+          },
+          `Comfort: VR locomotion ${this.settings.locomotionMode === 'teleport' ? 'smooth sliding' : 'teleport/blink (comfort)'}.`,
+        ),
+      () =>
+        this.applySettings(
+          { ...this.settings, seated: !this.settings.seated },
+          `Comfort: seated height ${this.settings.seated ? 'off' : 'on'}.`,
+        ),
     ];
     steps[this.comfortCycleIndex % steps.length]();
     this.comfortCycleIndex += 1;
@@ -1415,6 +1530,16 @@ export class InWorldControls {
             kind: 'action',
           },
           { id: 'mute', label: this.settings.muted ? 'Unmute' : 'Mute', kind: 'action' },
+          {
+            id: 'locomotion',
+            label: `Move: ${this.settings.locomotionMode === 'teleport' ? 'teleport' : 'smooth'}`,
+            kind: 'action',
+          },
+          {
+            id: 'seated',
+            label: `Seated ${this.settings.seated ? 'on' : 'off'}`,
+            kind: 'action',
+          },
         ];
       default:
         return toolWheelItems(
@@ -1457,15 +1582,15 @@ export class InWorldControls {
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
       forward.normalize();
     }
-    group.position.copy(origin).addScaledVector(forward, 1.1);
+    group.position.copy(origin).addScaledVector(forward, 0.95);
     group.lookAt(origin.x, group.position.y, origin.z);
     const title = makeTextSprite(
       `✦ ${this.wheelPage.toUpperCase()} — flick stick for page, point + trigger ✦`,
       { lineHeight: 0.09 * this.settings.labelScale, maxWorldWidth: 1.6 },
     );
-    title.sprite.position.set(0, 0.72, 0);
+    title.sprite.position.set(0, 0.52, 0);
     group.add(title.sprite);
-    const positions = wheelItemPositions(items.length, 0.52);
+    const positions = wheelItemPositions(items.length, WHEEL_RADIUS);
     items.forEach((item, i) => {
       const label = makeTextSprite(item.label, {
         lineHeight: 0.07 * this.settings.labelScale,
@@ -1476,7 +1601,7 @@ export class InWorldControls {
       holder.add(label.sprite);
       const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       hitMat.userData.owned = true;
-      holder.add(voxelBox(hitMat, 0.34, 0.2, 0.05, 0, 0, 0));
+      holder.add(voxelBox(hitMat, 0.27, 0.16, 0.05, 0, 0, 0));
       holder.position.set(positions[i].x, positions[i].y, 0);
       label.sprite.position.set(0, 0, 0.03);
       group.add(holder);
@@ -1570,6 +1695,19 @@ export class InWorldControls {
         this.applySettings(
           { ...this.settings, muted: !this.settings.muted },
           this.settings.muted ? 'Sound on.' : 'Muted.',
+        );
+      } else if (item.id === 'locomotion') {
+        this.applySettings(
+          {
+            ...this.settings,
+            locomotionMode: this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport',
+          },
+          `VR locomotion: ${this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport/blink'}.`,
+        );
+      } else if (item.id === 'seated') {
+        this.applySettings(
+          { ...this.settings, seated: !this.settings.seated },
+          `Seated height ${this.settings.seated ? 'off' : 'on'}.`,
         );
       }
       if (this.wheelGroup) this.openWheel(); // refresh labels
@@ -1714,7 +1852,7 @@ export class InWorldControls {
       });
       this.vrInput = step.state;
       for (const action of step.actions) this.dispatchVrAction(action);
-      if (gripHeld) return; // combos handled above; no legacy toggles
+      if (gripHeld || this.vrPromptMode) return; // combos/prompt own the buttons
       const down = (pad: string, ids: string[]): boolean =>
         ids.some((id) => {
           try {
@@ -1740,13 +1878,10 @@ export class InWorldControls {
         if (Math.abs(x) > 0.85 && performance.now() - this.lastSnapAt > 350) {
           this.lastSnapAt = performance.now();
           const angle = ((this.settings.snapTurnDegrees * Math.PI) / 180) * (x > 0 ? -1 : 1);
-          const pos = this.world.player.position;
-          const cos = Math.cos(angle);
-          const sin = Math.sin(angle);
-          const dx = pos.x;
-          const dz = pos.z;
-          pos.x = dx * cos - dz * sin;
-          pos.z = dx * sin + dz * cos;
+          // Snap-turn the rig about its own origin (comfort), then the
+          // session barrier-clamps the result.
+          const player = this.world.player as unknown as { rotation?: { y: number } };
+          if (player.rotation) player.rotation.y += angle;
           this.toast(`Snap turn ${this.settings.snapTurnDegrees}°.`);
         }
       }
@@ -2781,58 +2916,48 @@ export class InWorldControls {
   }
 
   private toggleVoice(): void {
-    if (this.recognition) {
-      this.recognition.stop();
-      this.recognition = null;
-      this.toast('Voice rests. The dungeon listens to the walls instead.');
-      this.refreshToolLabel(this.engine.getState());
+    // Session owns push-to-talk (hold T / mic button); the VOICE tool
+    // delegates there so there is only ever one recognizer.
+    if (this.opts.onVoiceToggle) {
+      this.opts.onVoiceToggle();
       return;
     }
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Ctor) {
+    if (this.voice?.isListening) {
+      this.voice.stop();
+      this.toast('Voice rests. The dungeon listens to the walls instead.');
+      return;
+    }
+    if (!this.voice) this.voice = new VoiceInput();
+    if (!this.voice.isSupported()) {
       this.toast(
         'Voice is not supported in this browser — use the whisper box or SPEAK phrases (6).',
       );
       return;
     }
-    const recognition = new Ctor();
-    this.recognition = recognition;
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    this.toast('Listening… speak, Core. (F stops)');
-    const done = (): void => {
-      if (this.recognition === recognition) this.recognition = null;
-      this.refreshToolLabel(this.engine.getState());
-    };
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      if (transcript) {
+    const result = this.voice.start(
+      () => undefined,
+      (transcript) => {
         this.toast(`You whisper: “${transcript}”`);
         this.noteAction(
           this.dialogueActive(this.engine.getState()) ? 'interrupt_dialogue' : 'speak',
           ['speak', 'voice'],
           ['intruder'],
         );
-        void this.engine.submitPlayerInput(transcript).then((result) => {
-          if (result.message) this.toast(result.message);
+        void this.engine.submitPlayerInput(transcript).then((res) => {
+          if (res.message) this.toast(res.message);
         });
-      }
-    };
-    recognition.onerror = () => {
-      done();
-      this.toast('The dungeon could not hear that.');
-    };
-    recognition.onend = done;
-    try {
-      recognition.start();
-    } catch {
-      done();
-      this.toast('Voice could not start here.');
+      },
+      (error) => {
+        this.toast(
+          error.kind === 'not-allowed'
+            ? 'Microphone denied — voice stays off. The whisper box still works.'
+            : 'The dungeon could not hear that.',
+        );
+      },
+    );
+    if (result.ok) this.toast('Listening… speak, Core. (7/F stops)');
+    else if (result.error.kind === 'unsupported') {
+      this.toast('Voice is not supported in this browser — use the whisper box.');
     }
     this.refreshToolLabel(this.engine.getState());
   }
@@ -3269,8 +3394,8 @@ export class InWorldControls {
         hint = 'Q/E phrase · Enter/F whisper';
         break;
       case 'voice':
-        selection = this.recognition ? 'Listening…' : 'Silent';
-        hint = 'F start/stop listening';
+        selection = this.voice?.isListening ? 'Listening…' : 'Silent';
+        hint = 'hold T push-to-talk · F toggles';
         break;
       case 'pause':
         selection = state.paused ? 'Time held' : 'Time flowing';
@@ -3314,6 +3439,7 @@ export class InWorldControls {
   /* ---------------------------------------------------------------- */
 
   private handleKey(event: KeyboardEvent, down: boolean): void {
+    if (this.bodyMode) return; // session owns body-mode keys
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -3347,6 +3473,13 @@ export class InWorldControls {
       if (panKeys.includes(event.code)) return;
       if (!down) return;
     }
+    // Push-to-talk: hold T (V stays jump). Edges only, no repeat.
+    if (event.code === 'KeyT') {
+      if (!event.repeat) {
+        this.opts.onSessionKey?.(down ? 'voice-ptt-down' : 'voice-ptt-up');
+      }
+      return;
+    }
     if (!down || event.repeat) return;
     if (event.code === 'KeyV') {
       if (this.hopT < 0) {
@@ -3357,6 +3490,15 @@ export class InWorldControls {
     }
     const binding = bindingForKey(event.code, event.shiftKey);
     if (!binding) return;
+    if (
+      binding.id === 'mode-menu' ||
+      binding.id === 'possess-accept' ||
+      binding.id === 'possess-decline'
+    ) {
+      this.cue();
+      this.opts.onSessionKey?.(binding.id);
+      return;
+    }
     switch (binding.id) {
       case 'stat-screen':
         event.preventDefault(); // Tab must not move browser focus
@@ -3464,7 +3606,7 @@ export class InWorldControls {
       case 'cancel':
         this.cue();
         if (this.statModel.open) this.toggleStatScreen();
-        else if (this.recognition) this.toggleVoice();
+        else if (this.voice?.isListening) this.toggleVoice();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared. The elements settle back into the dark.');
@@ -3503,8 +3645,10 @@ export class InWorldControls {
       this.appliedRigY = pos.y;
       return;
     }
-    if (this.overviewAnim) return;
+    if (this.overviewAnim || this.bodyMode) return;
     this.wheelLift = Math.min(10, Math.max(0, this.wheelLift + dir * 0.6));
-    pos.z = Math.min(24, Math.max(-42, pos.z + dir * 0.8));
+    const clamped = clampToBounds({ x: pos.x, y: pos.y, z: pos.z + dir * 0.8 }, this.bounds());
+    pos.x = clamped.x;
+    pos.z = clamped.z;
   }
 }
