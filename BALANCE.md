@@ -280,3 +280,70 @@ death 0% except trap-L3 33% (1/3 seeds), idle still never progresses,
 discovery ~241-356s, first party ~315-430s. No target broke badly, so
 no constants were tuned in this phase; a full 342-run sim should be
 re-run before the next tuning pass.
+
+## Mana sink + spare-the-fleeing (2026-12-30, Joseph's directive)
+
+Implemented both flagged fixes:
+
+- **Level-scaled costs**: excavation/spawn/trap/combine/reshape mana =
+  `ceil(base × (1 + 0.08 × (dungeonLevel − 1)))`, DP =
+  `ceil(base × (1 + 0.04 × (level − 1)))`. Level 1 is exactly catalog
+  price (first corridor 10 mana, bare start intact); L5 mana ×1.32,
+  L10 ×1.72. Ghost preview / tablet / tool label / stat screen / bots
+  all price through the same helpers as the charge.
+- **Prestige spending**: six repeatable tracks (Core Sanctum, Village
+  Monument & Festival Endowment, Monster Lair Masterwork, Trap
+  Masterwork, Wisp Regalia, Emission Lens), next tier =
+  `round(base × 1.65^tier / 5) × 5` mana, small/capped/cosmetic
+  effects, saved (save v3, v1/v2 migrate), stat-screen section,
+  in-world visuals, keyboard (`,/.` select, `;` buy, `Shift+;` lens)
+  + VR prestige wheel page. **Prestige spend does not count toward
+  manaSpentTotal/level** — an earlier iteration that counted it
+  inflated bot dungeons to level ~26–29 by 40 min (spend → level →
+  threat + scaled costs → spend); as a pure sink it drains the bank
+  without raising the grade.
+- **Spare the fleeing**: `Z` / click a fleeing adventurer / VR wheel
+  orders all defenses to spare fleeing parties for 120s; `Shift+Z`
+  toggles the standing Mercy stance (**default off**; first fleeing
+  party whispers the command). Monsters/boss AI break off and
+  retarget, possessed boss refuses fleeing-only targets and lock-in
+  releases, traps (incl. sprung and guest-body) stay silent and armed,
+  gate opens toll-free, reputation `spared_party` once per party, no
+  fleeing-mercy breach, survivors still report (countermeasures /
+  nemesis learn; spared nemesis softens toward conversion). Fleeing
+  enforcement withdraws = repelled with no reputation hit; inspector
+  never a target; burning terrain and rival monsters take no orders;
+  host mercy covers fleeing guests (event relayed to their feed).
+  Legal bot enables the stance; competent bots buy prestige from
+  surplus (legal leans monument/sanctum/lens).
+
+Evidence: quick suite 159 runs, 0 invariant violations (legal full-run
+rep +6 at 20 min, fleeing kills 0, 4.8 spared parties/run; gauntlet
+death 0% competent; enforcement bare 100% dead, dug-in legal 0%).
+Full-run suite (72 runs, 40 min, 12 seeds/strategy, same seeds as the
+tuning pass; 0 invariant violations):
+
+| metric (full runs, 40 min) | before (tuning pass) | after (sink + mercy) |
+|---|---|---|
+| competent bot death | 40% | **38%** |
+| competent level / kills / parties | 10.4 / 77 / 17.6 | 16.1 / 68 / 17.1 |
+| parties wiped / reached core | 52% / 1% | 42% / 6% |
+| competent end mana / surplus samples | 2967 / 44% | **184 / 16%** |
+| competent prestige spent (tiers) | — | 1633 mana (7.1 tiers) |
+| legal reputation | −40 | **−9** |
+| legal fleeing kills / spared parties | (defenses killed fleeing) | **0.6 / 13.6 per run** |
+| legal contracts / toll DP | 0.58 / 162 | 1.08 / 244 |
+| naive death / end mana | 25% / — | 25% / 1552 (no prestige, by design) |
+
+Per strategy after: trap 33% dead (prestige 1887), monster 50%
+(2231), legal 50% (607, rep −9), combo 17% (1808), naive 25%, idle 0%
+(no progress). Honest caveats: level still inflates vs the tuning
+pass (16.1 vs 10.4) because scaled costs themselves spend more mana
+per action — parties arrive at higher threat, core-reach rose 1% → 6%
+and wiped fell 52% → 42%, while death held ~flat. Legal reputation is
+much improved but still slightly negative on average: mercy removed
+the fleeing-kill tank (−40 → −9, fleeing kills ~0), the remainder is
+ordinary kill/enforcement reputation the legal bot still earns.
+Starved samples rose (competent 31%); the sink works, arguably a
+touch hard for the legal bot (42% starved, end mana 102). Joseph's
+numbers preserved (67 / 200 / 30% / 20 / 3–5 / floors per 5).

@@ -50,6 +50,8 @@ export interface NemesisState {
   nextRaidAfter: number | null;
   /** Seeds dialogue line selection so a nemesis sounds like themselves. */
   dialogueSeed: number;
+  /** Times the dungeon spared them while fleeing (mercy softens them). */
+  mercySpares?: number;
 }
 
 export interface NemesisPower {

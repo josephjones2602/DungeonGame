@@ -13,9 +13,11 @@ import { ABSORB_DISCOVERIES, discoverElements } from './discovery';
 import { computeManaEmission } from './emission';
 import { ENDINGS, evaluateEnding, legacyForEnding, legacySummary } from './endings';
 import { initialEventState } from './events';
+import { emptyMercy } from './mercy';
 import { initialPacingState } from './pacing';
 import { emptyGuildMemory } from './partyRoles';
 import { emptyPossessionState } from './possession';
+import { emptyPrestige } from './prestige';
 import { bandAtLeast, initialResonanceState, refreshResonanceDerived } from './resonance';
 import { DISCOVERY_MANA_GATE, fireStoryBeat } from './story';
 import { dominantAffinity } from './storyletEngine';
@@ -442,6 +444,8 @@ export function initialState(seed = 1337): GameState {
     adventurerRun: null,
     adventurerMeta: emptyAdventurerMeta(),
     guestAdventurers: [],
+    prestige: emptyPrestige(),
+    mercy: emptyMercy(),
   };
   state.manaEmission = computeManaEmission(state);
   return state;

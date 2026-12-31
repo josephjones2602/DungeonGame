@@ -17,6 +17,7 @@ import { COMBINE_ELEMENTS } from './catalog';
 import { CHARACTERS } from './data';
 import { DISCOVERY_LABELS } from './delving';
 import { countermeasuresFor as nemesisCountermeasures, nemesisPower, topGrudge } from './nemesis';
+import { levelScaledCosts, PRESTIGE_CATALOG, prestigeNextCost, prestigeTier } from './prestige';
 import { reputationLabel } from './reputation';
 import { RESONANCE_BY_ID, RESONANCE_VERBS } from './resonance';
 import type { ComfortSettings } from './settings';
@@ -49,8 +50,9 @@ function combinationsSection(state: GameState): StatScreenSection {
     lines.push(`Discovered elements (${discovered.length}/${COMBINE_ELEMENTS.length}):`);
     for (const id of discovered) {
       const el = COMBINE_ELEMENTS.find((e) => e.id === id);
+      const scaled = el ? levelScaledCosts(el, state.dungeonLevel ?? 1) : null;
       lines.push(
-        `  ${el?.name ?? titleCase(id)} — ${el ? `${el.manaCost} mana / ${el.dpCost} DP` : ''}`,
+        `  ${el?.name ?? titleCase(id)} — ${scaled ? `${scaled.manaCost} mana / ${scaled.dpCost} DP` : ''}`,
       );
     }
   }
@@ -121,7 +123,7 @@ function namesSection(state: GameState): StatScreenSection {
       const room = state.rooms.find((r) => r.id === m.roomId);
       lines.push(
         `    ${m.name} (${m.role}${m.partyRole ? `/${m.partyRole}` : ''}) — ${Math.ceil(m.hp)}/${m.maxHp} HP, ${m.goal}, ` +
-          `in ${room?.name ?? 'the dark'}${m.marked ? ', MARKED' : ''}${m.isGuest ? ', GUEST' : ''}${m.isNemesis ? ', NEMESIS' : ''}${m.isDarkParty ? ', DARK PARTY' : ''}${m.origin ? `, from ${m.origin}` : ''}`,
+          `in ${room?.name ?? 'the dark'}${m.marked ? ', MARKED' : ''}${m.mercySpared ? ', SPARED (mercy)' : ''}${m.isGuest ? ', GUEST' : ''}${m.isNemesis ? ', NEMESIS' : ''}${m.isDarkParty ? ', DARK PARTY' : ''}${m.origin ? `, from ${m.origin}` : ''}`,
       );
     }
   }
@@ -590,6 +592,41 @@ function terrainSection(state: GameState): StatScreenSection {
   return { heading: 'Terrain', lines };
 }
 
+function prestigeMercySection(state: GameState): StatScreenSection {
+  const lines: string[] = [];
+  const level = state.dungeonLevel ?? 1;
+  lines.push(
+    `Level-scaled costs at dungeon level ${level}: mana x${(1 + 0.08 * (level - 1)).toFixed(2)}, ` +
+      `DP x${(1 + 0.04 * (level - 1)).toFixed(2)} (level 1 = catalog price). ` +
+      'Applies to excavation, spawning, traps, combinations, reshaping.',
+  );
+  lines.push(
+    `Prestige (repeatable mana sink; spend does not raise dungeon level; ,/. select, ; buys, VR prestige wheel): ` +
+      `${Math.floor(state.mana)} mana banked, ${Math.round(state.prestige?.totalSpent ?? 0)} prestige mana spent.`,
+  );
+  for (const def of PRESTIGE_CATALOG) {
+    const tier = prestigeTier(state, def.id);
+    lines.push(
+      `  ${def.name} — tier ${tier}, next ${prestigeNextCost(def.id, tier)} mana. ${def.effect}`,
+    );
+  }
+  const bias = state.prestige?.emissionBias ?? 0;
+  lines.push(
+    `Emission Lens bias: ${bias === 1 ? 'AMPLIFY' : bias === -1 ? 'DAMPEN' : 'NEUTRAL'} (Shift+; cycles).`,
+  );
+  lines.push(
+    `Mercy stance: ${state.mercy?.stance ? 'ON (auto-spare fleeing)' : 'OFF'} — Z spares the fleeing now, ` +
+      `Shift+Z toggles stance, clicking a fleeing adventurer spares their party. ` +
+      `Orders issued: ${state.mercy?.ordersIssued ?? 0}; parties spared: ${state.deedStats?.sparedParties ?? 0}; ` +
+      `fleeing killed: ${state.deedStats?.fleeingKills ?? 0}.`,
+  );
+  lines.push(
+    'Mercy: monsters break off, traps stay silent, gate opens toll-free, reputation once per party; ' +
+      'survivors still report to the guild. Burning terrain and rival monsters take no orders.',
+  );
+  return { heading: 'Prestige & Mercy', lines };
+}
+
 /** Build the read-only pull-up stat screen model from authoritative state. */
 export function buildStatScreen(state: GameState, settings?: ComfortSettings): StatScreen {
   return {
@@ -607,6 +644,7 @@ export function buildStatScreen(state: GameState, settings?: ComfortSettings): S
       titlesSection(state),
       nemesisSection(state),
       terrainSection(state),
+      prestigeMercySection(state),
     ],
   };
 }

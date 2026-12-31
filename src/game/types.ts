@@ -7,10 +7,12 @@ import type {
 import type { AvatarState } from './avatar';
 import type { EndingId, LegacyTrait } from './endings';
 import type { EventSchedulerState, MerchantOffer } from './events';
+import type { MercyState } from './mercy';
 import type { NemesisState } from './nemesis';
 import type { PacingState } from './pacing';
 import type { Countermeasure, GuildMemory, PartyRole } from './partyRoles';
 import type { PossessionState } from './possession';
+import type { PrestigeId, PrestigeState } from './prestige';
 import type { GuildContract } from './reputation';
 import type { SharedDungeon } from './share';
 import type { TerrainState } from './terrain';
@@ -290,6 +292,8 @@ export interface Intruder {
   isNemesis?: boolean;
   /** Multiplayer guest adventurer, host-authoritative (see guestInput). */
   isGuest?: boolean;
+  /** Marked by a spare-the-fleeing order; defenses let them leave. */
+  mercySpared?: boolean;
   guestId?: string;
   guestClassId?: AdventurerClassId;
 }
@@ -679,6 +683,10 @@ export interface GameState {
   adventurerMeta: AdventurerMeta;
   /** Multiplayer guests; bodies live in intruders flagged isGuest. */
   guestAdventurers: GuestAdventurer[];
+  /** Repeatable prestige purchases (prestige.ts) — the mana sink. */
+  prestige: PrestigeState;
+  /** Spare-the-fleeing command + standing Mercy stance (mercy.ts). */
+  mercy: MercyState;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1004,6 +1012,14 @@ export interface GameEngine {
   guildAction(kind: 'bribe' | 'impress', amount?: number): ActionResult;
   acceptContract(contractId: string): ActionResult;
   merchantBuy(offerId: string): ActionResult;
+  /** Buy the next tier of a prestige track (escalating mana sink). */
+  purchasePrestige(id: PrestigeId): ActionResult;
+  /** Cycle emission lens bias dampen -> neutral -> amplify. */
+  cycleEmissionBias(): ActionResult;
+  /** One-press order: all defenses spare fleeing adventurers. */
+  spareFleeing(partyId?: string): ActionResult;
+  /** Standing Mercy stance: auto-spare fleeing parties when on. */
+  setMercyStance(on: boolean): ActionResult;
   /** Scene presence flag; boss possession is only offered while present. */
   setPlayerPresent(present: boolean): void;
   /** Take direct control of the floor boss (intruders locked in). */

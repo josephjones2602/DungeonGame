@@ -30,6 +30,7 @@
  *   infamy 80): emission ~180, lambda ~0.021/s, expected wait ~47s,
  *   further bounded by the 45s refractory period and party cap.
  */
+import { emissionBiasFactor, prestigeTier } from './prestige';
 import { bandAtLeast } from './resonance';
 import { DISCOVERY_MANA_GATE } from './story';
 import type { GameState, RoomKind } from './types';
@@ -149,7 +150,7 @@ export function manaRegenRate(state: GameState): number {
   // Attuned fungal resonance: eco rooms fruit harder.
   const fungalBonus = bandAtLeast(fungalResonanceValue(state), 'attuned') ? ecoRooms : 0;
   const area = ready.reduce((sum, r) => sum + roomAreaFactor(r), 0);
-  return (4 + area + ecoRooms * 2 + fungalBonus) / 40;
+  return (4 + area + ecoRooms * 2 + fungalBonus) / 40 + 0.03 * prestigeTier(state, 'core_sanctum');
 }
 
 /** Dungeon points regenerated per sim second. */
@@ -192,7 +193,8 @@ export function computeManaEmission(state: GameState): number {
   emission += state.combinations.length * cfg.combinationWeight;
   emission += state.resonance.mutations.length * cfg.mutationWeight;
   emission += Math.max(0, state.coreLevel - 1) * cfg.coreLevelWeight;
-  return emission;
+  // Emission Lens prestige: player-chosen amplify/dampen.
+  return emission * emissionBiasFactor(state);
 }
 
 /**

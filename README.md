@@ -417,6 +417,36 @@ wrist-wheel comfort page, persisted).
      and no more than 60 DP collected in one tolling stretch.
   5. **No Desecration** — do not absorb corpses, and do not weave undeath
      into your combinations.
+- **Spare the fleeing (mercy)**: press `Z` — or click a fleeing
+  adventurer, or use the VR wheel's prestige page — and every defense
+  spares the fleeing: monsters (boss included; a possessed boss refuses
+  fleeing-only targets and the lock-in releases) break off and retarget
+  anyone still fighting, placed traps stay silent and armed, and the
+  entrance gate opens toll-free. `Shift+Z` toggles the standing **Mercy
+  stance** (auto-spare always; **off by default** — the first fleeing
+  party whispers the command to you). Spared parties grant reputation
+  once per party and break no guild rule, but survivors still report to
+  the guild, so countermeasures and your nemesis still learn — mercy is
+  not free, though a spared nemesis softens toward conversion. Fleeing
+  enforcement withdraws and counts as repelled with no reputation hit;
+  the inspector is never a target. Already-burning terrain and rival
+  monsters take no orders. Host mercy covers fleeing multiplayer guests,
+  who see the order in their feed. Spared adventurers wear a 🕊 badge.
+- **Level-scaled costs + prestige (the mana sink)**: excavation,
+  spawning, traps, combinations, and reshaping cost
+  `ceil(base × (1 + 0.08 × (dungeon level − 1)))` mana and
+  `ceil(base × (1 + 0.04 × (level − 1)))` DP. Level 1 is exactly catalog
+  price (first corridor still 10 mana from the 12-mana bare start);
+  level 5 mana is ×1.32, level 10 ×1.72. Ghost preview, tablet, tool
+  label, and stat screen all show the scaled price you will be charged.
+  Banked mana also buys repeatable **prestige** (`,`/`.` select, `;`
+  buys, `Shift+;` cycles the Emission Lens; VR prestige wheel page):
+  Core Sanctum (+regen, +Core HP, gilded rings), Village Monument &
+  Festival Endowment (+reputation, bigger tourist groups, an obelisk by
+  the entrance), Monster Lair Masterwork (+spawn HP), Trap Masterwork
+  (+trap damage), Wisp Regalia (cosmetic halo/trail), and Emission Lens
+  (amplify/dampen arrivals). Each tier costs 1.65× the last; prestige spend deliberately does **not** count toward mana spent/dungeon level (sim evidence: counting it fed a spend→level→threat→cost loop), so it is a pure sink for banked mana. Tiers, stance, and bias persist in the save (v3; v1/v2
+  saves migrate) and report in the stat screen's Prestige & Mercy section.
 - **Story chapters**: Chapter I — Bare Stone; II — The Hill Notices
   (discovery); III — The Concord Calls (inspector); IV — Enforcement;
   V — What the Concord Decides. Beats whisper in-world as they fire and

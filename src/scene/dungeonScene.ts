@@ -436,6 +436,8 @@ export class DungeonScene {
   private guestMode = false;
   private doorSeals: Group | null = null;
   private doorSealSignature = '';
+  private prestigeGroup: Group | null = null;
+  private prestigeSignature = '';
   private bounds: WorldBounds = computeWorldBounds([]);
   private dirLight: DirectionalLight | null = null;
   private hemiLight: HemisphereLight | null = null;
@@ -1243,7 +1245,13 @@ export class DungeonScene {
     );
     this.bounds = computeWorldBounds(boundCells);
     this.barrierVis.sync(this.bounds, this.settings.labelScale);
-    this.wisp.setForm(state.avatar.form, state.avatar.evolutionStage, this.settings.labelScale);
+    this.wisp.setForm(
+      state.avatar.form,
+      state.avatar.evolutionStage,
+      this.settings.labelScale,
+      state.prestige?.tiers.wisp_regalia ?? 0,
+    );
+    this.syncPrestigeVisuals(state);
     this.syncDoorSeals(state);
     this.syncItems(state);
     this.syncDrops(state);
@@ -1253,6 +1261,97 @@ export class DungeonScene {
     this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
     this.coreGlowBaseScale = 0.85 + Math.min(0.4, (state.coreLevel - 1) * 0.1);
     this.prevState = state;
+  }
+
+  /** Prestige visuals: sanctum rings, village monument, masterwork trim. */
+  private syncPrestigeVisuals(state: GameState): void {
+    const tiers = state.prestige?.tiers;
+    if (!tiers) return;
+    const core = state.rooms.find((r) => r.id === state.coreRoomId);
+    const signature = [
+      tiers.core_sanctum,
+      tiers.village_monument,
+      tiers.lair_masterwork,
+      tiers.trap_masterwork,
+      tiers.emission_lens,
+      state.coreRoomId,
+      state.rooms.filter((r) => r.kind === 'spawner_den' || r.traps > 0).length,
+    ].join(':');
+    if (signature === this.prestigeSignature) return;
+    this.prestigeSignature = signature;
+    if (this.prestigeGroup) {
+      disposeObject(this.prestigeGroup);
+      disposeLabelsIn(this.prestigeGroup);
+      this.prestigeGroup.removeFromParent();
+      this.prestigeGroup = null;
+    }
+    const total = Object.values(tiers).reduce((a, b) => a + b, 0);
+    if (total === 0 || !core) return;
+    const group = new Group();
+    const gold = colorMaterial('#ffd76b', { basic: true });
+    const rockMat = colorMaterial('#8a7f9e');
+    const coreY = floorYOffset(roomFloor(core), this.baseFloor);
+    // Core Sanctum: gilded rings of pillars around the Core.
+    for (let ring = 0; ring < Math.min(3, tiers.core_sanctum); ring++) {
+      const radius = 1.6 + ring * 0.55;
+      const pillars = 8 + ring * 4;
+      for (let i = 0; i < pillars; i++) {
+        const a = (i / pillars) * Math.PI * 2;
+        group.add(
+          voxelBox(
+            ring % 2 ? rockMat : gold,
+            0.16,
+            0.7 + ring * 0.35,
+            0.16,
+            core.x * CELL_SIZE + Math.cos(a) * radius,
+            coreY + 0.4 + ring * 0.18,
+            core.z * CELL_SIZE + Math.sin(a) * radius,
+            a,
+          ),
+        );
+      }
+    }
+    // Village Monument: obelisk beside the entrance, taller per tier.
+    if (tiers.village_monument > 0) {
+      const h = 1.2 + Math.min(3, tiers.village_monument) * 0.8;
+      group.add(
+        voxelBox(rockMat, 0.7, 0.4, 0.7, (1.6 * CELL_SIZE) / 2, 0.2, (-3.4 * CELL_SIZE) / 2),
+      );
+      group.add(
+        voxelBox(gold, 0.34, h, 0.34, (1.6 * CELL_SIZE) / 2, 0.4 + h / 2, (-3.4 * CELL_SIZE) / 2),
+      );
+      group.add(voxelCone(gold, 0.3, 0.6, (1.6 * CELL_SIZE) / 2, 0.7 + h, (-3.4 * CELL_SIZE) / 2));
+    }
+    // Lair / trap masterworks: gold trim in dens and trapped rooms.
+    for (const room of state.rooms) {
+      const y = floorYOffset(roomFloor(room), this.baseFloor);
+      if (tiers.lair_masterwork > 0 && room.kind === 'spawner_den' && room.status === 'ready') {
+        group.add(voxelBox(gold, 1.4, 0.14, 0.14, room.x * CELL_SIZE, y + 2.6, room.z * CELL_SIZE));
+      }
+      if (tiers.trap_masterwork > 0 && room.traps > 0) {
+        group.add(voxelBox(gold, 0.9, 0.1, 0.1, room.x * CELL_SIZE, y + 0.25, room.z * CELL_SIZE));
+      }
+    }
+    // Emission Lens: a floating lens ring over the entrance.
+    if (tiers.emission_lens > 0) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        group.add(
+          voxelBox(
+            gold,
+            0.14,
+            0.14,
+            0.14,
+            Math.cos(a) * 1.1,
+            3.4,
+            -2 * CELL_SIZE + Math.sin(a) * 1.1,
+            a,
+          ),
+        );
+      }
+    }
+    this.prestigeGroup = group;
+    this.staticEntities.push(this.world.createTransformEntity(group));
   }
 
   /** Sealed boss-room doors while a boss is possessed. */
@@ -1414,7 +1513,7 @@ export class DungeonScene {
       // Engine event types (kill/combination/spawn/ending are covered by
       // the stat diffs above, so they are not re-cued here).
       if (
-        /emission|discover|inspector|guild|core_moved|story|tutorial|dungeon_level|level_up|floor|boss|stair|drop|plot/.test(
+        /emission|discover|inspector|guild|core_moved|story|tutorial|dungeon_level|level_up|floor|boss|stair|drop|plot|mercy|prestige/.test(
           event.type,
         ) &&
         event.message
@@ -1451,6 +1550,11 @@ export class DungeonScene {
         stair_built: 'build',
         plot_drop: 'resonance_band',
         drop_collected: 'combo',
+        mercy_ordered: 'resonance_band',
+        mercy_stance: 'resonance_band',
+        mercy_guidance: 'resonance_band',
+        prestige_purchased: 'combo',
+        emission_bias: 'resonance_band',
       };
       let cue = cueForType[event.type];
       // Resonance whispers: distinct soft cue + in-world toast, priority
@@ -1858,7 +1962,7 @@ export class DungeonScene {
       const floorY = floorYOffset(creatureFloor(ext), this.baseFloor);
       place(
         `i:${intruder.id}`,
-        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}|t${threat.band}|${leader ? 'leader' : ''}|${intruder.isNemesis ? 'nemesis' : ''}|${intruder.isGuest ? 'guest' : ''}|${origin ?? ''}`,
+        `${intruder.role}|${intruder.name}|${inspector ? 'inspector' : ''}|${enforcement ? 'enforcement' : ''}|t${threat.band}|${leader ? 'leader' : ''}|${intruder.isNemesis ? 'nemesis' : ''}|${intruder.isGuest ? 'guest' : ''}|${origin ?? ''}|${intruder.mercySpared ? 'spared' : ''}`,
         'intruder',
         intruder.role,
         intruder.emotionalState,
@@ -1888,14 +1992,22 @@ export class DungeonScene {
             leader && !inspector
               ? `⚔ ${ext.partyName ?? intruder.name} ${threatPips(ext.threatLevel)} ${threat.label}${originSuffix}`
               : undefined,
-          badgeLabel: intruder.isNemesis
-            ? `⚔ NEMESIS ${intruder.name}`
-            : intruder.isGuest
-              ? `🎮 ${intruder.name} (guest)`
-              : intruder.isDarkParty
-                ? `🌑 ${intruder.name}`
-                : undefined,
-          badgeColor: intruder.isNemesis ? '#ff2233' : intruder.isGuest ? '#59ffc0' : '#8a6bff',
+          badgeLabel: intruder.mercySpared
+            ? `🕊 SPARED ${intruder.name}`
+            : intruder.isNemesis
+              ? `⚔ NEMESIS ${intruder.name}`
+              : intruder.isGuest
+                ? `🎮 ${intruder.name} (guest)`
+                : intruder.isDarkParty
+                  ? `🌑 ${intruder.name}`
+                  : undefined,
+          badgeColor: intruder.mercySpared
+            ? '#7dffb0'
+            : intruder.isNemesis
+              ? '#ff2233'
+              : intruder.isGuest
+                ? '#59ffc0'
+                : '#8a6bff',
           walkIn: fromVillage && !intruder.isGuest,
         },
       );

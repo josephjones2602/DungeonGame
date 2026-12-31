@@ -65,8 +65,13 @@ export class WispVisual {
     this.group.position.set(0, 1.6, -2);
   }
 
-  setForm(form: WispFormId | string, evolutionStage: number, labelScale: number): void {
-    const key = `${form}:${evolutionStage}:${Math.round(labelScale * 20)}`;
+  setForm(
+    form: WispFormId | string,
+    evolutionStage: number,
+    labelScale: number,
+    regaliaTier = 0,
+  ): void {
+    const key = `${form}:${evolutionStage}:${Math.round(labelScale * 20)}:regalia${regaliaTier}`;
     if (key === this.form) return;
     this.form = key;
     this.stage = evolutionStage;
@@ -131,13 +136,38 @@ export class WispVisual {
         this.body.add(shard);
       }
     }
-    this.label = makeTextSprite(`✦ ${def.name}`, {
-      lineHeight: 0.13,
-      maxWorldWidth: 1.6,
-      scaleFactor: labelScale,
-      color: '#ffe9b0',
-      borderColor: 'rgba(255, 184, 77, 0.55)',
-    });
+    if (regaliaTier > 0) {
+      // Wisp Regalia prestige: halo motes + prouder trail per tier.
+      const motes = Math.min(12, 4 + regaliaTier * 2);
+      for (let i = 0; i < motes; i++) {
+        const a = (i / motes) * Math.PI * 2;
+        this.body.add(
+          voxelBox(
+            this.coreMat,
+            0.05 * s,
+            0.05 * s,
+            0.05 * s,
+            Math.cos(a) * 0.55 * s,
+            0.28 * s + Math.sin(a * 3) * 0.06 * s,
+            Math.sin(a) * 0.55 * s,
+            a,
+          ),
+        );
+      }
+      this.trailMat.size = 0.09 + Math.min(0.09, regaliaTier * 0.02);
+    } else {
+      this.trailMat.size = 0.09;
+    }
+    this.label = makeTextSprite(
+      `✦ ${def.name}${regaliaTier > 0 ? ` · regalia ${regaliaTier}` : ''}`,
+      {
+        lineHeight: 0.13,
+        maxWorldWidth: 1.6,
+        scaleFactor: labelScale,
+        color: '#ffe9b0',
+        borderColor: 'rgba(255, 184, 77, 0.55)',
+      },
+    );
     this.label.sprite.position.set(0, 0.62 * s, 0);
     this.body.add(this.label.sprite);
   }

@@ -133,6 +133,7 @@ import {
   type WorldEventKind,
   worldEventDef,
 } from './events';
+import { isMercySpared, MERCY_ORDER_SECONDS } from './mercy';
 import {
   createNemesis,
   countermeasuresFor as nemesisCountermeasures,
@@ -176,6 +177,15 @@ import {
   touchPossession,
   updatePossessionLocks,
 } from './possession';
+import {
+  levelScaledCosts,
+  levelScaledDpCost,
+  levelScaledManaCost,
+  monumentTouristFactor,
+  prestigeDef,
+  prestigeNextCost,
+  prestigeTier,
+} from './prestige';
 import {
   applyReputation,
   bribeOutcome,
@@ -264,6 +274,7 @@ import {
   AFFINITY_THRESHOLD,
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
+  TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
 } from './types';
 import {
@@ -414,6 +425,8 @@ export interface EngineOptions {
       | 'avatar'
       | 'village'
       | 'time'
+      | 'prestige'
+      | 'mercy'
     >
   > & {
     /** Partial guild/story/tutorial merges for fixtures. */
@@ -1330,7 +1343,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   }
 
   /** Trap check when a guest/player body enters a room. */
-  function bodyEnterRoomTrap(room: Room, hurt: (dmg: number, cause: string) => void): void {
+  function bodyEnterRoomTrap(
+    room: Room,
+    hurt: (dmg: number, cause: string) => void,
+    body?: Intruder,
+  ): void {
+    if (body && sparedByMercy(body)) return; // host mercy: traps stay silent
     if (
       room.trapArmed === false ||
       !(room.traps > 0 || room.kind === 'trap_room') ||
@@ -1339,7 +1357,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return;
     }
     room.trapCooldownUntil = state.time + 8;
-    const dmg = 6 + 3 * room.traps + (state.dungeonLevel - 1) + Math.floor(rng() * 5);
+    const dmg =
+      6 +
+      3 * room.traps +
+      (state.dungeonLevel - 1) +
+      prestigeTier(state, 'trap_masterwork') +
+      Math.floor(rng() * 5);
     pushEvent('trap_triggered', `Traps bite in ${room.name} for ${dmg}.`, room.id);
     log(state, `Traps in ${room.name} bite for ${dmg}.`, 'combat');
     if (
@@ -1722,7 +1745,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.reputation >= 10
     ) {
       const visit = touristVisit(state.reputation, state.dungeonLevel);
-      const scaled = Math.round(visit.count * currentArrivalProfile().touristWeight);
+      const scaled = Math.round(
+        visit.count * currentArrivalProfile().touristWeight * monumentTouristFactor(state),
+      );
       if (scaled > 0) {
         spawnVisitors(scaled, 'tourist', visit.tollPerTourist);
         gainReputation('tourist_happy');
@@ -2295,6 +2320,60 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     log(state, message, 'event');
   }
 
+  /* ---------------- spare the fleeing (mercy.ts) ---------------- */
+  const sparedByMercy = (i: Intruder): boolean => isMercySpared(state, i);
+
+  /** First fleeing party teaches the command; stance auto-marks. */
+  function noteFleeing(intruder: Intruder): void {
+    if (intruder.isInspector || intruder.isVisitor) return;
+    if (state.mercy.stance) intruder.mercySpared = true;
+    if (!state.mercy.guidanceShown) {
+      state.mercy.guidanceShown = true;
+      const message =
+        `${intruder.partyName} is fleeing! Press Z (or click them, or use the VR wheel) ` +
+        'to order every defense to spare the fleeing — monsters break off, traps stay ' +
+        'silent, the gate opens. Shift+Z toggles the standing Mercy stance. ' +
+        'Already-burning ground takes no orders.';
+      pushEvent('mercy_guidance', message, intruder.roomId);
+      log(state, message, 'system');
+    }
+  }
+
+  /** Mark fleeing adventurers spared; open gate; release lock-in. */
+  function applyMercyOrder(partyId?: string): Intruder[] {
+    const fleeing = aliveIntruders().filter(
+      (i) =>
+        !i.isInspector &&
+        !i.isVisitor &&
+        (i.goal === 'flee' ||
+          (i.isGuest &&
+            (i.hp <= i.maxHp / 2 ||
+              i.roomId === ENTRANCE_ROOM_ID ||
+              i.roomId === TUNNEL_ROOM_ID))) &&
+        (!partyId || i.partyId === partyId),
+    );
+    for (const i of fleeing) {
+      i.mercySpared = true;
+      i.marked = false;
+      if (i.isGuest) i.goal = 'flee';
+    }
+    state.mercy.orderUntil = state.time + MERCY_ORDER_SECONDS;
+    // The gate opens for them: no lock, no toll.
+    const gate = state.resonance.gatekeeper;
+    if (gate.mode !== 'open') {
+      gate.mode = 'open';
+      gate.until = 0;
+    }
+    // Possession lock-in releases spared intruders.
+    if (state.possession.active) {
+      const sparedIds = new Set(fleeing.map((i) => i.id));
+      state.possession.lockedIntruderIds = state.possession.lockedIntruderIds.filter(
+        (id) => !sparedIds.has(id),
+      );
+    }
+    return fleeing;
+  }
+
   function killIntruder(intruder: Intruder, cause: string, attacker?: Monster): void {
     if (intruder.isGuest) {
       damageGuestIntruder(intruder, intruder.hp + 999, cause);
@@ -2432,6 +2511,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       member.emotionalState = 'terrified';
       log(state, `${member.name}'s party is broken; they flee for the entrance!`, 'event');
       pushEvent('fleeing', `${member.name} flees with the broken party.`, member.roomId);
+      noteFleeing(member);
     }
   }
 
@@ -2442,17 +2522,24 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (team.length === 0 || team.some((i) => i.alive)) return;
     state.guild.enforcementActive = false;
     state.guild.enforcementRepelled += 1;
-    gainReputation('enforcement_repelled');
-    state.threat = clamp(state.threat + 15, 0, 100);
-    state.infamy += 10;
-    state.mana += 40;
-    state.dp += 25;
+    // Mercy withdrawal: a fleeing enforcement team spared by order
+    // counts as repelled with NO reputation hit (and no salvage).
+    const mercyWithdrawal = team.length > 0 && team.every((i) => i.hp > 0 && i.mercySpared);
+    if (!mercyWithdrawal) {
+      gainReputation('enforcement_repelled');
+      state.threat = clamp(state.threat + 15, 0, 100);
+      state.infamy += 10;
+      state.mana += 40;
+      state.dp += 25;
+    }
     enforcementCooldownUntil = state.time + GUILD_TUNING.enforcementCooldownSeconds;
     addMemoryTag(state, 'enforcement_repelled');
-    const message =
-      'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. ' +
-      `Guild reputation falls to ${state.reputation}; threat rises. ` +
-      `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
+    const message = mercyWithdrawal
+      ? "The Concord enforcement team withdraws under the dungeon's mercy. " +
+        'Counted as repelled; no reputation hit. Maud will hear of this.'
+      : 'The Concord enforcement team is repelled. Salvage: +40 mana, +25 DP. ' +
+        `Guild reputation falls to ${state.reputation}; threat rises. ` +
+        `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
     pushEvent('guild_enforcement_repelled', message, ENTRANCE_ROOM_ID, {
       enforcementRepelled: state.guild.enforcementRepelled,
     });
@@ -2492,7 +2579,22 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.stats.intrudersRepelled += 1;
     if (spared) {
       state.stats.spared += 1;
-      gainReputation('spared_party');
+      // Reputation once per spared party, not per head. Fleeing
+      // enforcement withdraws without a reputation hit or bonus.
+      if (!intruder.isEnforcement && !state.mercy.reputationPartyIds.includes(intruder.partyId)) {
+        state.mercy.reputationPartyIds.push(intruder.partyId);
+        if (state.mercy.reputationPartyIds.length > 100) {
+          state.mercy.reputationPartyIds.splice(0, state.mercy.reputationPartyIds.length - 100);
+        }
+        gainReputation('spared_party');
+      }
+      if (intruder.isNemesis && state.nemesis) {
+        state.nemesis.mercySpares = (state.nemesis.mercySpares ?? 0) + 1;
+      }
+      // Mercy is not free: survivors still report what they saw.
+      if (!intruder.isEnforcement && !intruder.isInspector) {
+        state.guildMemory = recordPartyReport(state.guildMemory, {}, state.time);
+      }
     }
     state.infamy += 2;
     state.threat = clamp(state.threat + 3, 0, 100);
@@ -2812,14 +2914,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       };
     }
     const footprint = footprintForSeed(state.seed, optionId, x, z, opts);
+    // Area-scaled footprint price, then gentle dungeon-level scaling
+    // (prestige.ts). Preview, ghost, and charge all read this.
+    const scaled = levelScaledCosts(footprint, state.dungeonLevel);
     const base: Placement = {
       option,
       hint,
       floor,
       footprint: footprint.cells,
       shapeId: footprint.shapeId,
-      manaCost: footprint.manaCost,
-      dpCost: footprint.dpCost,
+      manaCost: scaled.manaCost,
+      dpCost: scaled.dpCost,
     };
     if (footprint.cells.some((c) => Math.abs(c.x) > BUILD_BOUNDS || Math.abs(c.z) > BUILD_BOUNDS)) {
       return {
@@ -2878,7 +2983,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           'Dig deeper, or wait until they move on or leave.',
       };
     }
-    if (state.mana < footprint.manaCost || state.dp < footprint.dpCost) {
+    if (state.mana < scaled.manaCost || state.dp < scaled.dpCost) {
       return {
         ...base,
         error:
@@ -3745,6 +3850,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (
       !intruder.isInspector &&
       !intruder.isVisitor &&
+      !sparedByMercy(intruder) &&
       room.traps > 0 &&
       state.time >= room.trapCooldownUntil
     ) {
@@ -3775,6 +3881,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
     if (
       !intruder.isInspector &&
+      !sparedByMercy(intruder) &&
       room.trapArmed !== false &&
       (room.traps > 0 || room.kind === 'trap_room') &&
       state.time >= room.trapCooldownUntil
@@ -3786,7 +3893,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         (resAtLeast('looking_up_ceiling', 'obsessed') ? 4 : 0) +
         (resAtLeast('jumping_repeatedly', 'attuned') ? 3 : 0);
       const dmg =
-        6 + 3 * room.traps + (state.dungeonLevel - 1) + resonanceTrapBonus + Math.floor(rng() * 5);
+        6 +
+        3 * room.traps +
+        (state.dungeonLevel - 1) +
+        prestigeTier(state, 'trap_masterwork') +
+        resonanceTrapBonus +
+        Math.floor(rng() * 5);
       intruder.fear = clamp(intruder.fear + 12, 0, 100);
       gainAffinity(state, 'Trap_Architecture', 1);
       log(state, `Traps in ${room.name} bite ${intruder.name} for ${dmg}.`, 'combat');
@@ -3816,6 +3928,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         intruder.emotionalState = 'terrified';
         log(state, `${intruder.name} breaks and flees for the entrance!`, 'event');
         pushEvent('fleeing', `${intruder.name} flees for the entrance.`, intruder.roomId);
+        noteFleeing(intruder);
       }
     }
 
@@ -3887,6 +4000,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         `${intruder.name} loots ${currentRoom.name} and flees.`,
         currentRoom.id,
       );
+      noteFleeing(intruder);
     }
 
     // Reached the entrance while fleeing: gone.
@@ -3897,7 +4011,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       Math.hypot(intruder.pos.x - entrance.x, intruder.pos.z - entrance.z) < 0.15
     ) {
       const gate = state.resonance.gatekeeper;
+      const mercy = sparedByMercy(intruder);
       if (
+        !mercy &&
         gate.mode === 'locked' &&
         state.time < gate.until &&
         !intruder.isInspector &&
@@ -3908,11 +4024,17 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         intruder.emotionalState = 'terrified';
         return;
       }
-      if (gate.mode === 'tolled' && state.time < gate.until && !intruder.isInspector) {
+      if (!mercy && gate.mode === 'tolled' && state.time < gate.until && !intruder.isInspector) {
         collectToll(4);
         log(state, `${intruder.name} pays the gatekeeper's toll to leave: +4 DP.`, 'event');
       }
-      repelIntruder(intruder, 'flees screaming into the daylight', false);
+      repelIntruder(
+        intruder,
+        mercy
+          ? "walks out under the dungeon's mercy, alive and talking"
+          : 'flees screaming into the daylight',
+        mercy,
+      );
       return;
     }
 
@@ -4173,7 +4295,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // single-handedly walk a whole team past every guard.
     const taunted = [...monster.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 2 === 0;
     const intruderTargets = aliveIntruders()
-      .filter((i) => i.roomId === monster.roomId && !i.isInspector && !i.isVisitor)
+      .filter(
+        (i) => i.roomId === monster.roomId && !i.isInspector && !i.isVisitor && !sparedByMercy(i),
+      )
       .sort(
         (a, b) =>
           (taunted ? Number(b.partyRole === 'tank') - Number(a.partyRole === 'tank') : 0) ||
@@ -4231,7 +4355,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (command === 'hunt') {
       const distances = graphDistances(monster.roomId);
       const prey = aliveIntruders()
-        .filter((i) => !i.isInspector && !i.isVisitor && distances.has(i.roomId))
+        .filter(
+          (i) => !i.isInspector && !i.isVisitor && !sparedByMercy(i) && distances.has(i.roomId),
+        )
         .sort(
           (a, b) =>
             (distances.get(a.roomId) ?? 99) - (distances.get(b.roomId) ?? 99) ||
@@ -4246,8 +4372,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Guard instinct: an intruder (or rival) in an adjacent room draws it over.
     const neighbourIds = new Set(adjacentReadyRooms(currentRoom).map((r) => r.id));
     const preyRoom =
-      aliveIntruders().find((i) => neighbourIds.has(i.roomId) && !i.isInspector && !i.isVisitor)
-        ?.roomId ??
+      aliveIntruders().find(
+        (i) => neighbourIds.has(i.roomId) && !i.isInspector && !i.isVisitor && !sparedByMercy(i),
+      )?.roomId ??
       aliveMonsters().find((m) => m.faction === 'rival' && neighbourIds.has(m.roomId))?.roomId;
     if (preyRoom) {
       monsterMoveTowardRoom(monster, preyRoom, dt);
@@ -5062,7 +5189,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const sameKind = state.rooms.filter((r) => r.kind === option.kind).length;
       const area = footprint.length;
       // Build time scales with footprint area (area 2 = old pace).
-      const buildTotal = (6 + manaCost / 5) * (0.75 + area / 8);
+      // Build time uses the unscaled area price: level scaling is a
+      // mana sink, not a slower shovel.
+      const buildTotal =
+        (6 + footprintForSeed(state.seed, optionId, x, z, opts).manaCost / 5) * (0.75 + area / 8);
       const room: Room = {
         id: nextId('room'),
         kind: option.kind,
@@ -5159,7 +5289,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     },
 
     footprintFor(optionId, x, z, opts) {
-      return footprintForSeed(state.seed, optionId, x, z, opts);
+      const fp = footprintForSeed(state.seed, optionId, x, z, opts);
+      return { ...fp, ...levelScaledCosts(fp, state.dungeonLevel) };
     },
 
     roomEditable(roomId) {
@@ -5190,13 +5321,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (room.traps >= MAX_TRAPS_PER_ROOM) {
         return fail(`${room.name} already bristles with ${MAX_TRAPS_PER_ROOM} traps.`);
       }
-      if (state.mana < TRAP_MANA_COST || state.dp < TRAP_DP_COST) {
-        return fail(
-          `Not enough resources: a trap costs ${TRAP_MANA_COST} mana / ${TRAP_DP_COST} DP.`,
-        );
+      const trapMana = levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel);
+      const trapDp = levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel);
+      if (state.mana < trapMana || state.dp < trapDp) {
+        return fail(`Not enough resources: a trap costs ${trapMana} mana / ${trapDp} DP.`);
       }
-      spendMana(TRAP_MANA_COST);
-      state.dp -= TRAP_DP_COST;
+      spendMana(trapMana);
+      state.dp -= trapDp;
       room.traps += 1;
       room.trapArmed = true;
       gainAffinity(state, 'Trap_Architecture', 1);
@@ -5244,8 +5375,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (option.kind === room.kind) return fail(`${room.name} already is a ${option.name}.`);
       const gate = buildGateError(option);
       if (gate) return fail(gate);
-      const manaCost = Math.ceil(option.manaCost / 2);
-      const dpCost = Math.ceil(option.dpCost / 2);
+      const manaCost = levelScaledManaCost(Math.ceil(option.manaCost / 2), state.dungeonLevel);
+      const dpCost = levelScaledDpCost(Math.ceil(option.dpCost / 2), state.dungeonLevel);
       if (state.mana < manaCost || state.dp < dpCost) {
         return fail(
           `Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} DP.`,
@@ -5313,13 +5444,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           `${option.name} needs ${AFFINITY_LABELS[option.requiresAffinity]} awakened (${AFFINITY_THRESHOLD}).`,
         );
       }
-      if (state.mana < option.manaCost || state.dp < option.dpCost) {
+      const spawnCosts = levelScaledCosts(option, state.dungeonLevel);
+      if (state.mana < spawnCosts.manaCost || state.dp < spawnCosts.dpCost) {
         return fail(
-          `Not enough resources: ${option.name} costs ${option.manaCost} mana / ${option.dpCost} DP.`,
+          `Not enough resources: ${option.name} costs ${spawnCosts.manaCost} mana / ${spawnCosts.dpCost} DP.`,
         );
       }
-      spendMana(option.manaCost);
-      state.dp -= option.dpCost;
+      spendMana(spawnCosts.manaCost);
+      state.dp -= spawnCosts.dpCost;
       const usedNames = new Set(state.monsters.map((m) => m.name));
       const catalogNames = MONSTER_NAMES[species].filter((n) => !usedNames.has(n));
       const name =
@@ -5341,8 +5473,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         boss: false,
         // Spawned monsters toughen with the dungeon (+10% HP per level
         // above 1) so defense keeps pace with threat scaling.
-        hp: Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))),
-        maxHp: Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))),
+        hp:
+          Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))) +
+          3 * prestigeTier(state, 'lair_masterwork'),
+        maxHp:
+          Math.round(MONSTER_HP[species] * (1 + 0.15 * (state.dungeonLevel - 1))) +
+          3 * prestigeTier(state, 'lair_masterwork'),
         loyalty: Math.round(40 + rng() * 40),
         fear: Math.round(10 + rng() * 40),
         quirk: MONSTER_QUIRKS[Math.floor(rng() * MONSTER_QUIRKS.length)],
@@ -5541,6 +5677,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ),
         roomId: room.id,
       };
+      // Level-scaled combine price (displayed element costs scale the
+      // same way in stat screen / tablet).
+      Object.assign(result, levelScaledCosts(result, state.dungeonLevel));
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
         return fail(
           `Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`,
@@ -5755,7 +5894,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         let trapsSprung = 0;
         for (const room of readyRooms()) {
           if (room.traps <= 0 || state.time < room.trapCooldownUntil) continue;
-          const victims = aliveIntruders().filter((i) => i.roomId === room.id && !i.isInspector);
+          const victims = aliveIntruders().filter(
+            (i) => i.roomId === room.id && !i.isInspector && !sparedByMercy(i),
+          );
           if (victims.length === 0 || room.trapArmed === false) continue;
           room.trapCooldownUntil = state.time + 8;
           trapsSprung += 1;
@@ -5880,6 +6021,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           const intruder = state.intruders.find((i) => i.id === target.id && i.alive);
           if (!intruder) return fail('No living adventurer with that id.');
           const verb = action ?? 'whisper';
+          if (verb === 'spare') {
+            const result = engine.spareFleeing(intruder.partyId);
+            return finish(result);
+          }
           if (verb === 'whisper' || verb === 'speak') {
             const cooling = manipulateCooldown(`whisper_${intruder.id}`, 8);
             if (cooling) return fail(cooling);
@@ -5970,6 +6115,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             if (intruder.trust >= 65 && intruder.goal !== 'flee') {
               intruder.goal = 'flee';
               intruder.path = [];
+              noteFleeing(intruder);
               message += ` ${intruder.name} takes the deal and heads for daylight, alive and owing you.`;
               accrueResonanceAction('sparing_intruders', 2);
             }
@@ -5978,7 +6124,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             return finish(ok(message));
           }
           return fail(
-            `Unknown adventurer action: ${verb}. Use whisper, mark, frighten, or bargain.`,
+            `Unknown adventurer action: ${verb}. Use whisper, mark, frighten, bargain, or spare.`,
           );
         }
 
@@ -6006,7 +6152,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
               pushEvent('trap_triggered', message, room.id);
               return finish(ok(message));
             }
-            const dmg = 6 + 3 * room.traps + (state.dungeonLevel - 1) + Math.floor(rng() * 5);
+            const dmg =
+              6 +
+              3 * room.traps +
+              (state.dungeonLevel - 1) +
+              prestigeTier(state, 'trap_masterwork') +
+              Math.floor(rng() * 5);
             for (const victim of [...victims]) {
               if (victim.alive) {
                 victim.fear = clamp(victim.fear + 12, 0, 100);
@@ -6414,6 +6565,120 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       return ok(message);
     },
 
+    purchasePrestige(id) {
+      if (state.gameOver) return fail('The game is over.');
+      const def = prestigeDef(id);
+      if (!def) return fail(`Unknown prestige track: ${id}.`);
+      const tier = prestigeTier(state, id);
+      const cost = prestigeNextCost(id, tier);
+      if (state.mana < cost) {
+        return fail(
+          `${def.name} tier ${tier + 1} costs ${cost} mana (you have ${Math.floor(state.mana)}). ${def.effect}`,
+        );
+      }
+      // Prestige spend does NOT count toward manaSpentTotal/level
+      // (see prestige.ts: counting it fed a level/threat/cost loop).
+      state.mana -= cost;
+      state.prestige.tiers[id] = tier + 1;
+      state.prestige.totalSpent += cost;
+      let extra = '';
+      if (id === 'core_sanctum') {
+        state.coreMaxHp += 5;
+        state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 5);
+        extra = ' The Core rings brighter; +5 max HP.';
+      } else if (id === 'village_monument') {
+        setReputation(state.reputation + 2);
+        postVillageNotice(
+          `A new monument rises above ${state.village.name}. The festival fund grows.`,
+        );
+        extra = ' The village notices. Reputation +2.';
+      } else if (id === 'emission_lens' && tier === 0) {
+        extra = ' Shift+; (or the prestige wheel) now bends emission: dampen / neutral / amplify.';
+      }
+      const message = `Prestige: ${def.name} tier ${tier + 1} for ${cost} mana. ${def.effect}${extra}`;
+      pushEvent('prestige_purchased', message, state.coreRoomId, {
+        prestigeId: id,
+        tier: tier + 1,
+        cost,
+      });
+      log(state, message, 'system');
+      feedAvatar('arcane', 3);
+      notify();
+      return ok(message);
+    },
+
+    cycleEmissionBias() {
+      if (prestigeTier(state, 'emission_lens') <= 0) {
+        return fail(
+          'No Emission Lens yet: buy that prestige track to bend how loudly the dungeon glows.',
+        );
+      }
+      const order: Array<-1 | 0 | 1> = [0, 1, -1];
+      const next = order[(order.indexOf(state.prestige.emissionBias) + 1) % order.length];
+      state.prestige.emissionBias = next;
+      const label =
+        next === 1
+          ? 'AMPLIFY (parties come sooner)'
+          : next === -1
+            ? 'DAMPEN (parties come slower)'
+            : 'NEUTRAL';
+      const message = `Emission Lens: ${label}.`;
+      pushEvent('emission_bias', message, ENTRANCE_ROOM_ID, { bias: next });
+      log(state, message, 'system');
+      notify();
+      return ok(message);
+    },
+
+    spareFleeing(partyId) {
+      if (state.gameOver) return fail('The game is over.');
+      const fleeing = applyMercyOrder(partyId);
+      state.mercy.ordersIssued += 1;
+      state.mercy.guidanceShown = true;
+      if (fleeing.length === 0) {
+        const message =
+          'Mercy ordered: no one is fleeing right now, but defenses will spare any who break and run.';
+        pushEvent('mercy_ordered', message, ENTRANCE_ROOM_ID, { spared: 0 });
+        log(state, message, 'system');
+        notify();
+        return ok(message);
+      }
+      const names = [...new Set(fleeing.map((i) => i.partyName))].join(', ');
+      const message =
+        `Mercy! The dungeon spares the fleeing (${names}): monsters break off, traps stay silent, ` +
+        'the gate stands open. "Go," the walls whisper. "Tell them we let you." ' +
+        'Already-burning ground takes no orders.';
+      pushEvent('mercy_ordered', message, fleeing[0].roomId, { spared: fleeing.length });
+      for (const i of fleeing) {
+        i.fear = clamp(i.fear - 15, 0, 100);
+        i.trust = clamp(i.trust + 10, 0, 100);
+        if (i.isGuest) {
+          pushEvent(
+            'mercy_guest_spared',
+            `${i.name}: the dungeon spares you. Run — the gate is open, traps are silent.`,
+            i.roomId,
+            { guestId: i.guestId ?? '' },
+          );
+        }
+      }
+      log(state, message, 'narrative');
+      accrueResonanceAction('sparing_intruders', 3);
+      notify();
+      return ok(message);
+    },
+
+    setMercyStance(on) {
+      state.mercy.stance = Boolean(on);
+      state.mercy.guidanceShown = true;
+      if (state.mercy.stance) applyMercyOrder();
+      const message = state.mercy.stance
+        ? 'Mercy stance ON: fleeing adventurers are spared automatically. Monsters break off, traps stay silent, the gate opens. (Burning ground still burns.)'
+        : 'Mercy stance OFF: defenses treat fleeing adventurers as prey again. Press Z to spare them by hand.';
+      pushEvent('mercy_stance', message, ENTRANCE_ROOM_ID, { stance: state.mercy.stance });
+      log(state, message, 'system');
+      notify();
+      return ok(message);
+    },
+
     setPlayerPresent(present) {
       state.playerPresent = Boolean(present);
       refreshPossessionAvailability();
@@ -6490,8 +6755,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if (control.facing !== null) boss.heading = Math.atan2(-control.vx, -control.vz);
       }
       let message = '';
-      const locked = aliveIntruders().filter((i) =>
-        state.possession.lockedIntruderIds.includes(i.id),
+      const locked = aliveIntruders().filter(
+        (i) => state.possession.lockedIntruderIds.includes(i.id) && !sparedByMercy(i),
       );
       const nearest = locked.sort(
         (a, b) =>
@@ -6564,11 +6829,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       }
       const body = aliveIntruders().find((i) => i.isNemesis);
       const lowHp = body ? body.hp <= body.maxHp * 0.35 : false;
-      const respected = state.reputation >= 40;
+      const respected = state.reputation >= 40 || (nemesis.mercySpares ?? 0) >= 1;
       if (!body) return fail(`${nemesis.name} is not in the dungeon to bargain with.`);
       if (!lowHp && !respected) {
         return fail(
-          `${nemesis.name} will not listen yet: wound them below 35% HP, or earn reputation 40+ first ` +
+          `${nemesis.name} will not listen yet: wound them below 35% HP, earn reputation 40+, or spare them while fleeing first ` +
             `(now ${state.reputation}).`,
         );
       }
@@ -6839,7 +7104,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         body.roomId = room.id;
         body.floor = room.floor;
         log(state, `${body.name} enters ${room.name}.`, 'event');
-        bodyEnterRoomTrap(room, (dmg, cause) => damageGuestIntruder(body, dmg, cause));
+        bodyEnterRoomTrap(room, (dmg, cause) => damageGuestIntruder(body, dmg, cause), body);
         refreshRoomLocks();
       } else if (room) {
         body.roomId = room.id;

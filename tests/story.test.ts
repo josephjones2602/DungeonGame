@@ -678,6 +678,7 @@ describe('stat screen model', () => {
       'Titles & Achievements',
       'Nemesis',
       'Terrain',
+      'Prestige & Mercy',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.

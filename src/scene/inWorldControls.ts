@@ -67,6 +67,14 @@ import { BUILD_OPTIONS, COMBINE_ELEMENTS, MONSTER_OPTIONS } from '../game/catalo
 import { STORYLETS } from '../game/data.js';
 import { TRAP_DP_COST, TRAP_MANA_COST } from '../game/engine.js';
 import {
+  levelScaledCosts,
+  levelScaledDpCost,
+  levelScaledManaCost,
+  PRESTIGE_CATALOG,
+  prestigeNextCost,
+  prestigeTier,
+} from '../game/prestige.js';
+import {
   adjustHeight,
   adjustLabelScale,
   adjustVolume,
@@ -202,7 +210,8 @@ export class InWorldControls {
   private tool: ToolId = 'dig';
   private settings: ComfortSettings = DEFAULT_SETTINGS;
   private vrInput: VrInputState = initialVrInputState();
-  private wheelPage: 'tools' | 'elements' | 'phrases' | 'guild' | 'comfort' = 'tools';
+  private wheelPage: 'tools' | 'elements' | 'phrases' | 'guild' | 'prestige' | 'comfort' = 'tools';
+  private prestigeIndex = 0;
   private wheelGroup: Group | null = null;
   private wheelEntities: Entity[] = [];
   private comfortCycleIndex = 0;
@@ -992,6 +1001,21 @@ export class InWorldControls {
           { id: 'save', label: 'Save', kind: 'action' },
           { id: 'continue_ending', label: 'Dig On (past epilogue)', kind: 'action' },
         ];
+      case 'prestige':
+        return [
+          ...PRESTIGE_CATALOG.map((def) => ({
+            id: `prestige:${def.id}`,
+            label: `${def.name} t${prestigeTier(state, def.id)} · ${prestigeNextCost(def.id, prestigeTier(state, def.id))}M`,
+            kind: 'action' as const,
+          })),
+          { id: 'mercy_spare', label: 'Spare the Fleeing', kind: 'action' as const },
+          {
+            id: 'mercy_stance',
+            label: `Mercy stance ${state.mercy?.stance ? 'ON' : 'OFF'}`,
+            kind: 'action' as const,
+          },
+          { id: 'emission_bias', label: 'Emission Lens bias', kind: 'action' as const },
+        ];
       case 'comfort':
         return [
           { id: 'snap', label: `Snap ${this.settings.snapTurnDegrees}°`, kind: 'action' },
@@ -1140,6 +1164,14 @@ export class InWorldControls {
       } else if (item.id === 'continue_ending') {
         this.toast(this.engine.continueAfterEnding().message);
       }
+    } else if (this.wheelPage === 'prestige') {
+      if (item.id.startsWith('prestige:')) {
+        this.toast(this.engine.purchasePrestige(item.id.slice(9) as never).message);
+      } else if (item.id === 'mercy_spare') this.toast(this.engine.spareFleeing().message);
+      else if (item.id === 'mercy_stance') {
+        this.toast(this.engine.setMercyStance(!state.mercy?.stance).message);
+      } else if (item.id === 'emission_bias') this.toast(this.engine.cycleEmissionBias().message);
+      if (this.wheelGroup) this.openWheel();
     } else if (this.wheelPage === 'comfort') {
       if (item.id === 'snap') {
         const next = cycleSnapTurn(this.settings);
@@ -1197,6 +1229,7 @@ export class InWorldControls {
       'elements',
       'phrases',
       'guild',
+      'prestige',
       'comfort',
     ];
     switch (action.type) {
@@ -1601,7 +1634,9 @@ export class InWorldControls {
   private manipulateClick(kind: ManipulateKind, target: { id?: string; roomId?: string }): void {
     this.cue();
     const state = this.engine.getState();
-    const action = clickActionFor(kind, this.tool);
+    const clickedIntruder =
+      kind === 'adventurer' ? state.intruders.find((i) => i.id === target.id) : undefined;
+    const action = clickedIntruder?.goal === 'flee' ? 'spare' : clickActionFor(kind, this.tool);
     const flashKey =
       kind === 'core' || kind === 'entrance'
         ? kind
@@ -1909,7 +1944,7 @@ export class InWorldControls {
       case 'reshape':
         this.buildIndex = cycleIndex(this.buildIndex, dir, BUILD_OPTIONS.length);
         this.toast(
-          `${this.selectedBuild.name} · ${this.selectedBuild.manaCost} mana · ${this.selectedBuild.dpCost} DP — ${this.selectedBuild.description}`,
+          `${this.selectedBuild.name} · from ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} DP (footprint scales) — ${this.selectedBuild.description}`,
         );
         this.refreshGhostLabels();
         this.syncGhosts(state);
@@ -1917,7 +1952,7 @@ export class InWorldControls {
       case 'spawn':
         this.monsterIndex = cycleIndex(this.monsterIndex, dir, MONSTER_OPTIONS.length);
         this.toast(
-          `${this.selectedMonster.name} · ${this.selectedMonster.manaCost} mana · ${this.selectedMonster.dpCost} DP — ${this.selectedMonster.description}`,
+          `${this.selectedMonster.name} · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).dpCost} DP — ${this.selectedMonster.description}`,
         );
         break;
       case 'speak':
@@ -1935,7 +1970,7 @@ export class InWorldControls {
         const element = COMBINE_ELEMENTS.find((e) => e.id === highlighted);
         if (element) {
           this.toast(
-            `${element.name} · ${element.manaCost} mana · ${element.dpCost} DP — Enter adds it to the combo.`,
+            `${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} DP — Enter adds it to the combo.`,
           );
         }
         break;
@@ -2580,22 +2615,22 @@ export class InWorldControls {
     let hint: string;
     switch (this.tool) {
       case 'dig':
-        selection = `${build.name} · ${build.manaCost}M ${build.dpCost}DP`;
+        selection = `${build.name} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)}M ${levelScaledDpCost(build.dpCost, state.dungeonLevel)}DP`;
         hint = 'Click a ghost footprint · Q/E room · R shape';
         break;
       case 'trap':
         selection =
           this.trapMode === 'add'
-            ? `Place trap · ${TRAP_MANA_COST}M ${TRAP_DP_COST}DP`
+            ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)}M ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)}DP`
             : 'Remove trap · salvages mana';
         hint = 'Click a room · Q/E place/remove';
         break;
       case 'spawn':
-        selection = `${monster.name} · ${monster.manaCost}M ${monster.dpCost}DP`;
+        selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost}M ${levelScaledCosts(monster, state.dungeonLevel).dpCost}DP`;
         hint = 'Click a room · Q/E species';
         break;
       case 'reshape':
-        selection = `→ ${build.name} · ${build.manaCost}M ${build.dpCost}DP`;
+        selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)}M ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)}DP`;
         hint = 'Click an editable room · Q/E room';
         break;
       case 'combine': {
@@ -2612,15 +2647,15 @@ export class InWorldControls {
           const pendingCost = this.selectedElements.reduce(
             (sum, id) => {
               const el = COMBINE_ELEMENTS.find((e) => e.id === id);
-              return {
-                mana: sum.mana + (el?.manaCost ?? 0),
-                dp: sum.dp + (el?.dpCost ?? 0),
-              };
+              const scaled = el
+                ? levelScaledCosts(el, state.dungeonLevel)
+                : { manaCost: 0, dpCost: 0 };
+              return { mana: sum.mana + scaled.manaCost, dp: sum.dp + scaled.dpCost };
             },
             { mana: 0, dp: 0 },
           );
           selection = element
-            ? `▸ ${element.name} · ${element.manaCost}M ${element.dpCost}DP`
+            ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost}M ${levelScaledCosts(element, state.dungeonLevel).dpCost}DP`
             : '—';
           hint =
             this.selectedElements.length > 0
@@ -2798,6 +2833,35 @@ export class InWorldControls {
         );
         break;
       }
+      case 'mercy-spare':
+        this.cue();
+        this.toast(this.engine.spareFleeing().message);
+        break;
+      case 'mercy-stance':
+        this.cue();
+        this.toast(this.engine.setMercyStance(!this.engine.getState().mercy.stance).message);
+        break;
+      case 'prestige-prev':
+      case 'prestige-next': {
+        this.cue();
+        const dir = binding.id === 'prestige-next' ? 1 : -1;
+        this.prestigeIndex =
+          (this.prestigeIndex + dir + PRESTIGE_CATALOG.length) % PRESTIGE_CATALOG.length;
+        const def = PRESTIGE_CATALOG[this.prestigeIndex];
+        const st = this.engine.getState();
+        this.toast(
+          `Prestige: ${def.name} tier ${prestigeTier(st, def.id)} — next ${prestigeNextCost(def.id, prestigeTier(st, def.id))} mana (; buys). ${def.effect}`,
+        );
+        break;
+      }
+      case 'prestige-buy':
+        this.cue();
+        this.toast(this.engine.purchasePrestige(PRESTIGE_CATALOG[this.prestigeIndex].id).message);
+        break;
+      case 'emission-bias':
+        this.cue();
+        this.toast(this.engine.cycleEmissionBias().message);
+        break;
       case 'continue-ending':
         this.cue();
         this.toast(this.engine.continueAfterEnding().message);

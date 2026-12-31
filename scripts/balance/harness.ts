@@ -18,6 +18,13 @@
  */
 import { BUILD_OPTIONS, COMBINE_ELEMENTS, MONSTER_OPTIONS } from '../../src/game/catalog';
 import { createGameEngine } from '../../src/game/engine';
+import {
+  levelScaledCosts,
+  PRESTIGE_CATALOG,
+  type PrestigeId,
+  prestigeNextCost,
+  prestigeTier,
+} from '../../src/game/prestige';
 import type { GameEngine, GameState, Monster, Room } from '../../src/game/types';
 import { mulberry32 } from '../../src/util';
 
@@ -48,6 +55,10 @@ interface StrategyConfig {
   impressEverySeconds: number;
   /** Absorb corpses even after the guild rules are known. */
   absorbCorpseAfterRules: boolean;
+  /** Standing Mercy stance on (legal path). */
+  useMercyStance: boolean;
+  /** Prestige tracks in preference order for surplus mana. */
+  prestigePrefs: PrestigeId[];
 }
 
 const CONFIGS: Record<Exclude<StrategyId, 'naive' | 'idle'>, StrategyConfig> = {
@@ -70,6 +81,8 @@ const CONFIGS: Record<Exclude<StrategyId, 'naive' | 'idle'>, StrategyConfig> = {
     acceptContracts: false,
     impressEverySeconds: Number.POSITIVE_INFINITY,
     absorbCorpseAfterRules: false,
+    useMercyStance: false,
+    prestigePrefs: ['trap_masterwork', 'core_sanctum', 'lair_masterwork', 'wisp_regalia'],
   },
   monster: {
     label: 'Monster-heavy',
@@ -99,6 +112,8 @@ const CONFIGS: Record<Exclude<StrategyId, 'naive' | 'idle'>, StrategyConfig> = {
     acceptContracts: false,
     impressEverySeconds: Number.POSITIVE_INFINITY,
     absorbCorpseAfterRules: false,
+    useMercyStance: false,
+    prestigePrefs: ['lair_masterwork', 'core_sanctum', 'trap_masterwork', 'wisp_regalia'],
   },
   legal: {
     label: 'Economy/legal',
@@ -119,6 +134,15 @@ const CONFIGS: Record<Exclude<StrategyId, 'naive' | 'idle'>, StrategyConfig> = {
     acceptContracts: true,
     impressEverySeconds: 240,
     absorbCorpseAfterRules: false,
+    useMercyStance: true,
+    prestigePrefs: [
+      'village_monument',
+      'core_sanctum',
+      'emission_lens',
+      'wisp_regalia',
+      'lair_masterwork',
+      'trap_masterwork',
+    ],
   },
   combo: {
     label: 'Combination/affinity',
@@ -140,6 +164,14 @@ const CONFIGS: Record<Exclude<StrategyId, 'naive' | 'idle'>, StrategyConfig> = {
     acceptContracts: true,
     impressEverySeconds: Number.POSITIVE_INFINITY,
     absorbCorpseAfterRules: false,
+    useMercyStance: false,
+    prestigePrefs: [
+      'core_sanctum',
+      'emission_lens',
+      'lair_masterwork',
+      'trap_masterwork',
+      'wisp_regalia',
+    ],
   },
 };
 
@@ -188,6 +220,10 @@ export interface RunResult {
   tollIncomeTotal: number;
   touristsHosted: number;
   manaFinal: number;
+  prestigeSpent: number;
+  prestigeTiers: number;
+  fleeingKills: number;
+  sparedParties: number;
   dpFinal: number;
   manaStarvedFraction: number;
   dpStarvedFraction: number;
@@ -254,6 +290,7 @@ export class Bot {
     const cfg = CONFIGS[this.strategy];
     const state = engine.getState();
     if (state.gameOver) return 0;
+    if (cfg.useMercyStance && !state.mercy.stance) engine.setMercyStance(true);
     let done = 0;
     const budget = 2;
     const step = (fn: () => boolean): void => {
@@ -267,6 +304,8 @@ export class Bot {
       step(() => this.trySpawn(engine, state, cfg, true));
       if (done > 0) return done;
     }
+    // A truly fat bank prestiges first: hoarding is bait (emission).
+    if (state.mana > 800) step(() => this.tryPrestige(engine, state, cfg));
     // Boss room + stair progression first (free, gated by level).
     step(() => this.tryBossProgression(engine, state));
     // Contracts and merchant.
@@ -300,6 +339,8 @@ export class Bot {
     step(() => this.tryTraps(engine, state, cfg));
     step(() => this.trySpawn(engine, state, cfg));
     step(() => this.tryPromote(engine, state));
+    // A fat bank buys prestige before more digging (the mana sink).
+    if (state.mana > 500) step(() => this.tryPrestige(engine, state, cfg));
     // Grow (full runs only; gauntlets defend a fixed-level fixture).
     if (this.allowDigging) step(() => this.tryDig(engine, state, cfg));
     // Combinations.
@@ -311,7 +352,27 @@ export class Bot {
       step(() => this.trySpawn(engine, state, cfg, true));
       step(() => this.tryTraps(engine, state, cfg, true));
     }
+    // Prestige sink: banked mana above a sane buffer buys the next
+    // preferred prestige tier (legal/economy leans in hardest).
+    step(() => this.tryPrestige(engine, state, cfg));
     return done;
+  }
+
+  private tryPrestige(engine: GameEngine, state: GameState, cfg: StrategyConfig): boolean {
+    const buffer = this.strategy === 'legal' ? 120 : 180;
+    if (state.mana < buffer + 100) return false;
+    for (const id of cfg.prestigePrefs) {
+      const cost = prestigeNextCost(id, prestigeTier(state, id));
+      if (state.mana - cost >= buffer) return this.act(engine.purchasePrestige(id));
+    }
+    // Cheapest remaining track if preferences are all dear.
+    const cheapest = PRESTIGE_CATALOG.map((d) => d.id).sort(
+      (a, b) =>
+        prestigeNextCost(a, prestigeTier(state, a)) - prestigeNextCost(b, prestigeTier(state, b)),
+    )[0];
+    const cost = prestigeNextCost(cheapest, prestigeTier(state, cheapest));
+    if (state.mana - cost >= buffer) return this.act(engine.purchasePrestige(cheapest));
+    return false;
   }
 
   private tryBossProgression(engine: GameEngine, state: GameState): boolean {
@@ -424,7 +485,8 @@ export class Bot {
       if (option.requiresBlueprint && !state.blueprints.includes(option.requiresBlueprint))
         continue;
       if (option.requiresAffinity && state.affinities[option.requiresAffinity] < 30) continue;
-      if (state.mana < option.manaCost || state.dp < option.dpCost) continue;
+      const scaled = levelScaledCosts(option, state.dungeonLevel);
+      if (state.mana < scaled.manaCost || state.dp < scaled.dpCost) continue;
       return this.act(engine.spawnMonster(option.species, room?.id));
     }
     return false;
@@ -453,7 +515,8 @@ export class Bot {
       if (option.requiresBlueprint && !state.blueprints.includes(option.requiresBlueprint))
         continue;
       if (option.requiresAffinity && state.affinities[option.requiresAffinity] < 30) continue;
-      if (state.mana < option.manaCost || state.dp < option.dpCost) continue;
+      const scaled = levelScaledCosts(option, state.dungeonLevel);
+      if (state.mana < scaled.manaCost || state.dp < scaled.dpCost) continue;
       return this.act(engine.spawnMonster(option.species, state.coreRoomId));
     }
     return false;
@@ -548,8 +611,14 @@ export class Bot {
     const pair = pairs[this.memory.combinePairIndex % pairs.length];
     this.memory.combinePairIndex += 1;
     const costs = pair.map((id) => COMBINE_ELEMENTS.find((e) => e.id === id));
-    const mana = costs.reduce((s, e) => s + (e?.manaCost ?? 0), 0);
-    const dp = costs.reduce((s, e) => s + (e?.dpCost ?? 0), 0);
+    const mana = costs.reduce(
+      (s, e) => s + (e ? levelScaledCosts(e, state.dungeonLevel).manaCost : 0),
+      0,
+    );
+    const dp = costs.reduce(
+      (s, e) => s + (e ? levelScaledCosts(e, state.dungeonLevel).dpCost : 0),
+      0,
+    );
     if (state.mana < mana + 20 || state.dp < dp) return false;
     const room = eligibleTrapRooms(state).sort((a, b) => b.z - a.z)[0];
     this.memory.lastCombineAt = state.time;
@@ -768,6 +837,10 @@ export function runSimulation(opts: RunOptions): RunResult {
     tollIncomeTotal: Math.round(final.tollIncomeTotal),
     touristsHosted: final.touristsHosted,
     manaFinal: Math.round(final.mana),
+    prestigeSpent: Math.round(final.prestige.totalSpent),
+    prestigeTiers: Object.values(final.prestige.tiers).reduce((a, b) => a + b, 0),
+    fleeingKills: final.deedStats.fleeingKills,
+    sparedParties: final.deedStats.sparedParties,
     dpFinal: Math.round(final.dp),
     manaStarvedFraction: samples ? manaStarved / samples : 0,
     dpStarvedFraction: samples ? dpStarved / samples : 0,
@@ -1029,6 +1102,9 @@ export interface Aggregate {
   manaStarvedMean: number;
   manaSurplusMean: number;
   longestQuietMean: number;
+  prestigeSpentMean: number;
+  fleeingKillsMean: number;
+  sparedPartiesMean: number;
   milestoneMeans: Record<string, number | null>;
   milestoneRates: Record<string, number>;
 }
@@ -1089,6 +1165,9 @@ export function aggregate(results: RunResult[]): Aggregate[] {
       manaStarvedMean: mean(runs.map((r) => r.manaStarvedFraction)),
       manaSurplusMean: mean(runs.map((r) => r.manaSurplusFraction)),
       longestQuietMean: mean(runs.map((r) => r.longestQuietSeconds)),
+      prestigeSpentMean: mean(runs.map((r) => r.prestigeSpent)),
+      fleeingKillsMean: mean(runs.map((r) => r.fleeingKills)),
+      sparedPartiesMean: mean(runs.map((r) => r.sparedParties)),
       milestoneMeans,
       milestoneRates,
     });
@@ -1102,7 +1181,7 @@ export function formatAggregateTable(aggregates: Aggregate[]): string {
   const pct = (v: number | null) => (v === null ? '  n/a' : `${Math.round(v * 100)}%`.padStart(5));
   const num = (v: number, digits = 0) => v.toFixed(digits).padStart(6);
   const lines = [
-    'scenario | strategy | runs | dead% | coreHP | coreDmg | level | kills | monLost | parties | wiped% | fled% | coreReach% | rep | manaEnd | dpEnd | starved% | surplus% | quietMax',
+    'scenario | strategy | runs | dead% | coreHP | coreDmg | level | kills | monLost | parties | wiped% | fled% | coreReach% | rep | manaEnd | dpEnd | starved% | surplus% | quietMax | prestigeSpent | fleeKills | sparedParties',
   ];
   for (const a of aggregates) {
     lines.push(
@@ -1126,6 +1205,9 @@ export function formatAggregateTable(aggregates: Aggregate[]): string {
         pct(a.manaStarvedMean),
         pct(a.manaSurplusMean),
         num(a.longestQuietMean),
+        num(a.prestigeSpentMean),
+        num(a.fleeingKillsMean, 1),
+        num(a.sparedPartiesMean, 1),
       ].join(' | '),
     );
   }

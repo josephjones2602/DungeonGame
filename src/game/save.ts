@@ -17,7 +17,9 @@
 import { isRecord } from '../util';
 import { ADVENTURER_CLASS_IDS, emptyAdventurerMeta } from './adventurer';
 import { BIOME_KEYS, initialAvatar, WISP_FORMS, wispFormDef } from './avatar';
+import { hydrateMercy } from './mercy';
 import { emptyPossessionState } from './possession';
+import { hydratePrestige } from './prestige';
 import { bandForValue, initialResonanceState, topResonance } from './resonance';
 import { type ComfortSettings, normalizeSettings } from './settings';
 import { emptyTerrain } from './terrain';
@@ -43,9 +45,10 @@ import {
   villageNameForSeed,
 } from './village';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 // Storage key keeps its v1 name so existing saves are found and migrated
-// (the envelope version inside is what moves 1 -> 2).
+// (the envelope version inside moves 1 -> 2 -> 3; v3 adds prestige + mercy,
+// absent in older saves and filled with fresh defaults by hydration).
 export const SAVE_KEY = 'dungeongame.save.v1';
 export const SETTINGS_KEY = 'dungeongame.settings.v1';
 export const LEGACY_KEY = 'dungeongame.legacy.v1';
@@ -402,6 +405,7 @@ function hydrateIntruder(
   optional(notes, out, 'isGuest', raw.isGuest, isBoolean);
   optional(notes, out, 'guestId', raw.guestId, isString);
   optional(notes, out, 'guestClassId', raw.guestClassId, isString);
+  optional(notes, out, 'mercySpared', raw.mercySpared, isBoolean);
   if (
     raw.origin === 'village' ||
     raw.origin === 'surface' ||
@@ -725,6 +729,7 @@ function hydrateNemesis(notes: Notes, raw: unknown): GameState['nemesis'] {
       return 0;
     })(),
     dialogueSeed: int(notes, raw.dialogueSeed, 0),
+    mercySpares: int(notes, raw.mercySpares, 0, 0),
   };
 }
 
@@ -1119,6 +1124,10 @@ function hydrate(notes: Notes, partial: unknown): GameState {
   out.adventurerRun = hydrateAdventurerRun(notes, raw.adventurerRun);
   out.adventurerMeta = hydrateAdventurerMeta(notes, raw.adventurerMeta);
   out.guestAdventurers = hydrateGuests(notes, raw.guestAdventurers);
+  // v3 slices: prestige + mercy (absent in v1/v2 saves).
+  if (raw.prestige === undefined || raw.mercy === undefined) notes.changed = true;
+  out.prestige = hydratePrestige(raw.prestige);
+  out.mercy = hydrateMercy(raw.mercy);
   return out as unknown as GameState;
 }
 

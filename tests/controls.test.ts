@@ -176,12 +176,13 @@ describe('KEYMAP completeness', () => {
         seen.set(key, binding.id);
       }
     }
-    // The only codes reused across layers are Digit1..5/Numpad1..5
-    // (tools plain, verbs shifted) — nothing else overlaps.
+    // Codes reused across layers: Digit1..5/Numpad1..5 (tools plain,
+    // verbs shifted), KeyZ (spare / mercy stance), Semicolon (buy
+    // prestige / emission lens) — nothing else overlaps.
     const plain = new Set(KEYMAP.filter((b) => !b.shift).flatMap((b) => b.codes));
     const shifted = KEYMAP.filter((b) => b.shift).flatMap((b) => b.codes);
     for (const code of shifted) {
-      expect(code).toMatch(/^(Digit|Numpad)[1-5]$/);
+      expect(code).toMatch(/^((Digit|Numpad)[1-5]|KeyZ|Semicolon)$/);
       expect(plain.has(code)).toBe(true);
     }
   });
