@@ -1,11 +1,9 @@
 /**
- * Low-poly creature builders: monsters (by species + boss stage) and
- * intruders (by role/name keywords, since GameState carries no visual
- * preset).
+ * Voxel creature builders: monsters (by species + boss stage) and intruders
+ * (by role/name keywords, since GameState carries no visual preset).
  *
- * Stylized proportions, tapered limbs, faceted heads, readable
- * silhouettes, shared unit geometry and cached flat-shaded materials
- * throughout. Models are authored ~1.7m tall; the scene scales
+ * Chunky proportions, readable silhouettes, shared unit geometry and cached
+ * materials throughout. Models are authored ~1.7m tall; the scene scales
  * them by PEOPLE_SCALE (0.65) against the 6m/4.5m rooms, so people read
  * small in a grand dungeon. The Guild Inspector and enforcement elite
  * stand out by colour, hat, seal glow, and banners — not bulk.
@@ -19,23 +17,12 @@
  */
 import { Group, type Material, type Mesh, type Object3D } from '@iwsdk/core';
 import type { MonsterSpecies } from '../game/types.js';
-import {
-  colorMaterial,
-  getLowPolyMaterials,
-  makeGlowSprite,
-  polyBox,
-  polyCone,
-  polyCrystal,
-  polyPrism,
-  polySphere,
-} from './lowpoly.js';
+import { colorMaterial, getVoxelMaterials, voxelBox, voxelCone, voxelSphere } from './voxel.js';
 
 export interface CreatureParts {
   jaw?: Object3D;
   armL?: Object3D;
   armR?: Object3D;
-  legL?: Object3D;
-  legR?: Object3D;
   head?: Object3D;
   body?: Object3D;
 }
@@ -51,7 +38,7 @@ function box(
   z: number,
   ry = 0,
 ): Mesh {
-  const mesh = polyBox(material, w, h, d, x, y, z, ry);
+  const mesh = voxelBox(material, w, h, d, x, y, z, ry);
   parent.add(mesh);
   return mesh;
 }
@@ -70,21 +57,6 @@ function cbox(
   return box(parent, colorMaterial(color), w, h, d, x, y, z, ry);
 }
 
-/** Tapered low-poly limb (prism narrowing toward the hand/foot). */
-function limb(
-  parent: Group,
-  material: Material,
-  radius: number,
-  height: number,
-  x: number,
-  y: number,
-  z: number,
-): Mesh {
-  const mesh = polyPrism(material, radius, height, x, y, z);
-  mesh.rotation.x = Math.PI; // narrow end down
-  parent.add(mesh);
-  return mesh;
-}
 /** Two glowing eyes on the +Z face. */
 function eyes(
   parent: Group,
@@ -95,12 +67,12 @@ function eyes(
   size = 0.07,
 ): void {
   const mat = colorMaterial(color, { basic: true });
-  parent.add(polySphere(mat, size * 0.62, -spread, y, z, 1));
-  parent.add(polySphere(mat, size * 0.62, spread, y, z, 1));
+  box(parent, mat, size, size, 0.03, -spread, y, z);
+  box(parent, mat, size, size, 0.03, spread, y, z);
 }
 
 function crown(parent: Group, y: number, scale = 1): void {
-  const gold = getLowPolyMaterials().gold;
+  const gold = getVoxelMaterials().gold;
   box(parent, gold, 0.44 * scale, 0.12 * scale, 0.44 * scale, 0, y, 0);
   for (const [x, z] of [
     [-0.17, -0.17],
@@ -109,7 +81,7 @@ function crown(parent: Group, y: number, scale = 1): void {
     [0.17, 0.17],
     [0, 0],
   ] as const) {
-    const spike = polyCone(
+    const spike = voxelCone(
       gold,
       0.07 * scale,
       0.22 * scale,
@@ -119,10 +91,9 @@ function crown(parent: Group, y: number, scale = 1): void {
     );
     parent.add(spike);
   }
-  const gem = polyCrystal(
+  const gem = voxelSphere(
     colorMaterial('#ff4d6d', { basic: true }),
     0.06 * scale,
-    0.16 * scale,
     0,
     y,
     0.24 * scale,
@@ -132,7 +103,7 @@ function crown(parent: Group, y: number, scale = 1): void {
 
 function horns(parent: Group, y: number, spread: number, color = '#e8e0cc'): void {
   for (const side of [-1, 1]) {
-    const horn = polyCone(colorMaterial(color), 0.08, 0.34, side * spread, y, 0);
+    const horn = voxelCone(colorMaterial(color), 0.08, 0.34, side * spread, y, 0);
     horn.rotation.z = -side * 0.5;
     parent.add(horn);
   }
@@ -143,7 +114,7 @@ function bossify(group: Group, topY: number, style: 'crown' | 'horns' | 'both'):
   group.scale.multiplyScalar(1.45);
   if (style === 'crown' || style === 'both') crown(group, topY);
   if (style === 'horns' || style === 'both') horns(group, topY - 0.05, 0.3);
-  const ring = polyBox(
+  const ring = voxelBox(
     colorMaterial('#ffb84d', { basic: true, transparent: true, opacity: 0.55 }),
     1.15,
     0.04,
@@ -306,7 +277,7 @@ export function bossThemeColor(theme: string | undefined | null): string {
 /** Aura ring + orbiting motes; intensity scales size/opacity/count. */
 function addAura(group: Group, color: string, intensity: number): void {
   if (intensity <= 0) return;
-  const ring = polyBox(
+  const ring = voxelBox(
     colorMaterial(color, {
       basic: true,
       transparent: true,
@@ -322,17 +293,12 @@ function addAura(group: Group, color: string, intensity: number): void {
   );
   ring.name = 'threat-aura';
   group.add(ring);
-  const halo = makeGlowSprite(color, 1.5 + intensity * 0.7, 0.32);
-  halo.position.set(0, 0.85, 0);
-  halo.name = 'threat-aura';
-  group.add(halo);
   const motes = Math.round(3 + intensity * 5);
   for (let i = 0; i < motes; i++) {
     const a = (i / motes) * Math.PI * 2;
-    const mote = polyCrystal(
+    const mote = voxelSphere(
       colorMaterial(color, { basic: true, transparent: true, opacity: 0.85 }),
       0.045 + intensity * 0.03,
-      0.16 + intensity * 0.08,
       Math.cos(a) * (0.5 + intensity * 0.18),
       0.55 + (i % 3) * 0.42,
       Math.sin(a) * (0.5 + intensity * 0.18),
@@ -363,41 +329,42 @@ export function buildMonsterMesh(
 
   switch (species) {
     case 'slime': {
-      const body = polySphere(
+      const body = box(
+        g,
         colorMaterial('#57d977', {
           transparent: true,
           opacity: 0.78,
           emissive: '#1d5c2e',
           emissiveIntensity: 0.7,
         }),
-        0.44,
+        0.78,
+        0.62,
+        0.78,
         0,
-        0.36,
+        0.34,
         0,
-        0.82,
       );
-      g.add(body);
       parts.body = body;
-      g.add(
-        polySphere(
-          colorMaterial('#8ff0a8', { transparent: true, opacity: 0.85 }),
-          0.28,
-          0,
-          0.72,
-          0,
-          0.55,
-        ),
+      box(
+        g,
+        colorMaterial('#8ff0a8', { transparent: true, opacity: 0.85 }),
+        0.5,
+        0.2,
+        0.5,
+        0,
+        0.72,
+        0,
       );
-      // Inner crystal core, visible through the jelly.
-      g.add(polyCrystal(colorMaterial('#2e8f4e', { basic: true }), 0.13, 0.36, 0, 0.36, 0));
+      // Inner core cube, visible through the jelly.
+      box(g, colorMaterial('#2e8f4e', { basic: true }), 0.24, 0.24, 0.24, 0, 0.34, 0, Math.PI / 4);
       eyes(g, '#12351d', 0.42, 0.4, 0.16, 0.09);
       topY = 0.86;
       break;
     }
     case 'skeleton': {
-      const bone = getLowPolyMaterials().bone;
-      limb(g, colorMaterial('#cfc7ae'), 0.09, 0.5, -0.14, 0.25, 0);
-      limb(g, colorMaterial('#cfc7ae'), 0.09, 0.5, 0.14, 0.25, 0);
+      const bone = getVoxelMaterials().bone;
+      cbox(g, '#cfc7ae', 0.16, 0.5, 0.16, -0.14, 0.25, 0);
+      cbox(g, '#cfc7ae', 0.16, 0.5, 0.16, 0.14, 0.25, 0);
       // Ribcage: stacked slats with gaps.
       for (let i = 0; i < 3; i++) {
         box(g, bone, 0.52 - i * 0.05, 0.1, 0.34, 0, 0.62 + i * 0.17, 0);
@@ -405,11 +372,11 @@ export function buildMonsterMesh(
       box(g, bone, 0.14, 0.5, 0.14, 0, 0.78, -0.05);
       const armL = new Group();
       armL.position.set(-0.34, 1.02, 0);
-      limb(armL, bone, 0.07, 0.55, 0, -0.26, 0);
+      box(armL, bone, 0.12, 0.55, 0.12, 0, -0.26, 0);
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.34, 1.02, 0);
-      limb(armR, bone, 0.07, 0.55, 0, -0.26, 0);
+      box(armR, bone, 0.12, 0.55, 0.12, 0, -0.26, 0);
       // Rusty sword in the right hand.
       cbox(armR, '#8a8f99', 0.07, 0.55, 0.03, 0, -0.78, 0.05);
       cbox(armR, '#6b4a26', 0.2, 0.06, 0.06, 0, -0.52, 0.05);
@@ -418,7 +385,7 @@ export function buildMonsterMesh(
       parts.armR = armR;
       const head = new Group();
       head.position.set(0, 1.32, 0);
-      head.add(polySphere(bone, 0.26, 0, 0.02, 0, 0.95));
+      box(head, bone, 0.46, 0.42, 0.44, 0, 0, 0);
       eyes(head, '#7fe7ff', 0.04, 0.23, 0.12, 0.09);
       cbox(head, '#2b2836', 0.08, 0.1, 0.03, 0, -0.08, 0.23); // nose hole
       const jaw = new Group();
@@ -434,10 +401,10 @@ export function buildMonsterMesh(
     }
     case 'spider': {
       const dark = colorMaterial('#2e2438');
-      const abdomen = polySphere(dark, 0.42, 0, 0.52, -0.28, 0.85);
+      const abdomen = voxelSphere(dark, 0.42, 0, 0.52, -0.28, 0.85);
       g.add(abdomen);
       parts.body = abdomen;
-      const headMesh = polySphere(colorMaterial('#3d2f4d'), 0.3, 0, 0.48, 0.3, 0.9);
+      const headMesh = voxelSphere(colorMaterial('#3d2f4d'), 0.3, 0, 0.48, 0.3, 0.9);
       g.add(headMesh);
       // Red hourglass-ish marking + many eyes.
       box(
@@ -455,7 +422,7 @@ export function buildMonsterMesh(
       eyes(g, '#ff5566', 0.44, 0.58, 0.2, 0.05);
       // Fangs.
       for (const side of [-1, 1]) {
-        const fang = polyCone(colorMaterial('#e8e0cc'), 0.045, 0.2, side * 0.12, 0.3, 0.52);
+        const fang = voxelCone(colorMaterial('#e8e0cc'), 0.045, 0.2, side * 0.12, 0.3, 0.52);
         fang.rotation.x = Math.PI;
         g.add(fang);
       }
@@ -463,11 +430,10 @@ export function buildMonsterMesh(
       for (const side of [-1, 1]) {
         for (let i = 0; i < 4; i++) {
           const z = 0.38 - i * 0.24;
-          const upper = polyPrism(dark, 0.055, 0.55, side * 0.48, 0.62, z);
-          upper.rotation.z = side * (Math.PI / 2 - 0.55);
+          const upper = box(g, dark, 0.5, 0.09, 0.09, side * 0.48, 0.62, z);
+          upper.rotation.z = side * 0.55;
           upper.rotation.y = -side * (i - 1.5) * 0.28;
-          g.add(upper);
-          const lower = limb(g, dark, 0.045, 0.62, side * 0.78, 0.3, z + (i - 1.5) * 0.14);
+          const lower = box(g, dark, 0.09, 0.62, 0.09, side * 0.78, 0.3, z + (i - 1.5) * 0.14);
           lower.rotation.z = side * 0.25;
         }
       }
@@ -476,30 +442,27 @@ export function buildMonsterMesh(
     }
     case 'goblin': {
       const skin = '#5da24a';
-      limb(g, colorMaterial('#4a3520'), 0.1, 0.42, -0.14, 0.21, 0);
-      limb(g, colorMaterial('#4a3520'), 0.1, 0.42, 0.14, 0.21, 0);
-      const vest = polyPrism(colorMaterial('#7a4a2b'), 0.34, 0.52, 0, 0.68, 0);
-      vest.scale.z = 0.48;
-      vest.rotation.x = Math.PI;
-      g.add(vest); // leather vest
+      cbox(g, '#4a3520', 0.17, 0.42, 0.17, -0.14, 0.21, 0);
+      cbox(g, '#4a3520', 0.17, 0.42, 0.17, 0.14, 0.21, 0);
+      cbox(g, '#7a4a2b', 0.52, 0.5, 0.36, 0, 0.68, 0); // leather vest
       cbox(g, '#c9a227', 0.54, 0.1, 0.38, 0, 0.46, 0); // belt
       const armL = new Group();
       armL.position.set(-0.34, 0.88, 0);
-      limb(armL, colorMaterial(skin), 0.085, 0.52, 0, -0.24, 0);
+      cbox(armL, skin, 0.15, 0.52, 0.15, 0, -0.24, 0);
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.34, 0.88, 0);
-      limb(armR, colorMaterial(skin), 0.085, 0.52, 0, -0.24, 0);
+      cbox(armR, skin, 0.15, 0.52, 0.15, 0, -0.24, 0);
       cbox(armR, '#b9bec9', 0.05, 0.34, 0.02, 0, -0.62, 0.04); // dagger
       g.add(armR);
       parts.armL = armL;
       parts.armR = armR;
       const head = new Group();
       head.position.set(0, 1.18, 0);
-      head.add(polySphere(colorMaterial(skin), 0.27, 0, 0, 0, 0.92));
+      cbox(head, skin, 0.48, 0.44, 0.44, 0, 0, 0);
       // Huge pointy ears.
       for (const side of [-1, 1]) {
-        const ear = polyCone(colorMaterial(skin), 0.11, 0.5, side * 0.42, 0.12, 0);
+        const ear = voxelCone(colorMaterial(skin), 0.11, 0.5, side * 0.42, 0.12, 0);
         ear.rotation.z = -side * 1.25;
         head.add(ear);
       }
@@ -514,8 +477,8 @@ export function buildMonsterMesh(
       break;
     }
     case 'mimic': {
-      const wood = getLowPolyMaterials().woodDark;
-      const gold = getLowPolyMaterials().gold;
+      const wood = getVoxelMaterials().woodDark;
+      const gold = getVoxelMaterials().gold;
       box(g, wood, 0.85, 0.5, 0.62, 0, 0.28, 0); // chest base
       box(g, gold, 0.88, 0.1, 0.65, 0, 0.55, 0); // rim
       // Lid hinged at the back, propped open — the jaw.
@@ -524,7 +487,7 @@ export function buildMonsterMesh(
       box(jaw, wood, 0.85, 0.34, 0.62, 0, 0.17, 0.31);
       box(jaw, gold, 0.88, 0.09, 0.65, 0, 0.02, 0.31);
       for (let i = -2; i <= 2; i++) {
-        const tooth = polyCone(colorMaterial('#f4efdd'), 0.055, 0.18, i * 0.16, -0.06, 0.56);
+        const tooth = voxelCone(colorMaterial('#f4efdd'), 0.055, 0.18, i * 0.16, -0.06, 0.56);
         tooth.rotation.x = Math.PI;
         jaw.add(tooth);
       }
@@ -534,7 +497,7 @@ export function buildMonsterMesh(
       // Tongue + lower teeth + gold inside.
       cbox(g, '#c94d6d', 0.4, 0.08, 0.45, 0, 0.58, 0.08);
       for (let i = -2; i <= 2; i++) {
-        const tooth = polyCone(colorMaterial('#f4efdd'), 0.055, 0.18, i * 0.16, 0.66, 0.28);
+        const tooth = voxelCone(colorMaterial('#f4efdd'), 0.055, 0.18, i * 0.16, 0.66, 0.28);
         g.add(tooth);
       }
       box(g, gold, 0.6, 0.12, 0.4, 0, 0.6, -0.08);
@@ -547,13 +510,13 @@ export function buildMonsterMesh(
     }
     case 'spore_priest': {
       const robe = '#4a5d3a';
-      const bodyMesh = polyCone(colorMaterial(robe), 0.42, 1.05, 0, 0.52, 0);
+      const bodyMesh = voxelCone(colorMaterial(robe), 0.42, 1.05, 0, 0.52, 0);
       g.add(bodyMesh);
       parts.body = bodyMesh;
-      g.add(polySphere(colorMaterial('#c9b896'), 0.23, 0, 1.22, 0, 0.95)); // pale head
+      cbox(g, '#c9b896', 0.4, 0.4, 0.38, 0, 1.22, 0); // pale head
       eyes(g, '#59ffc0', 1.26, 0.2, 0.11, 0.08);
       // Mushroom cap hat with glowing spots.
-      const cap = polySphere(colorMaterial('#7a4da6'), 0.46, 0, 1.48, 0, 0.55);
+      const cap = voxelSphere(colorMaterial('#7a4da6'), 0.46, 0, 1.48, 0, 0.55);
       g.add(cap);
       for (const [x, z] of [
         [-0.22, 0.14],
@@ -561,19 +524,19 @@ export function buildMonsterMesh(
         [0.26, 0.18],
         [-0.05, -0.3],
       ] as const) {
-        const spot = polySphere(getLowPolyMaterials().fungusGlow, 0.07, x, 1.66, z, 0.5);
+        const spot = voxelSphere(getVoxelMaterials().fungusGlow, 0.07, x, 1.66, z, 0.5);
         g.add(spot);
       }
       const armL = new Group();
       armL.position.set(-0.3, 0.95, 0);
-      limb(armL, colorMaterial(robe), 0.085, 0.5, 0, -0.22, 0);
+      cbox(armL, robe, 0.15, 0.5, 0.15, 0, -0.22, 0);
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.3, 0.95, 0);
-      limb(armR, colorMaterial(robe), 0.085, 0.5, 0, -0.22, 0);
+      cbox(armR, robe, 0.15, 0.5, 0.15, 0, -0.22, 0);
       // Spore staff.
       cbox(armR, '#5c4023', 0.06, 1.0, 0.06, 0.08, -0.1, 0.05);
-      const sporeGlow = polyCrystal(getLowPolyMaterials().fungusGlow, 0.11, 0.34, 0.08, 0.52, 0.05);
+      const sporeGlow = voxelSphere(getVoxelMaterials().fungusGlow, 0.13, 0.08, 0.48, 0.05);
       armR.add(sporeGlow);
       g.add(armR);
       parts.armL = armL;
@@ -582,49 +545,42 @@ export function buildMonsterMesh(
       break;
     }
     case 'gargoyle': {
-      const rockMat = getLowPolyMaterials().rockDark;
-      limb(g, colorMaterial('#3d3a47'), 0.12, 0.4, -0.17, 0.2, 0.05);
-      limb(g, colorMaterial('#3d3a47'), 0.12, 0.4, 0.17, 0.2, 0.05);
-      const torso = polyPrism(rockMat, 0.4, 0.64, 0, 0.72, 0);
-      torso.scale.z = 0.58;
-      torso.rotation.x = Math.PI;
-      g.add(torso);
+      const rockMat = getVoxelMaterials().rockDark;
+      cbox(g, '#3d3a47', 0.2, 0.4, 0.2, -0.17, 0.2, 0.05);
+      cbox(g, '#3d3a47', 0.2, 0.4, 0.2, 0.17, 0.2, 0.05);
+      const torso = box(g, rockMat, 0.62, 0.62, 0.44, 0, 0.72, 0);
       parts.body = torso;
       const armL = new Group();
       armL.position.set(-0.42, 0.95, 0);
-      limb(armL, rockMat, 0.115, 0.68, 0, -0.3, 0);
+      box(armL, rockMat, 0.2, 0.68, 0.2, 0, -0.3, 0);
       for (let i = -1; i <= 1; i++) {
-        const claw = polyCone(colorMaterial('#cfc7ae'), 0.04, 0.16, i * 0.07, -0.7, 0.08);
+        const claw = voxelCone(colorMaterial('#cfc7ae'), 0.04, 0.16, i * 0.07, -0.7, 0.08);
         claw.rotation.x = Math.PI / 2.4;
         armL.add(claw);
       }
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.42, 0.95, 0);
-      limb(armR, rockMat, 0.115, 0.68, 0, -0.3, 0);
+      box(armR, rockMat, 0.2, 0.68, 0.2, 0, -0.3, 0);
       g.add(armR);
       parts.armL = armL;
       parts.armR = armR;
       // Bat wings.
       for (const side of [-1, 1]) {
-        const wing = polyCone(colorMaterial('#4c4358'), 0.42, 0.95, side * 0.66, 1.08, -0.28);
-        wing.scale.z = 0.14;
-        wing.rotation.z = side * 1.15;
-        wing.rotation.y = -side * 0.3;
-        g.add(wing);
-        const wingTip = polyCone(colorMaterial('#5a4f6e'), 0.28, 0.7, side * 0.98, 1.34, -0.34);
-        wingTip.scale.z = 0.14;
-        wingTip.rotation.z = side * 1.5;
-        g.add(wingTip);
+        const wing = box(g, colorMaterial('#4c4358'), 0.75, 0.55, 0.06, side * 0.62, 1.05, -0.28);
+        wing.rotation.z = side * 0.45;
+        wing.rotation.y = -side * 0.35;
+        const wingTip = box(g, colorMaterial('#4c4358'), 0.5, 0.4, 0.06, side * 0.95, 1.32, -0.34);
+        wingTip.rotation.z = side * 0.9;
       }
       const head = new Group();
       head.position.set(0, 1.28, 0.04);
-      head.add(polySphere(rockMat, 0.27, 0, 0, 0, 0.92));
+      box(head, rockMat, 0.48, 0.44, 0.46, 0, 0, 0);
       cbox(head, '#3d3a47', 0.34, 0.16, 0.2, 0, -0.16, 0.26); // snout
       eyes(head, '#ff9a3d', 0.08, 0.24, 0.13, 0.08);
       horns(head, 0.3, 0.24, '#8f8a9c');
       for (const x of [-0.1, 0.1]) {
-        const fang = polyCone(colorMaterial('#f4efdd'), 0.04, 0.14, x, -0.28, 0.32);
+        const fang = voxelCone(colorMaterial('#f4efdd'), 0.04, 0.14, x, -0.28, 0.32);
         fang.rotation.x = Math.PI;
         head.add(fang);
       }
@@ -640,14 +596,14 @@ export function buildMonsterMesh(
         emissive: '#2b6b7d',
         emissiveIntensity: 0.9,
       });
-      const bodyMesh = polyCone(ghost, 0.44, 1.25, 0, 0.78, 0);
+      const bodyMesh = voxelCone(ghost, 0.44, 1.25, 0, 0.78, 0);
       bodyMesh.rotation.x = Math.PI; // tapers to a point at the bottom
       g.add(bodyMesh);
       parts.body = bodyMesh;
-      const headMesh = polySphere(ghost, 0.3, 0, 1.42, 0, 1.1);
+      const headMesh = voxelSphere(ghost, 0.3, 0, 1.42, 0, 1.1);
       g.add(headMesh);
       // Hood peak.
-      const hood = polyCone(
+      const hood = voxelCone(
         colorMaterial('#3d5a6b', { transparent: true, opacity: 0.8 }),
         0.34,
         0.55,
@@ -660,11 +616,11 @@ export function buildMonsterMesh(
       cbox(g, '#0e2a33', 0.12, 0.18, 0.03, 0, 1.24, 0.28); // wailing mouth
       const armL = new Group();
       armL.position.set(-0.34, 1.2, 0);
-      limb(armL, ghost, 0.08, 0.6, 0, -0.26, 0);
+      box(armL, ghost, 0.14, 0.6, 0.14, 0, -0.26, 0);
       g.add(armL);
       const armR = new Group();
       armR.position.set(0.34, 1.2, 0);
-      limb(armR, ghost, 0.08, 0.6, 0, -0.26, 0);
+      box(armR, ghost, 0.14, 0.6, 0.14, 0, -0.26, 0);
       g.add(armR);
       parts.armL = armL;
       parts.armR = armR;
@@ -685,7 +641,13 @@ export function buildMonsterMesh(
     horns(g, topY, 0.36, theme);
     cbox(g, '#3a2c1c', 0.08, 1.9, 0.08, 0, topY + 0.35, -0.42);
     cbox(g, theme, 0.72, 0.95, 0.05, 0, topY + 0.55, -0.45);
-    const seal = polySphere(colorMaterial('#ffffff', { basic: true }), 0.13, 0, topY + 0.62, -0.45);
+    const seal = voxelSphere(
+      colorMaterial('#ffffff', { basic: true }),
+      0.13,
+      0,
+      topY + 0.62,
+      -0.45,
+    );
     g.add(seal);
     addAura(g, theme, 1.15);
   }
@@ -891,127 +853,84 @@ export function buildIntruderMesh(
   const g = new Group();
   const parts: CreatureParts = {};
 
-  // Tapered legs on hip pivots (scene swings them opposite the arms),
-  // faceted boots, tapered torso, shoulder pauldrons.
-  for (const side of [-1, 1] as const) {
-    const leg = new Group();
-    leg.position.set(side * 0.14, 0.54, 0);
-    limb(leg, colorMaterial(look.legs), 0.105, 0.5, 0, -0.25, 0);
-    const boot = polyCone(colorMaterial('#3a2c1c'), 0.11, 0.3, 0, -0.5, 0.06);
-    boot.rotation.x = Math.PI / 2.3;
-    boot.scale.y = 0.55;
-    leg.add(boot);
-    g.add(leg);
-    if (side < 0) parts.legL = leg;
-    else parts.legR = leg;
-  }
-  const torso = polyPrism(
-    colorMaterial(look.torso, {
-      metalness: threat && threat.band >= 3 ? 0.55 : 0.05,
-      roughness: threat && threat.band >= 3 ? 0.42 : 0.85,
-    }),
-    0.36,
-    0.64,
-    0,
-    0.85,
-    0,
-  );
-  torso.scale.z = 0.52;
-  torso.rotation.x = Math.PI; // broad shoulders, narrower waist
-  g.add(torso);
+  cbox(g, look.legs, 0.19, 0.52, 0.2, -0.14, 0.26, 0);
+  cbox(g, look.legs, 0.19, 0.52, 0.2, 0.14, 0.26, 0);
+  cbox(g, '#3a2c1c', 0.21, 0.1, 0.26, -0.14, 0.05, 0.03); // boots
+  cbox(g, '#3a2c1c', 0.21, 0.1, 0.26, 0.14, 0.05, 0.03);
+  const torso = cbox(g, look.torso, 0.56, 0.62, 0.36, 0, 0.84, 0);
   parts.body = torso;
-  const belt = polyPrism(colorMaterial('#4a3520'), 0.3, 0.11, 0, 0.57, 0);
-  belt.scale.z = 0.55;
-  g.add(belt);
-  if (look.accent) cbox(g, look.accent, 0.2, 0.36, 0.03, 0, 0.9, 0.17); // tabard/emblem
-  for (const side of [-1, 1] as const) {
-    const pauldron = polySphere(colorMaterial(look.torso), 0.15, side * 0.37, 1.12, 0, 0.75);
-    g.add(pauldron);
-  }
+  cbox(g, '#4a3520', 0.58, 0.1, 0.38, 0, 0.56, 0); // belt
+  if (look.accent) cbox(g, look.accent, 0.2, 0.34, 0.03, 0, 0.9, 0.19); // tabard/emblem
 
   const armL = new Group();
   armL.position.set(-0.37, 1.08, 0);
-  limb(armL, colorMaterial(look.torso), 0.095, 0.56, 0, -0.25, 0);
-  armL.add(polySphere(colorMaterial(look.skin), 0.085, 0, -0.58, 0, 0.95));
+  cbox(armL, look.torso, 0.17, 0.56, 0.17, 0, -0.25, 0);
+  cbox(armL, look.skin, 0.15, 0.14, 0.15, 0, -0.58, 0);
   g.add(armL);
   const armR = new Group();
   armR.position.set(0.37, 1.08, 0);
-  limb(armR, colorMaterial(look.torso), 0.095, 0.56, 0, -0.25, 0);
-  armR.add(polySphere(colorMaterial(look.skin), 0.085, 0, -0.58, 0, 0.95));
+  cbox(armR, look.torso, 0.17, 0.56, 0.17, 0, -0.25, 0);
+  cbox(armR, look.skin, 0.15, 0.14, 0.15, 0, -0.58, 0);
   g.add(armR);
   parts.armL = armL;
   parts.armR = armR;
 
   const head = new Group();
   head.position.set(0, 1.42, 0);
-  head.add(polySphere(colorMaterial(look.skin), 0.245, 0, 0, 0, 1.02));
-  eyes(head, '#241d16', 0.03, 0.225, 0.1, 0.065);
-  cbox(head, '#8a5a3b', 0.16, 0.045, 0.03, 0, -0.14, 0.21); // mouth
+  cbox(head, look.skin, 0.44, 0.44, 0.42, 0, 0, 0);
+  eyes(head, '#241d16', 0.03, 0.22, 0.11, 0.07);
+  cbox(head, '#8a5a3b', 0.18, 0.05, 0.03, 0, -0.14, 0.22); // mouth
   parts.head = head;
   g.add(head);
 
   switch (look.hat) {
     case 'helmet': {
-      const helmMat = colorMaterial(look.hatColor, { metalness: 0.55, roughness: 0.42 });
-      head.add(polySphere(helmMat, 0.29, 0, 0.1, 0, 0.85));
-      const brim = polyPrism(helmMat, 0.32, 0.07, 0, 0.02, 0);
-      head.add(brim);
-      cbox(head, look.hatColor, 0.07, 0.22, 0.05, 0, -0.08, 0.26); // nasal guard
+      cbox(head, look.hatColor, 0.52, 0.3, 0.5, 0, 0.2, 0);
+      cbox(head, look.hatColor, 0.54, 0.08, 0.52, 0, 0.06, 0); // brim
       // Plume only when threat/leader earns it (or pre-threat guild look).
       if (threat ? threat.plume : look.accent)
         cbox(head, look.accent ?? '#a63d40', 0.1, 0.34, 0.48, 0, 0.48, 0);
       break;
     }
     case 'hood': {
-      const hoodMesh = polySphere(colorMaterial(look.hatColor), 0.32, 0, 0.06, -0.07, 1.05);
-      head.add(hoodMesh);
+      cbox(head, look.hatColor, 0.54, 0.52, 0.52, 0, 0.08, -0.06);
       // Re-show the face by pushing a skin panel forward.
-      head.add(polySphere(colorMaterial(look.skin), 0.22, 0, -0.02, 0.09, 1.0));
-      eyes(head, '#241d16', 0.03, 0.29, 0.1, 0.065);
-      const peak = polyCone(colorMaterial(look.hatColor), 0.3, 0.4, 0, 0.48, -0.08);
+      cbox(head, look.skin, 0.38, 0.38, 0.06, 0, -0.02, 0.2);
+      eyes(head, '#241d16', 0.03, 0.24, 0.11, 0.07);
+      const peak = voxelCone(colorMaterial(look.hatColor), 0.3, 0.4, 0, 0.48, -0.08);
       head.add(peak);
       break;
     }
     case 'wizard': {
-      head.add(polyPrism(colorMaterial(look.hatColor), 0.42, 0.06, 0, 0.24, 0)); // brim
-      const cone = polyCone(colorMaterial(look.hatColor), 0.34, 0.85, 0.05, 0.68, 0);
+      cbox(head, look.hatColor, 0.72, 0.07, 0.72, 0, 0.24, 0); // brim
+      const cone = voxelCone(colorMaterial(look.hatColor), 0.34, 0.85, 0.05, 0.68, 0);
       cone.rotation.z = 0.14;
       head.add(cone);
-      const star = polyCrystal(
-        colorMaterial('#ffd94d', { basic: true }),
-        0.07,
-        0.22,
-        0.18,
-        1.08,
-        0,
-      );
+      const star = voxelSphere(colorMaterial('#ffd94d', { basic: true }), 0.07, 0.18, 1.05, 0);
       head.add(star);
       cbox(head, '#ddd6c2', 0.3, 0.42, 0.1, 0, -0.34, 0.18); // beard
       break;
     }
     case 'mushroom': {
-      const cap = polySphere(colorMaterial(look.hatColor), 0.44, 0, 0.3, 0, 0.55);
+      const cap = voxelSphere(colorMaterial(look.hatColor), 0.44, 0, 0.3, 0, 0.55);
       head.add(cap);
       for (const [x, z] of [
         [-0.2, 0.16],
         [0.22, -0.1],
         [0.05, 0.3],
       ] as const) {
-        const spot = polySphere(colorMaterial('#f4efdd'), 0.08, x, 0.5, z, 0.5);
+        const spot = voxelSphere(colorMaterial('#f4efdd'), 0.08, x, 0.5, z, 0.5);
         head.add(spot);
       }
       break;
     }
     case 'cap': {
-      head.add(polySphere(colorMaterial(look.hatColor), 0.27, 0, 0.16, 0, 0.62));
-      const peak = polyCone(colorMaterial(look.hatColor), 0.2, 0.34, 0, 0.18, 0.34);
-      peak.rotation.x = Math.PI / 2.2;
-      peak.scale.y = 0.4;
-      head.add(peak);
+      cbox(head, look.hatColor, 0.5, 0.18, 0.48, 0, 0.28, 0);
+      cbox(head, look.hatColor, 0.44, 0.05, 0.3, 0, 0.2, 0.34); // peak
       break;
     }
     case 'none': {
-      head.add(polySphere(colorMaterial('#4a3520'), 0.26, 0, 0.1, -0.03, 0.72)); // hair
+      cbox(head, '#4a3520', 0.47, 0.16, 0.45, 0, 0.26, -0.02); // hair
       break;
     }
   }
@@ -1019,73 +938,33 @@ export function buildIntruderMesh(
   switch (look.gear) {
     case 'sword-shield': {
       const bladeLen = 0.62 * weaponScale;
-      const blade = polyCrystal(
-        weaponMat ?? colorMaterial('#cfd8e3', { metalness: 0.8, roughness: 0.3 }),
-        0.055,
-        bladeLen,
-        0,
-        -0.62 - bladeLen / 2,
-        0.06,
-      );
-      blade.scale.z = 0.4;
-      armR.add(blade);
+      if (weaponMat) box(armR, weaponMat, 0.08, bladeLen, 0.035, 0, -0.62 - bladeLen / 2, 0.06);
+      else cbox(armR, '#b9bec9', 0.07, bladeLen, 0.03, 0, -0.62 - bladeLen / 2, 0.06);
       cbox(armR, '#c9a227', 0.22, 0.06, 0.06, 0, -0.62, 0.06);
-      // Kite shield: flattened inverted cone with a boss gem.
-      const shield = polyCone(
-        colorMaterial(look.accent ?? '#7a4a2b', { metalness: 0.35, roughness: 0.5 }),
-        0.3,
-        0.68,
-        -0.08,
-        -0.42,
-        0.16,
-      );
-      shield.rotation.x = Math.PI;
+      const shield = cbox(armL, look.accent ?? '#7a4a2b', 0.44, 0.56, 0.07, -0.08, -0.42, 0.14);
       shield.rotation.y = 0.25;
-      shield.scale.z = 0.32;
-      armL.add(shield);
-      armL.add(polyCrystal(getLowPolyMaterials().gold, 0.06, 0.18, -0.08, -0.3, 0.26));
       break;
     }
     case 'dagger': {
       const bladeLen = 0.34 * weaponScale;
-      const dagger = polyCrystal(
-        weaponMat ?? colorMaterial('#cfd8e3', { metalness: 0.8, roughness: 0.3 }),
-        0.045,
-        bladeLen,
-        0,
-        -0.62 - bladeLen / 2,
-        0.05,
-      );
-      dagger.scale.z = 0.4;
-      armR.add(dagger);
-      // Second dagger in the off hand — rogue silhouette.
-      const offhand = polyCrystal(
-        weaponMat ?? colorMaterial('#cfd8e3', { metalness: 0.8, roughness: 0.3 }),
-        0.04,
-        bladeLen * 0.85,
-        0,
-        -0.62 - bladeLen * 0.42,
-        0.05,
-      );
-      offhand.scale.z = 0.4;
-      armL.add(offhand);
+      if (weaponMat) box(armR, weaponMat, 0.06, bladeLen, 0.03, 0, -0.62 - bladeLen / 2, 0.05);
+      else cbox(armR, '#b9bec9', 0.05, bladeLen, 0.02, 0, -0.62 - bladeLen / 2, 0.05);
       break;
     }
     case 'staff': {
-      limb(armR, colorMaterial('#5c4023'), 0.04, 1.5, 0.06, -0.35, 0.06);
-      const staffGlow = polyCrystal(
+      cbox(armR, '#5c4023', 0.06, 1.5, 0.06, 0.06, -0.35, 0.06);
+      const staffGlow = voxelSphere(
         colorMaterial(look.accent ?? '#7fe7ff', { basic: true }),
-        0.11 * (0.8 + weaponScale * 0.35),
-        0.4,
+        0.12 * (0.8 + weaponScale * 0.35),
         0.06,
-        0.52,
+        0.48,
         0.06,
       );
       armR.add(staffGlow);
       break;
     }
     case 'lute': {
-      const luteBody = polySphere(getLowPolyMaterials().wood, 0.26, 0.1, -0.55, 0.22, 1.15);
+      const luteBody = voxelSphere(getVoxelMaterials().wood, 0.26, 0.1, -0.55, 0.22, 1.15);
       armR.add(luteBody);
       const neck = cbox(armR, '#5c4023', 0.07, 0.5, 0.05, -0.12, -0.3, 0.22);
       neck.rotation.z = 0.7;
@@ -1093,7 +972,7 @@ export function buildIntruderMesh(
     }
     case 'pack': {
       cbox(g, '#6b4a26', 0.46, 0.56, 0.24, 0, 0.9, -0.31); // backpack
-      const bedroll = polySphere(colorMaterial('#a63d40'), 0.14, 0, 1.26, -0.31, 0.8);
+      const bedroll = voxelSphere(colorMaterial('#a63d40'), 0.14, 0, 1.26, -0.31, 0.8);
       bedroll.scale.x = 0.85;
       g.add(bedroll);
       break;
@@ -1127,14 +1006,14 @@ export function buildIntruderMesh(
   if (opts.inspector) {
     // Cream robe skirt + gold sash + tall guild hat with a glowing seal,
     // so he reads at a glance even at PEOPLE_SCALE. Staff seal glows.
-    const robe = polyCone(colorMaterial('#f0e6cc'), 0.46, 0.85, 0, 0.42, 0);
+    const robe = voxelCone(colorMaterial('#f0e6cc'), 0.46, 0.85, 0, 0.42, 0);
     g.add(robe);
     cbox(g, '#ffd94d', 0.6, 0.12, 0.4, 0, 0.98, 0); // sash
-    head.add(polyPrism(colorMaterial('#3a2c5e'), 0.38, 0.09, 0, 0.3, 0)); // hat brim
-    head.add(polyPrism(colorMaterial('#3a2c5e'), 0.27, 0.62, 0, 0.64, 0)); // tall crown
-    const seal = polyCrystal(colorMaterial('#ffd94d', { basic: true }), 0.11, 0.34, 0, 0.64, 0.26);
+    cbox(head, '#3a2c5e', 0.62, 0.1, 0.62, 0, 0.3, 0); // hat brim
+    cbox(head, '#3a2c5e', 0.44, 0.62, 0.44, 0, 0.64, 0); // tall crown
+    const seal = voxelSphere(colorMaterial('#ffd94d', { basic: true }), 0.13, 0, 0.64, 0.26);
     head.add(seal);
-    const halo = polyBox(
+    const halo = voxelBox(
       colorMaterial('#ffd94d', { basic: true, transparent: true, opacity: 0.5 }),
       0.85,
       0.05,
@@ -1148,17 +1027,7 @@ export function buildIntruderMesh(
     g.userData.topY = 2.45;
   } else if (opts.enforcement) {
     // Dark plate, red plume already via accent, guild banner on the back.
-    const breastplate = polyPrism(
-      colorMaterial('#24222e', { metalness: 0.6, roughness: 0.4 }),
-      0.4,
-      0.52,
-      0,
-      0.92,
-      0,
-    );
-    breastplate.scale.z = 0.55;
-    breastplate.rotation.x = Math.PI;
-    g.add(breastplate);
+    cbox(g, '#24222e', 0.62, 0.5, 0.42, 0, 0.92, 0); // breastplate
     cbox(g, '#8a1622', 0.2, 0.3, 0.03, 0, 0.95, 0.22); // guild mark
     cbox(g, '#3a2c1c', 0.07, 1.5, 0.07, 0, 1.35, -0.3); // banner pole
     cbox(g, '#8a1622', 0.52, 0.72, 0.05, 0, 1.72, -0.32); // banner

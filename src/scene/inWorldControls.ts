@@ -126,18 +126,6 @@ import {
 } from './keymap.js';
 import { makeTextSprite, type TextSprite, truncateText } from './labels.js';
 import {
-  colorMaterial,
-  disposeObject,
-  getLowPolyMaterials,
-  makeGlowSprite,
-  phaseFor,
-  polyBox,
-  polyCone,
-  polyCrystal,
-  polyPrism,
-  polyRock,
-} from './lowpoly.js';
-import {
   type ClickKind,
   clickActionFor,
   type ManipulateKind,
@@ -160,6 +148,14 @@ import {
   type StatScreenData,
   StatScreenModel,
 } from './statScreen.js';
+import {
+  colorMaterial,
+  disposeObject,
+  getVoxelMaterials,
+  phaseFor,
+  voxelBox,
+  voxelCone,
+} from './voxel.js';
 import {
   elementWheelItems,
   initialVrInputState,
@@ -786,20 +782,15 @@ export class InWorldControls {
     material.userData.owned = true;
 
     const buildGroup = (): Group => {
-      const mats = getLowPolyMaterials();
+      const mats = getVoxelMaterials();
       const group = new Group();
       group.scale.setScalar(1.3);
-      group.add(polyPrism(mats.rockDark, 1.25, 0.2, 0, 0.1, 0));
-      group.add(polyPrism(mats.rockDark, 0.17, 0.62, -0.88, 0.4, -0.04));
-      group.add(polyPrism(mats.rockDark, 0.17, 0.62, 0.88, 0.4, -0.04));
-      group.add(polyRock(mats.rockDark, 0.34, -1.15, 0.18, 0.22));
-      group.add(polyRock(mats.rock, 0.26, 1.18, 0.14, 0.18));
-      group.add(polyBox(mats.rock, 2.52, 2.12, 0.14, 0, 1.42, 0));
-      group.add(polyBox(mats.runes, 2.56, 0.09, 0.16, 0, 2.5, 0));
-      group.add(polyBox(mats.runes, 2.56, 0.09, 0.16, 0, 0.34, 0));
-      for (const cx of [-1.28, 1.28]) {
-        group.add(polyCrystal(mats.crystal, 0.09, 0.42, cx, 2.62, 0, cx < 0 ? -0.3 : 0.3));
-      }
+      group.add(voxelBox(mats.rockDark, 2.2, 0.18, 0.52, 0, 0.09, 0));
+      group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, -0.88, 0.4, -0.04));
+      group.add(voxelBox(mats.rockDark, 0.2, 0.62, 0.34, 0.88, 0.4, -0.04));
+      group.add(voxelBox(mats.rock, 2.52, 2.12, 0.14, 0, 1.42, 0));
+      group.add(voxelBox(mats.runes, 2.56, 0.09, 0.16, 0, 2.5, 0));
+      group.add(voxelBox(mats.runes, 2.56, 0.09, 0.16, 0, 0.34, 0));
       const face = new Mesh(new PlaneGeometry(2.4, 2.0), material);
       face.position.set(0, 1.42, 0.085);
       group.add(face);
@@ -810,7 +801,7 @@ export class InWorldControls {
         depthWrite: false,
       });
       hitMat.userData.owned = true;
-      group.add(polyBox(hitMat, 2.7, 2.7, 0.7, 0, 1.35, 0));
+      group.add(voxelBox(hitMat, 2.7, 2.7, 0.7, 0, 1.35, 0));
       return group;
     };
 
@@ -1055,23 +1046,11 @@ export class InWorldControls {
     const group = new Group();
     const face = new Mesh(new PlaneGeometry(1.55, 1.94), material);
     group.add(face);
-    const mats = getLowPolyMaterials();
-    group.add(polyBox(mats.rockDark, 1.72, 2.12, 0.06, 0, 0, -0.06));
-    group.add(polyBox(mats.runes, 1.63, 0.07, 0.05, 0, 1.0, -0.02));
-    group.add(polyBox(mats.runes, 1.63, 0.07, 0.05, 0, -1.0, -0.02));
-    group.add(polyPrism(mats.rockDark, 0.06, 2.02, -0.84, 0, -0.02));
-    group.add(polyPrism(mats.rockDark, 0.06, 2.02, 0.84, 0, -0.02));
-    for (const [cx, cy] of [
-      [-0.84, 1.08],
-      [0.84, 1.08],
-      [-0.84, -1.08],
-      [0.84, -1.08],
-    ] as const) {
-      group.add(polyCrystal(mats.crystal, 0.055, 0.24, cx, cy, 0, cx < 0 ? -0.4 : 0.4));
-    }
-    const halo = makeGlowSprite('#9a6bff', 2.6, 0.22);
-    halo.position.set(0, 0, -0.12);
-    group.add(halo);
+    const mats = getVoxelMaterials();
+    group.add(voxelBox(mats.runes, 1.63, 0.07, 0.05, 0, 1.0, -0.02));
+    group.add(voxelBox(mats.runes, 1.63, 0.07, 0.05, 0, -1.0, -0.02));
+    group.add(voxelBox(mats.rockDark, 0.07, 2.02, 0.05, -0.81, 0, -0.02));
+    group.add(voxelBox(mats.rockDark, 0.07, 2.02, 0.05, 0.81, 0, -0.02));
     group.position.set(0, 1.4, 0.6);
     group.scale.setScalar(0.001);
     group.visible = false;
@@ -1486,14 +1465,6 @@ export class InWorldControls {
     );
     title.sprite.position.set(0, 0.72, 0);
     group.add(title.sprite);
-    const wheelMats = getLowPolyMaterials();
-    const disc = polyPrism(wheelMats.rockDark, 0.78, 0.05, 0, 0, -0.06);
-    disc.rotation.x = Math.PI / 2;
-    group.add(disc);
-    const discRim = polyPrism(wheelMats.runes, 0.82, 0.03, 0, 0, -0.09);
-    discRim.rotation.x = Math.PI / 2;
-    group.add(discRim);
-    group.add(polyCrystal(wheelMats.crystal, 0.07, 0.3, 0, 0, -0.02));
     const positions = wheelItemPositions(items.length, 0.52);
     items.forEach((item, i) => {
       const label = makeTextSprite(item.label, {
@@ -1505,8 +1476,7 @@ export class InWorldControls {
       holder.add(label.sprite);
       const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       hitMat.userData.owned = true;
-      holder.add(polyBox(hitMat, 0.34, 0.2, 0.05, 0, 0, 0));
-      holder.add(polyCrystal(wheelMats.runes, 0.035, 0.14, 0, -0.1, 0.01));
+      holder.add(voxelBox(hitMat, 0.34, 0.2, 0.05, 0, 0, 0));
       holder.position.set(positions[i].x, positions[i].y, 0);
       label.sprite.position.set(0, 0, 0.03);
       group.add(holder);
@@ -1820,7 +1790,7 @@ export class InWorldControls {
           depthWrite: false,
         });
         material.userData.owned = true;
-        group.add(polyBox(material, vol.w, vol.h, vol.d, 0, 0, 0));
+        group.add(voxelBox(material, vol.w, vol.h, vol.d, 0, 0, 0));
         const entity = this.makeClickable(group, onClick, (hovered) => {
           const current = this.proxies.get(key);
           if (current && this.elapsed >= current.flashUntil) {
@@ -2917,7 +2887,7 @@ export class InWorldControls {
         }
         for (const cell of cells) {
           plate.group.add(
-            polyBox(
+            voxelBox(
               plate.material,
               5.6,
               0.04,
@@ -3069,18 +3039,16 @@ export class InWorldControls {
         material.userData.owned = true;
         const cellsGroup = new Group();
         group.add(cellsGroup);
-        const crystal = polyCrystal(
+        const crystal = voxelCone(
           colorMaterial(HINT_COLORS[candidate.hint.kind], { basic: true }),
-          0.3,
-          1.15,
+          0.33,
+          0.93,
           0,
           2.35,
           0,
         );
+        crystal.rotation.x = Math.PI; // point down at the dig site
         group.add(crystal);
-        const ghostHalo = makeGlowSprite(HINT_COLORS[candidate.hint.kind], 1.7, 0.4);
-        ghostHalo.position.set(0, 2.35, 0);
-        group.add(ghostHalo);
         const label = makeTextSprite('', {
           lineHeight: 0.24,
           maxWorldWidth: 3.4,
@@ -3138,19 +3106,11 @@ export class InWorldControls {
         for (const cell of footprint.cells) {
           const ox = (cell.x - candidate.x) * CELL_SIZE;
           const oz = (cell.z - candidate.z) * CELL_SIZE;
-          ghost.cellsGroup.add(polyBox(ghost.material, 5.2, 1.65, 5.2, ox, 0.83, oz));
-          ghost.cellsGroup.add(polyBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz - 2.55));
-          ghost.cellsGroup.add(polyBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz + 2.55));
-          ghost.cellsGroup.add(polyBox(ghost.material, 0.2, 0.13, 5.3, ox - 2.55, 1.7, oz));
-          ghost.cellsGroup.add(polyBox(ghost.material, 0.2, 0.13, 5.3, ox + 2.55, 1.7, oz));
-          for (const [cx, cz] of [
-            [-2.55, -2.55],
-            [2.55, -2.55],
-            [-2.55, 2.55],
-            [2.55, 2.55],
-          ] as const) {
-            ghost.cellsGroup.add(polyCone(ghost.material, 0.22, 0.85, ox + cx, 2.05, oz + cz));
-          }
+          ghost.cellsGroup.add(voxelBox(ghost.material, 5.2, 1.65, 5.2, ox, 0.83, oz));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz - 2.55));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz + 2.55));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox - 2.55, 1.7, oz));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox + 2.55, 1.7, oz));
         }
       }
       this.refreshGhostLabel(ghost);

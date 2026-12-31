@@ -290,11 +290,8 @@ describe('no clickable tool widgets remain', () => {
   it('src/scene, src/ui, src/index.ts are grep-clean for the old widget words', () => {
     const files = sceneSourceFiles();
     expect(files.length).toBeGreaterThan(5);
-    // Word-boundary match: 'absorb'/'orbit'/'keyboard' must not
-    // false-positive. Bare 'stone' is a building material in the
-    // low-poly scene (flagstones, arch stones), so the ban targets the
-    // old widget phrases: rune/tool stones and orbs.
-    const banned = /\b(rune[- ]stones?|tool[- ]stones?|stones? palette|orb|orbs)\b/i;
+    // Word-boundary match: 'absorb'/'orbit'/'keyboard' must not false-positive.
+    const banned = /\b(stone|stones|orb|orbs)\b/i;
     const offenders: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');

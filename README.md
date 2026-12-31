@@ -1,6 +1,6 @@
 # Dungeon Core — Narrative VR Dungeon
 
-You are the sentient **Dungeon Core**: a glowing heart tethered to a low-poly
+You are the sentient **Dungeon Core**: a glowing heart tethered to a voxel
 dungeon. Adventurers, guild scouts, inquisitors, and worse walk your halls.
 Absorb what they drop, build rooms and traps, spawn monsters with
 personalities, bluff and bargain through a grounded AI narrator — and evolve.
@@ -502,21 +502,17 @@ The LLM never mutates game state directly.
   Any OpenAI-compatible chat endpoint works via `LLM_API_URL` / `LLM_MODEL`.
   If the proxy or model fails, the game silently falls back to mock mode.
 
-- **Scene** (`src/scene/`): procedural **low-poly 3D** dungeon —
-  flat-shaded faceted geometry (`src/scene/lowpoly.ts`: palette, seeded
-  per-face vertex-colour jitter, tapered prisms, rock/crystal variants),
-  `MeshStandardMaterial` throughout, instanced room shells (flagstone
-  floors, rock-slab walls, arched doorways, stalactites) with per-instance
-  colour jitter, fake glow sprites, capped point lights (5 room + Core),
-  no dynamic shadows (Quest 2 budget). Scale lives in
-  `src/scene/scale.ts` (6m cells, 4.5m walls, 0.65× people, fov 55);
-  rooms scale as one group so draw calls are unchanged. Low-poly
-  monsters/adventurers with tapered limbs, role silhouettes, threat-band
-  gear, limb-swing animation, flickering torches, a faceted crystal Core
-  with orbiting shards, tutorial alcove, mana motes, and fully procedural
-  WebAudio cues (positional via `PannerNode`, including guild horn and
-  Core-migration rumble). Fog is `#16121f` in both the scene document
-  and code (`PALETTE.fog`). No binary assets anywhere in the repo.
+- **Scene** (`src/scene/`): procedural voxel dungeon — canvas pixel-art
+  textures with `NearestFilter`, `InstancedMesh` blocks, simple Lambert/basic
+  materials, capped point lights (5 room + Core), no dynamic shadows
+  (Quest 2 budget). Scale lives in `src/scene/scale.ts` (6m cells, 4.5m
+  walls, 0.65× people, fov 55); rooms scale as one group so draw calls are
+  unchanged. Voxel monsters/adventurers (inspector/enforcement variants,
+  party formation + colour discs) with chunky animation, flickering
+  torches, a migrating Core assembly, tutorial alcove, mana motes, and
+  fully procedural WebAudio cues (positional via `PannerNode`, including
+  guild horn and Core-migration rumble). Fog is `#0b0814` in both the scene
+  document and code. No binary assets anywhere in the repo.
 - **In-dungeon UI** (`src/scene/inWorldControls.ts`, `src/scene/keymap.ts`,
   `src/scene/manipulation.ts`, `src/scene/statScreen.ts`,
   `src/scene/labels.ts`): keyboard-first controls from a single `KEYMAP`
