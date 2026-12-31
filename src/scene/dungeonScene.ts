@@ -1083,10 +1083,14 @@ export class DungeonScene {
     for (const entity of this.staticEntities) {
       if (entity.object3D) {
         disposeObject(entity.object3D);
+        // Collect first: label disposal removes sprites from their
+        // parents, and mutating children mid-traverse corrupts the walk.
+        const labelDisposers: Array<() => void> = [];
         entity.object3D.traverse((obj) => {
           const disposeLabel = obj.userData.disposeLabel as (() => void) | undefined;
-          disposeLabel?.();
+          if (disposeLabel) labelDisposers.push(disposeLabel);
         });
+        for (const disposeLabel of labelDisposers) disposeLabel();
       }
       entity.dispose({ disposeResources: false });
     }
@@ -1970,13 +1974,20 @@ export class DungeonScene {
 
   private destroyVisual(entity: Entity, group: Group): void {
     disposeObject(group);
+    // Collect first: label disposal removes sprites from their parents,
+    // and mutating children mid-traverse makes Three walk an undefined
+    // child (this crashed Continue-load when room signatures changed).
+    const labelDisposers: Array<() => void> = [];
+    const ownedMaterials: Material[] = [];
     group.traverse((obj) => {
       const disposeLabel = obj.userData.disposeLabel as (() => void) | undefined;
-      disposeLabel?.();
+      if (disposeLabel) labelDisposers.push(disposeLabel);
       const mesh = obj as Mesh;
       const material = mesh.isMesh ? (mesh.material as Material) : null;
-      if (material?.userData.owned) material.dispose();
+      if (material?.userData.owned) ownedMaterials.push(material);
     });
+    for (const disposeLabel of labelDisposers) disposeLabel();
+    for (const material of ownedMaterials) material.dispose();
     entity.dispose({ disposeResources: false });
   }
 
