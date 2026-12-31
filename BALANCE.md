@@ -289,7 +289,7 @@ Implemented both flagged fixes:
   `ceil(base × (1 + 0.08 × (dungeonLevel − 1)))`, DP =
   `ceil(base × (1 + 0.04 × (level − 1)))`. Level 1 is exactly catalog
   price (first corridor 10 mana, bare start intact); L5 mana ×1.32,
-  L10 ×1.72. Ghost preview / tablet / tool label / stat screen / bots
+  L10 ×1.72. Ghost preview / tool label / stat screen / bots
   all price through the same helpers as the charge.
 - **Prestige spending**: six repeatable tracks (Core Sanctum, Village
   Monument & Festival Endowment, Monster Lair Masterwork, Trap

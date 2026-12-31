@@ -85,24 +85,35 @@ describe('vrInputStep: dominant thumbstick flicks', () => {
     expect(h.step([pad([], 0.95), pad()], 300)).toEqual([]);
   });
 
-  it('pages the stat screen with up/down, still cycles with left/right', () => {
+  it('pages the stat screen with off-hand up/down, still cycles tools left/right', () => {
     const h = harness({ statScreenOpen: true });
-    expect(h.step([pad(), pad([], 0, -0.9)], 0)).toEqual([{ type: 'stat_page', dir: -1 }]);
+    // Off-hand (left) stick pages; dominant stick is free for tools.
+    expect(h.step([pad([], 0, -0.9), pad()], 0)).toEqual([{ type: 'stat_page', dir: -1 }]);
     h.step([pad(), pad()], 100);
-    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([{ type: 'stat_page', dir: 1 }]);
+    expect(h.step([pad([], 0, 0.9), pad()], 300)).toEqual([{ type: 'stat_page', dir: 1 }]);
     h.step([pad(), pad()], 400);
     expect(h.step([pad(), pad([], 0.9)], 600)).toEqual([{ type: 'cycle_tool', dir: 1 }]);
+    // Dominant up/down does not page (it cycles selection when closed).
+    const h2 = harness({ statScreenOpen: true });
+    expect(h2.step([pad(), pad([], 0, -0.9)], 0)).toEqual([]);
   });
 
-  it('does nothing on up/down while the stat screen is closed', () => {
+  it('cycles selection with dominant up/down while wheel/ledger closed', () => {
     const h = harness();
-    expect(h.step([pad(), pad([], 0, -0.9)], 0)).toEqual([]);
+    expect(h.step([pad(), pad([], 0, -0.9)], 0)).toEqual([{ type: 'cycle_selection', dir: -1 }]);
     h.step([pad(), pad()], 100);
-    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([]);
+    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([{ type: 'cycle_selection', dir: 1 }]);
+  });
+
+  it('arc aiming suppresses tool/selection/wheel actions entirely', () => {
+    const h = harness({ teleportAiming: true });
+    expect(h.step([pad([grip]), pad([trigger], 0.9, -0.9)], 0)).toEqual([]);
+    expect(h.step([pad([grip]), pad([], 0.9)], 400)).toEqual([]);
+    expect(h.state.wheelOpen).toBe(false);
   });
 });
 
-describe('vrInputStep: grip wheel, cancel tap, confirm', () => {
+describe('vrInputStep: grip wheel and cancel tap (no trigger confirm)', () => {
   it('opens the wheel after a 250 ms non-dominant grip hold, closes on release', () => {
     const h = harness();
     expect(h.step([pad([grip]), pad()], 0)).toEqual([]);
@@ -124,19 +135,17 @@ describe('vrInputStep: grip wheel, cancel tap, confirm', () => {
     expect(h2.step([pad(), pad()], 500)).toEqual([]);
   });
 
-  it('confirms with the dominant trigger only while the wheel is open', () => {
+  it('never emits confirm: wheel trigger selects the pointed item only', () => {
     const h = harness();
     expect(h.step([pad(), pad([trigger])], 0)).toEqual([]);
     h.step([pad(), pad()], 50);
     h.step([pad([grip]), pad()], 100);
     expect(h.step([pad([grip]), pad()], 350)).toEqual([{ type: 'open_wheel' }]);
-    expect(h.step([pad([grip]), pad([trigger])], 400)).toEqual([{ type: 'confirm' }]);
-    // Confirm and grip-release on the same frame: confirm lands first.
+    // Trigger while wheel open: clickable selection handles it; the
+    // state machine must not also confirm/dig the hovered ghost.
+    expect(h.step([pad([grip]), pad([trigger])], 400)).toEqual([]);
     h.step([pad([grip]), pad()], 450);
-    expect(h.step([pad(), pad([trigger])], 500)).toEqual([
-      { type: 'confirm' },
-      { type: 'close_wheel' },
-    ]);
+    expect(h.step([pad(), pad([trigger])], 500)).toEqual([{ type: 'close_wheel' }]);
   });
 
   it('closes an open wheel if both controllers vanish, without cancelling', () => {

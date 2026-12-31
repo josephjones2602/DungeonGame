@@ -411,7 +411,20 @@ export interface AdventurerInput {
   ability: boolean;
   interact: boolean;
   jump?: boolean;
+  /**
+   * Arc-teleport landing in GRID coordinates (cell units, x/z of the
+   * room graph), edge-triggered: present only on the frame the
+   * player releases the stick. The engine validates range, floor,
+   * room adjacency, and boss lock-in; the scene never moves a body
+   * directly.
+   */
+  teleport?: { x: number; z: number; floor: number };
 }
+
+/** Farthest arc blink for a body, grid units (3 cells = 18 m). */
+export const BODY_TELEPORT_MAX_GRID = 3;
+/** Seconds between body blinks (anti-spam; aiming takes longer). */
+export const BODY_TELEPORT_COOLDOWN_SECONDS = 0.45;
 
 export const NEUTRAL_ADVENTURER_INPUT: AdventurerInput = Object.freeze({
   moveX: 0,

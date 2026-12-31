@@ -24,10 +24,15 @@
  *     (edge-triggered at |x| > 0.7, must re-centre below 0.4 to
  *     re-arm, 250 ms cooldown; while the wheel is open the scene may
  *     read this as "move the wheel highlight" instead)
- *   Dominant thumbstick flick up/down, stat open . stat_page -1 / +1
- *     (left/right still cycles the tool while the stat screen is up;
- *     up/down with the stat screen closed does nothing, so a stray
- *     push never changes floors by accident)
+ *   Non-dominant thumbstick flick up/down, stat open
+ *     ........................................... stat_page -1 / +1
+ *   Non-dominant thumbstick push forward + hold . arc teleport aim
+ *     (scene-owned, arcTeleport.ts; release blinks. While aiming this
+ *     machine emits nothing, so tool/stat/wheel inputs cannot
+ *     double-fire mid-aim.)
+ *   Dominant thumbstick flick up/down ........... cycle_selection
+ *     (wheel closed, ledger closed, no grip: room/species/phrase/
+ *     element/trap-mode selection, the Q/E equivalent)
  *   Hold non-dominant grip >= 250 ms ............. open_wheel
  *   Release that grip ............................ close_wheel
  *     (point with the dominant hand while it is open; the scene turns
@@ -38,9 +43,10 @@
  *   Tap non-dominant grip (< 250 ms, no combo) ... cancel
  *     (Esc equivalent: clear combo / stop voice. The scene should
  *     ignore it while that hand is holding a grabbed item.)
- *   Dominant trigger press, wheel open ........... confirm
- *     (Enter equivalent. Trigger with the wheel closed emits nothing:
- *     it stays the point-and-click / manipulate input it already is.)
+ *   Dominant trigger press, wheel open ........... (scene clickable)
+ *     The pointed wheel item's own RayInteractable Pressed edge
+ *     selects it. This machine deliberately emits no confirm: doing
+ *     both double-fired (select DIG, then immediately dig).
  *   Grip held + B/Y press ........................ boss_designate (B)
  *   Grip held + A/X press ........................ stair_down (N)
  *   Grip held + thumbstick click ................. reroll_shape (R)
@@ -84,6 +90,7 @@ export interface VrPadSnapshot {
 
 export type VrAction =
   | { type: 'cycle_tool'; dir: 1 | -1 }
+  | { type: 'cycle_selection'; dir: 1 | -1 }
   | { type: 'open_wheel' }
   | { type: 'close_wheel' }
   | { type: 'wheel_select'; index: number }
@@ -94,7 +101,6 @@ export type VrAction =
   | { type: 'reroll_shape' }
   | { type: 'focus_floor'; dir: 1 | -1 }
   | { type: 'speak_phrase'; index: number }
-  | { type: 'confirm' }
   | { type: 'cancel' };
 
 /**
@@ -131,7 +137,9 @@ export function initialVrInputState(): VrInputState {
 
 export interface VrContext {
   statScreenOpen: boolean;
-  /** Scene truth; confirm also honours a wheel the scene opened itself. */
+  /** Arc teleport aim is up: emit nothing (modal locomotion). */
+  teleportAiming?: boolean;
+  /** Scene truth for a wheel the scene opened itself. */
   wheelOpen: boolean;
   leftHanded: boolean;
   /** Monotonic milliseconds (performance.now()-style). */
@@ -168,9 +176,8 @@ function axisValue(pad: VrPadSnapshot | null, index: number): number {
 /**
  * Advance the machine one frame. pads is [left, right]; a null pad is
  * an untracked controller. Actions are emitted in a fixed order:
- * grip combos, confirm, pause, stick flick, then wheel open/close /
- * cancel — so trigger-confirm on the same frame the grip releases
- * still confirms before the wheel closes.
+ * grip combos, pause, stick flick, then wheel open/close / cancel.
+ * There is deliberately no trigger-confirm action (see header).
  */
 export function vrInputStep(
   state: VrInputState,
@@ -196,6 +203,23 @@ export function vrInputStep(
     comboUsed = false;
   }
 
+  if (ctx.teleportAiming) {
+    return {
+      state: {
+        prevButtons: curButtons,
+        wheelOpen: false,
+        stickCooldownUntil: state.stickCooldownUntil,
+        gripHeldSince,
+        prevAxes: pads.map((pad) => (pad ? [...pad.axes] : [])),
+        stickArmed: [false, false],
+        lastThumbClickAt: state.lastThumbClickAt,
+        lastThumbClickPad: state.lastThumbClickPad,
+        comboUsedDuringGrip: comboUsed,
+      },
+      actions: [],
+    };
+  }
+
   // Grip combos: face buttons / thumbstick click on either pad while
   // the modifier grip is down. Plain presses emit nothing (legacy
   // stat-screen / overview handling stays with the scene).
@@ -212,13 +236,6 @@ export function vrInputStep(
       actions.push({ type: 'reroll_shape' });
       comboUsed = true;
     }
-  }
-
-  // Confirm: dominant trigger (fallback: the tracked pad) while the
-  // wheel is open, whoever opened it.
-  const triggerPad = pads[primary] ? primary : 1 - primary;
-  if ((state.wheelOpen || ctx.wheelOpen) && edge(triggerPad, VR_BUTTON.trigger)) {
-    actions.push({ type: 'confirm' });
   }
 
   // Pause: double-click the thumbstick on one pad. Grip-held clicks
@@ -265,14 +282,29 @@ export function vrInputStep(
         // Pushed up (negative Y) = focus one floor higher.
         action = { type: 'focus_floor', dir: stickY < 0 ? 1 : -1 };
         comboUsed = true;
-      } else if (ctx.statScreenOpen) {
-        // Pushed up = previous page, down = next page.
-        action = { type: 'stat_page', dir: stickY < 0 ? -1 : 1 };
+      } else if (!ctx.wheelOpen && !ctx.statScreenOpen) {
+        // Dominant stick up/down cycles the current tool's selection
+        // (Q/E equivalent). Arc aim lives on the OFF-hand stick, so
+        // this cannot fight locomotion.
+        action = { type: 'cycle_selection', dir: stickY < 0 ? -1 : 1 };
       }
       if (action) {
         actions.push(action);
         stickCooldownUntil = now + STICK_COOLDOWN_MS;
       }
+    }
+  }
+
+  // Stat paging: non-dominant stick vertical flick while the ledger
+  // is open (dominant forward is teleport aim; grip+vertical is
+  // focus-floor, handled above).
+  if (ctx.statScreenOpen && !gripDown && now >= stickCooldownUntil) {
+    const pagePad = pads[1 - primary] ? 1 - primary : primary;
+    const pageY = axisValue(pads[pagePad], VR_AXIS.thumbstickY);
+    const prevY = state.prevAxes[pagePad]?.[VR_AXIS.thumbstickY] ?? 0;
+    if (Math.abs(pageY) > STICK_FLICK_THRESHOLD && Math.abs(prevY) <= STICK_REARM_THRESHOLD) {
+      actions.push({ type: 'stat_page', dir: pageY < 0 ? -1 : 1 });
+      stickCooldownUntil = now + STICK_COOLDOWN_MS;
     }
   }
 

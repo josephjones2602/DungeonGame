@@ -534,6 +534,8 @@ export interface GuestAdventurer {
   abilityCooldownUntil: number;
   shield: number;
   shieldUntil: number;
+  /** Next arc-teleport blink allowed (sim time); absent in old saves. */
+  teleportReadyAt?: number;
 }
 
 /** Solo adventurer-mode run bookkeeping (playerAdventurer is the body). */
@@ -544,6 +546,8 @@ export interface AdventurerRunState {
   abilityCooldownUntil: number;
   shield: number;
   shieldUntil: number;
+  /** Next arc-teleport blink allowed (sim time); absent in old saves. */
+  teleportReadyAt?: number;
   /** Next AI-dungeon autopilot verb (trap/monster/terrain), sim time. */
   aiNextAt: number;
   outcome: 'active' | 'dead' | 'victory' | null;

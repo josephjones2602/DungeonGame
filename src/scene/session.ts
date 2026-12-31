@@ -5,9 +5,11 @@
  * comfort locomotion enforcement, and barrier clamping. Runs after
  * InWorldControls each frame so body camera / clamp wins.
  *
- * VR entry assumption (Joseph's sentence was truncated): entering VR
- * spawns you as the wisp at the Core with comfort locomotion
- * (teleport/blink + snap turn + vignette) by default.
+ * VR entry: spawn as the wisp inside the Core chamber, facing the
+ * Core. Primary locomotion is arc point-and-teleport (off-hand stick
+ * forward, dominant ray aims, release blinks) in dungeon and body
+ * modes alike; smooth sliding is opt-in comfort only. IWSDK stock
+ * locomotion is disabled — this module + InWorldControls own it.
  */
 import { Quaternion, Vector3, VisibilityState, type World } from '@iwsdk/core';
 import type { AdventurerClassId, AdventurerInput } from '../game/adventurer.js';
@@ -25,16 +27,23 @@ import {
   type SnapshotMessage,
 } from '../net/protocol.js';
 import type { ModeOverlay } from '../ui/modeOverlay.js';
+import {
+  FACING_STEP_DEGREES,
+  facingStep,
+  findArcLanding,
+  type LandingResult,
+  sampleArc,
+  type TeleportSurface,
+  teleportGesture,
+} from './arcTeleport.js';
+import { ArcTeleportVisual, controllerRayPose, pulseHaptics } from './arcTeleportVisual.js';
 import { roomCells, roomFloor } from './contract.js';
 import type { DungeonScene } from './dungeonScene.js';
 import { headObject } from './headPose.js';
 import type { InWorldControls } from './inWorldControls.js';
 import {
-  BLINK_MIN_DELTA_M,
   clampToBounds,
   GUEST_INPUT_HZ,
-  isBlinkDelta,
-  isBodyMode,
   locomotionPlan,
   type PlayMode,
   routeHash,
@@ -42,6 +51,7 @@ import {
   SNAPSHOT_HZ,
 } from './modes.js';
 import { CELL_SIZE } from './scale.js';
+import { teleportSurfaces } from './teleportSurfaces.js';
 import { isVoiceSupported, VoiceInput } from './voice.js';
 import { hashString } from './voxel.js';
 
@@ -65,15 +75,6 @@ interface PadState {
   stickY: number;
 }
 
-const NEUTRAL: AdventurerInput = {
-  moveX: 0,
-  moveZ: 0,
-  attack: false,
-  ability: false,
-  interact: false,
-  jump: false,
-};
-
 export class Session {
   mode: PlayMode = 'dungeon';
   private readonly opts: SessionOptions;
@@ -92,9 +93,6 @@ export class Session {
   private promptShownAt = -1;
   private promptCooldownUntil = 0;
   private elapsed = 0;
-  private prevRig = new Vector3();
-  private rigInit = false;
-  private sessionMovedRig = false;
   private voice: VoiceInput | null = null;
   private voiceHeld = false;
   /* Raid tracking for result links. */
@@ -116,11 +114,18 @@ export class Session {
   private inputSeq = 0;
   private lastEventSeen: GameState['recentEvents'][number] | null = null;
   private disposed = false;
+  private readonly arcVisual: ArcTeleportVisual;
+  private arcAiming = false;
+  private arcFacingDeltaDeg = 0;
+  private prevNonDomStickX = 0;
+  private pendingTeleport: { x: number; z: number; floor: number } | null = null;
+  private lastGuestSnapshot: SnapshotMessage | null = null;
   private readonly tmpVec = new Vector3();
   private readonly tmpQuat = new Quaternion();
 
   constructor(opts: SessionOptions) {
     this.opts = opts;
+    this.arcVisual = new ArcTeleportVisual(opts.world);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('mousemove', this.onMouseMove);
@@ -243,6 +248,7 @@ export class Session {
   }
 
   private setBody(on: boolean): void {
+    if (!on) this.cancelBodyArc();
     this.opts.controls.setBodyMode(on);
     this.opts.overlay.setTouchVisible(on);
     if (!on) this.opts.overlay.setHud(null);
@@ -468,6 +474,8 @@ export class Session {
             attack: applied.input.attack,
             ability: applied.input.ability,
             interact: applied.input.interact,
+            jump: false,
+            teleport: applied.input.teleport,
           },
           dt,
         );
@@ -574,6 +582,7 @@ export class Session {
     this.guest = new GuestPeer();
     this.guest.onMessage = (msg) => this.onGuestMessage(msg);
     this.guest.onSnapshot = (snapshot) => {
+      this.lastGuestSnapshot = snapshot;
       this.opts.scene.setGuestSnapshot(snapshot);
     };
     this.guest.onReady = () => {
@@ -615,6 +624,8 @@ export class Session {
       this.guest = null;
     }
     this.guestId = null;
+    this.lastGuestSnapshot = null;
+    this.cancelBodyArc();
     this.opts.scene.setGuestSnapshot(null);
   }
 
@@ -630,7 +641,9 @@ export class Session {
         this.yaw = Math.PI;
         this.opts.engine.setPlayerPresent(false);
         overlay.feed(`🏘 Welcome to ${msg.dungeonName}. Raid the Core!`);
-        this.opts.toast('You are in — WASD/touch/VR stick to move, attack the Core.');
+        this.opts.toast(
+          'You are in — VR: off-hand stick forward aims the blink arc, release to move. Trigger attacks the Core.',
+        );
         break;
       case 'chat':
         overlay.feed(`💬 ${msg.from}: ${msg.text}`);
@@ -862,28 +875,45 @@ export class Session {
     return { pos: this.tmpVec.clone(), yaw: Math.atan2(-forward.x, -forward.z) + Math.PI };
   }
 
-  /** Call on entering VR: spawn as wisp at the Core, comfort defaults. */
+  /** Call on entering VR: spawn inside the Core chamber, facing it. */
   onEnterVr(): void {
     const { engine, scene, world, toast } = this.opts;
     const settings = this.opts.getSettings();
     const plan = locomotionPlan(settings);
     if (this.mode === 'dungeon' || this.mode === 'host') {
       const anchor = scene.coreRoomAnchor;
+      // Inside the chamber (south wall face ~+2.73m), facing the Core.
       world.player.position.set(
         anchor.x,
         anchor.y + (settings.seated ? -SEATED_DROP_M : 0),
-        anchor.z + 3.2,
+        anchor.z + 1.8,
       );
-      this.sessionMovedRig = true;
+      const player = world.player as unknown as { rotation?: { y: number } };
+      if (player.rotation) player.rotation.y = 0;
       toast(
-        `You enter as the wisp at the Core. ${plan.mode === 'teleport' ? 'Teleport/blink' : 'Smooth'} locomotion, snap turn ${plan.snapTurnDegrees}°, vignette ${plan.vignette ? 'on' : 'off'}${settings.seated ? ', seated height' : ''}.`,
+        plan.mode === 'teleport'
+          ? 'You are the wisp. DIG is on: point at a glowing green ghost, pull trigger. Move: push off-hand stick forward, aim arc, release. Hold off-hand grip for tools.'
+          : 'You are the wisp. DIG is on: point at a glowing green ghost, pull trigger. Smooth slide: off-hand stick. Hold off-hand grip for tools.',
       );
     } else {
       toast(
-        `Comfort locomotion: snap turn ${plan.snapTurnDegrees}°, vignette ${plan.vignette ? 'on' : 'off'}. Stick moves your body; trigger attacks.`,
+        plan.mode === 'teleport'
+          ? 'Move: push off-hand stick forward, aim the arc with your dominant hand, release to blink. Trigger attacks; A/X ability; B/Y interact.'
+          : 'Smooth move: dominant stick. Trigger attacks; A/X ability; B/Y interact; off-hand stick flick snap-turns.',
       );
     }
     engine.setPlayerPresent(this.mode === 'dungeon' || this.mode === 'host');
+  }
+
+  private cancelBodyArc(feedback = false): void {
+    if (!this.arcAiming) return;
+    this.arcAiming = false;
+    this.arcFacingDeltaDeg = 0;
+    this.arcVisual.hide();
+    if (feedback) {
+      const side = this.opts.getSettings().leftHanded ? 'left' : 'right';
+      pulseHaptics(this.opts.world, side, 0.8, 80);
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -1004,6 +1034,15 @@ export class Session {
       }
     }
 
+    const headObj = headObject(world);
+    if (headObj) {
+      headObj.getWorldPosition(this.tmpVec);
+      headObj.getWorldQuaternion(this.tmpQuat);
+      this.arcVisual.update(time, this.tmpVec, this.tmpQuat);
+    } else {
+      this.arcVisual.update(time, null, null);
+    }
+
     /* Body input + camera. */
     if (this.bodyActive()) {
       this.updateBody(dt, state, pads, immersive, plan.snapTurnDegrees);
@@ -1027,7 +1066,8 @@ export class Session {
       } else {
         scene.setWispTarget(null);
       }
-      this.enforceLocomotion(dt, immersive, plan.mode);
+      this.cancelBodyArc();
+      this.enforceLocomotion(immersive);
     }
 
     /* HUD. */
@@ -1081,10 +1121,210 @@ export class Session {
       interact: overlay.touch.interact,
     };
     this.pressQueue = { attack: false, ability: false, interact: false, jump: false };
-    // Track rig for locomotion enforcement next frame.
-    this.prevRig.copy(world.player.position);
-    this.rigInit = true;
-    this.sessionMovedRig = false;
+  }
+
+  /** Body arc context: surfaces + allowed rooms mirroring engine rules. */
+  private bodyArcContext(state: GameState): {
+    surfaces: TeleportSurface[];
+    allowedRoomIds: Set<string>;
+    floor: number;
+    origin: { x: number; y: number; z: number };
+    lockedRoomId: string | null;
+  } | null {
+    if (this.mode === 'join') {
+      const snap = this.lastGuestSnapshot;
+      const me = snap?.intruders.find((i) => i.id === this.guestId);
+      if (!snap || !me) return null;
+      const surfaces: TeleportSurface[] = snap.rooms.map((room) => ({
+        kind: room.kind === 'boss_room' ? 'boss' : room.kind === 'stairwell' ? 'stair' : 'room',
+        roomId: room.id,
+        floor: room.floor,
+        y: -room.floor * 7,
+        minX: (room.x - 0.5) * CELL_SIZE,
+        maxX: (room.x + room.w - 0.5) * CELL_SIZE,
+        minZ: (room.z - 0.5) * CELL_SIZE,
+        maxZ: (room.z + room.d - 0.5) * CELL_SIZE,
+        label: room.kind.replace(/_/g, ' '),
+      }));
+      const gx = me.x / CELL_SIZE;
+      const gz = me.z / CELL_SIZE;
+      const current = snap.rooms.find(
+        (room) =>
+          room.floor === me.floor &&
+          gx >= room.x - 0.5 &&
+          gx <= room.x + room.w - 0.5 &&
+          gz >= room.z - 0.5 &&
+          gz <= room.z + room.d - 0.5,
+      );
+      const allowed = new Set<string>();
+      if (current) {
+        allowed.add(current.id);
+        for (const room of snap.rooms) {
+          if (room.floor !== current.floor) continue;
+          const touchX =
+            Math.abs(room.x - (current.x + current.w)) <= 1 ||
+            Math.abs(current.x - (room.x + room.w)) <= 1;
+          const overlapZ = room.z < current.z + current.d && current.z < room.z + room.d;
+          const touchZ =
+            Math.abs(room.z - (current.z + current.d)) <= 1 ||
+            Math.abs(current.z - (room.z + room.d)) <= 1;
+          const overlapX = room.x < current.x + current.w && current.x < room.x + room.w;
+          if ((touchX && overlapZ) || (touchZ && overlapX)) allowed.add(room.id);
+        }
+      }
+      return {
+        surfaces,
+        allowedRoomIds: allowed,
+        floor: me.floor,
+        origin: { x: me.x, y: -me.floor * 7, z: me.z },
+        lockedRoomId: null,
+      };
+    }
+
+    let roomId: string | null = null;
+    let floor = 0;
+    let origin = { x: 0, y: 0, z: 0 };
+    let lockedRoomId: string | null = null;
+    if (this.possessed) {
+      const boss = state.monsters.find((m) => m.id === state.possession?.bossMonsterId);
+      if (!boss) return null;
+      roomId = state.possession?.roomId ?? boss.roomId;
+      lockedRoomId = roomId;
+      floor = boss.floor ?? 0;
+      origin = { x: boss.pos.x * CELL_SIZE, y: -floor * 7, z: boss.pos.z * CELL_SIZE };
+    } else {
+      const adv = state.playerAdventurer;
+      if (!adv) return null;
+      roomId = adv.roomId;
+      floor = adv.floor;
+      origin = { x: adv.x * CELL_SIZE, y: -floor * 7, z: adv.z * CELL_SIZE };
+    }
+    const allowed = new Set<string>();
+    const current = state.rooms.find((room) => room.id === roomId);
+    if (current) {
+      allowed.add(current.id);
+      const currentCells = roomCells(current);
+      for (const room of state.rooms) {
+        if (room.status !== 'ready' || roomFloor(room) !== floor) continue;
+        const cells = roomCells(room);
+        const adjacent = cells.some((cell) =>
+          currentCells.some(
+            (other) => Math.abs(cell.x - other.x) + Math.abs(cell.z - other.z) === 1,
+          ),
+        );
+        if (adjacent) allowed.add(room.id);
+      }
+    }
+    return {
+      surfaces: teleportSurfaces(state),
+      allowedRoomIds: allowed,
+      floor,
+      origin,
+      lockedRoomId,
+    };
+  }
+
+  /** Arc aim for bodies. Returns true while aiming (modal). */
+  private updateBodyArc(
+    state: GameState,
+    dominant: PadState | null,
+    nonDominant: PadState | null,
+    prevDominant: PadState | null,
+  ): boolean {
+    const settings = this.opts.getSettings();
+    if (settings.locomotionMode !== 'teleport') {
+      this.cancelBodyArc();
+      return false;
+    }
+    const stickY = nonDominant?.stickY ?? 0;
+    const stickX = nonDominant?.stickX ?? 0;
+    if (!this.arcAiming) {
+      const canStart =
+        nonDominant?.grip !== true &&
+        dominant?.trigger !== true &&
+        teleportGesture(stickY, false) === 'aiming';
+      if (!canStart) {
+        this.prevNonDomStickX = stickX;
+        return false;
+      }
+      this.arcAiming = true;
+      this.arcFacingDeltaDeg = 0;
+      this.prevNonDomStickX = stickX;
+    }
+    if (nonDominant?.grip || (dominant?.b && !prevDominant?.b)) {
+      this.cancelBodyArc(true);
+      this.opts.toast('Blink cancelled.');
+      this.prevNonDomStickX = stickX;
+      return true;
+    }
+    const step = facingStep(stickX, this.prevNonDomStickX);
+    if (step !== 0) this.arcFacingDeltaDeg += step * FACING_STEP_DEGREES;
+    this.prevNonDomStickX = stickX;
+
+    const context = this.bodyArcContext(state);
+    const pose = controllerRayPose(this.opts.world, settings.leftHanded ? 'left' : 'right');
+    if (!context || !pose) {
+      this.cancelBodyArc();
+      return true;
+    }
+    const points = sampleArc(pose.origin, pose.direction);
+    let landing: LandingResult = findArcLanding(points, context.surfaces, {
+      bounds: this.opts.scene.worldBounds,
+      origin: context.origin,
+      lockedRoomId: context.lockedRoomId,
+      allowedFloors: [context.floor],
+      allowedKinds: ['room', 'boss', 'stair'],
+    });
+    if (
+      landing.valid &&
+      landing.surface?.roomId &&
+      !context.allowedRoomIds.has(landing.surface.roomId)
+    ) {
+      landing = {
+        ...landing,
+        valid: false,
+        reason: 'locked-in',
+        label: context.lockedRoomId
+          ? 'Sealed — boss or party dies first'
+          : 'Doors still matter — blink into this room or the next',
+      };
+    }
+    const player = this.opts.world.player as unknown as { rotation?: { y: number } };
+    this.arcVisual.show(
+      points,
+      landing,
+      (player.rotation?.y ?? 0) + (this.arcFacingDeltaDeg * Math.PI) / 180,
+    );
+    const gesture = teleportGesture(stickY, true);
+    if (gesture === 'cancel') {
+      this.cancelBodyArc(true);
+      this.opts.toast('Blink cancelled.');
+      return true;
+    }
+    if (gesture === 'commit') {
+      this.arcAiming = false;
+      this.arcVisual.hide();
+      if (!landing.valid || !landing.point || !landing.surface) {
+        pulseHaptics(this.opts.world, settings.leftHanded ? 'left' : 'right', 0.85, 90);
+        this.opts.toast(landing.label);
+      } else {
+        this.pendingTeleport = {
+          x: landing.point.x / CELL_SIZE,
+          z: landing.point.z / CELL_SIZE,
+          floor: landing.surface.floor,
+        };
+        this.inputTimer = 0; // guest: send immediately
+        this.arcVisual.blink(this.elapsed, settings.reducedFlashing);
+        pulseHaptics(this.opts.world, settings.leftHanded ? 'left' : 'right', 0.55, 45);
+        if (player.rotation && this.arcFacingDeltaDeg !== 0) {
+          player.rotation.y += (this.arcFacingDeltaDeg * Math.PI) / 180;
+        }
+        this.opts.toast(`Blink — ${landing.surface.label}.`);
+      }
+      this.arcFacingDeltaDeg = 0;
+      return true;
+    }
+    return true;
   }
 
   private updateBody(
@@ -1113,27 +1353,41 @@ export class Session {
     intentX += overlay.touch.moveX;
     intentZ += overlay.touch.moveZ;
     if (immersive && dominant) {
-      intentX += dominant.stickX;
-      intentZ += dominant.stickY;
-      // Snap turn on non-dominant stick flick (comfort).
-      if (
-        snapDegrees > 0 &&
-        Math.abs(nonDominant?.stickX ?? 0) > 0.85 &&
-        this.elapsed - this.lastSnapAt > 0.35
-      ) {
-        this.lastSnapAt = this.elapsed;
-        this.yaw += ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
-      }
-      if (dominant.trigger && !prevDominant?.trigger) this.pressQueue.attack = true;
-      if (dominant.a && !prevDominant?.a) this.pressQueue.ability = true;
-      if (dominant.b && !prevDominant?.b) this.pressQueue.interact = true;
-      if (dominant.stickClick && !prevDominant?.stickClick) this.pressQueue.jump = true;
-      if (dominant.grip && nonDominant?.grip && !(prevDominant?.grip && prevNonDominant?.grip)) {
-        this.exitBody();
-        return;
+      const aiming = this.updateBodyArc(state, dominant, nonDominant, prevDominant);
+      if (!aiming) {
+        if (settings.locomotionMode === 'smooth') {
+          intentX += dominant.stickX;
+          intentZ += dominant.stickY;
+        }
+        // Snap turn on non-dominant stick flick (comfort).
+        if (
+          snapDegrees > 0 &&
+          Math.abs(nonDominant?.stickX ?? 0) > 0.85 &&
+          Math.abs(this.prevNonDomStickX) <= 0.4 &&
+          this.elapsed - this.lastSnapAt > 0.35
+        ) {
+          this.lastSnapAt = this.elapsed;
+          this.yaw += ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
+          const player = world.player as unknown as { rotation?: { y: number } };
+          if (player.rotation) {
+            player.rotation.y +=
+              ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
+          }
+        }
+        this.prevNonDomStickX = nonDominant?.stickX ?? 0;
+        if (dominant.trigger && !prevDominant?.trigger) this.pressQueue.attack = true;
+        if (dominant.a && !prevDominant?.a) this.pressQueue.ability = true;
+        if (dominant.b && !prevDominant?.b) this.pressQueue.interact = true;
+        if (dominant.stickClick && !prevDominant?.stickClick) this.pressQueue.jump = true;
+        if (dominant.grip && nonDominant?.grip && !(prevDominant?.grip && prevNonDominant?.grip)) {
+          this.exitBody();
+          return;
+        }
       }
       const head = this.headPose();
       if (head) this.yaw = head.yaw;
+    } else {
+      this.cancelBodyArc();
     }
     if (overlay.touch.attack && !this.prevTouch.attack) this.pressQueue.attack = true;
     if (overlay.touch.ability && !this.prevTouch.ability) this.pressQueue.ability = true;
@@ -1149,6 +1403,7 @@ export class Session {
     const cos = Math.cos(this.yaw);
     const moveX = intentX * cos - intentZ * sin;
     const moveZ = -intentX * sin - intentZ * cos;
+    const teleport = this.pendingTeleport ?? undefined;
     const input: AdventurerInput = {
       moveX,
       moveZ,
@@ -1156,11 +1411,16 @@ export class Session {
       ability: this.pressQueue.ability,
       interact: this.pressQueue.interact,
       jump: this.pressQueue.jump,
+      teleport,
     };
 
     let body: { x: number; y: number; z: number } | null = null;
     if (this.possessed) {
-      engine.bossInput(input, dt);
+      const result = engine.bossInput(input, dt);
+      if (teleport) {
+        this.pendingTeleport = null;
+        if (result.message) this.opts.toast(result.message);
+      }
       const boss = state.monsters.find((m) => m.id === state.possession?.bossMonsterId);
       if (boss) {
         body = {
@@ -1183,11 +1443,17 @@ export class Session {
           interact: input.interact,
           yaw: this.yaw,
           seq: ++this.inputSeq,
+          teleport,
         });
+        if (teleport) this.pendingTeleport = null;
       }
       if (this.guestId) body = scene.guestBodyPosition(this.guestId);
     } else {
-      engine.adventurerInput(input, dt);
+      const result = engine.adventurerInput(input, dt);
+      if (teleport) {
+        this.pendingTeleport = null;
+        if (result.message) this.opts.toast(result.message);
+      }
       const adv = engine.getState().playerAdventurer;
       if (adv) body = { x: adv.x * CELL_SIZE, y: -adv.floor * 7, z: adv.z * CELL_SIZE };
     }
@@ -1215,44 +1481,25 @@ export class Session {
     rig.z = clamped.z;
     const player = world.player as unknown as { rotation?: { y: number } };
     if (player.rotation && !immersive) player.rotation.y = this.yaw;
-    this.sessionMovedRig = true;
     scene.setWispTarget(null);
-    void NEUTRAL;
-    void isBodyMode;
-    void BLINK_MIN_DELTA_M;
   }
 
   /**
-   * Comfort locomotion + clear barrier for dungeon/host/guest-waiting:
-   * teleport mode reverts small continuous rig slides (smooth stick
-   * locomotion) while allowing blink/teleport jumps; smooth mode
-   * allows sliding (vignette in scene). Everyone is barrier-clamped.
+   * Clear barrier for dungeon/host/guest-waiting. Locomotion itself is
+   * owned by InWorldControls (arc teleport / opt-in smooth slide) and
+   * this module (body arc); IWSDK stock locomotion is disabled, so
+   * there is no slide-revert hack fighting the rig. Overview eye may
+   * sit outside the barrier; normal play may not.
    */
-  private enforceLocomotion(dt: number, immersive: boolean, mode: 'teleport' | 'smooth'): void {
+  private enforceLocomotion(immersive: boolean): void {
     const { scene, world } = this.opts;
     const rig = world.player.position;
-    if (immersive && this.rigInit && !this.sessionMovedRig && mode === 'teleport') {
-      const dx = rig.x - this.prevRig.x;
-      const dz = rig.z - this.prevRig.z;
-      const delta = Math.hypot(dx, dz);
-      if (delta > 0.001 && !isBlinkDelta(dx, dz)) {
-        rig.x = this.prevRig.x;
-        rig.z = this.prevRig.z;
-      }
-    }
     const bounds = scene.worldBounds;
-    const clamped = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds, -35);
-    // Overview eye may sit outside the barrier; normal play may not.
     const overview = this.opts.controls.inBodyMode === false && rig.y > bounds.maxY + 4;
-    if (!overview) {
-      const inner = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds);
-      rig.x = inner.x;
-      rig.z = inner.z;
-    } else {
-      rig.x = clamped.x;
-      rig.z = clamped.z;
-    }
-    void dt;
+    const clamped = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds, overview ? -35 : 0.4);
+    rig.x = clamped.x;
+    rig.z = clamped.z;
+    void immersive;
   }
 
   dispose(): void {
@@ -1265,6 +1512,7 @@ export class Session {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.stopHost();
     this.leaveGuest();
+    this.arcVisual.dispose();
     this.voice?.abort();
   }
 }

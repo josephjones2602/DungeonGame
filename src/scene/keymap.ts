@@ -1,11 +1,13 @@
 /**
  * Keyboard-first controls: the single source of truth.
  *
- * KEYMAP drives the actual key handling in inWorldControls.ts, the text
- * carved on the one rune tablet beside the Core, the flat-page hint line,
- * and tests/controls.test.ts. Change a binding here and every surface
- * follows. This module is pure (no DOM, no Three) so it can be unit
- * tested directly.
+ * KEYMAP drives the actual key handling in inWorldControls.ts, the
+ * flat-page desktop help (desktopHelpLines / KEY_HINT), and
+ * tests/controls.test.ts. Change a binding here and every surface
+ * follows. There is no in-world key placard: Joseph's VR playtest
+ * removed the giant rune tablets, so keyboard help lives on the
+ * desktop overlay/README and VR help is contextual. This module is
+ * pure (no DOM, no Three) so it can be unit tested directly.
  *
  * Modes/voice/possession: U opens the small mode menu (Dungeon /
  * Adventurer / Raid / Host / Join), hold T is push-to-talk voice
@@ -23,12 +25,13 @@
  * chosen on the keyboard, and pointing (mouse ray or VR controller ray /
  * poke) manipulates whatever it lands on — ghost cells dig, creatures,
  * traps, gates, rooms, discoveries, the Core, the entrance, items,
- * decorations, tutorial stations, and the tablet itself all answer a
- * click (see manipulation.ts for the matrix). Tab/G pulls up the
- * read-only stat screen (also: click the tablet; in VR, click the
- * tablet/panel or press A/X). VR needs no keyboard: thumbstick flicks
- * cycle tools and the grip-summoned wrist wheel covers tools, verbs,
- * elements, phrases, guild, and comfort (vrControls.ts).
+ * decorations, and tutorial stations all answer a click (see
+ * manipulation.ts for the matrix). Tab/G pulls up the read-only stat
+ * screen (in VR: A/X, or click the panel to put it away). VR needs
+ * no keyboard: dominant stick forward aims the teleport arc and
+ * release blinks, stick flicks cycle tools, and the grip-summoned
+ * wrist wheel covers tools, verbs, elements, phrases, guild,
+ * prestige/mercy, and comfort (vrControls.ts).
  */
 
 export type ToolId =
@@ -46,11 +49,11 @@ export interface KeyBinding {
   codes: readonly string[];
   /** True only for the documented Shift layer (Shift+1..5 verbs). */
   shift?: boolean;
-  /** How the key is written on the tablet, e.g. '1', 'Shift+1', 'Q'. */
+  /** How the key is written in desktop help, e.g. '1', 'Shift+1', 'Q'. */
   display: string;
   /** Short name, e.g. 'Dig', 'Gatekeeper'. */
   label: string;
-  /** One-line explanation carved next to the label. */
+  /** One-line explanation shown next to the label in desktop help. */
   detail: string;
   kind: KeyBindingKind;
   tool?: ToolId;
@@ -453,66 +456,29 @@ export const KEY_HINT: string = [
   'U modes · hold T push-to-talk · I possess boss · X decline/release',
   'Z spare the fleeing · Shift+Z mercy stance · ,/. prestige · ; buy prestige · Shift+; emission lens',
   'click anything to manipulate it',
-  'the carved tablet by the Core lists them all',
 ].join(' · ');
 
 /* ------------------------------------------------------------------ */
-/* Rune tablet illustration lines (derived from KEYMAP)                */
+/* Desktop help lines (derived from KEYMAP; overlay/README only)       */
 /* ------------------------------------------------------------------ */
 
-export interface IllustrationLine {
-  /** Binding this line describes; absent for headings. */
-  bindingId?: string;
-  heading?: boolean;
-  /** True for the currently selected tool's row. */
-  active?: boolean;
-  /** Key display, e.g. 'Shift+1'. Empty for headings. */
+export interface DesktopHelpLine {
+  bindingId: string;
   key: string;
-  /** Label + detail, or the heading text. */
   text: string;
 }
 
-export interface Illustration {
-  title: string;
-  subtitle: string;
-  left: IllustrationLine[];
-  right: IllustrationLine[];
-  footer: string;
-}
-
-function lineFor(binding: KeyBinding, activeTool?: ToolId): IllustrationLine {
-  return {
+/**
+ * Every KEYMAP binding exactly once, for the flat-page help/README.
+ * This replaces the old in-world rune-tablet illustration: the same
+ * single-source-of-truth coverage, without a giant placard in VR.
+ */
+export function desktopHelpLines(): DesktopHelpLine[] {
+  return KEYMAP.map((binding) => ({
     bindingId: binding.id,
-    active: binding.kind === 'tool' && binding.tool === activeTool,
     key: binding.display,
     text: `${binding.label} — ${binding.detail}`,
-  };
-}
-
-/**
- * The full text of the one rune tablet: tools + verbs on the left,
- * actions + movement on the right. Every KEYMAP binding appears exactly
- * once, so the carving can never drift from the real controls.
- */
-export function illustrationLines(activeTool?: ToolId): Illustration {
-  return {
-    title: 'THE CORE REMEMBERS',
-    subtitle: 'Keyboard runes · VR: flick stick = tool, hold grip = wheel · Tab/G ledger',
-    left: [
-      { heading: true, key: '', text: 'TOOLS' },
-      ...TOOL_BINDINGS.map((b) => lineFor(b, activeTool)),
-      { heading: true, key: '', text: 'RESONANT VERBS' },
-      ...VERB_BINDINGS.map((b) => lineFor(b, activeTool)),
-    ],
-    right: [
-      { heading: true, key: '', text: 'ACTIONS' },
-      ...KEYMAP.filter((b) => b.kind === 'action').map((b) => lineFor(b, activeTool)),
-      { heading: true, key: '', text: 'MOVEMENT' },
-      ...KEYMAP.filter((b) => b.kind === 'move').map((b) => lineFor(b, activeTool)),
-    ],
-    footer:
-      'M whole dungeon · [ ] floors · R shape · B boss · N stair · P save · O comfort · brighter Core, sooner they come',
-  };
+  }));
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,53 +1,32 @@
 /**
- * InWorldControls: edit the dungeon from inside the dungeon, keyboard-first.
+ * InWorldControls: edit the dungeon from inside the dungeon.
  *
- * Joseph's directive: no clickable tool widgets around the Core — the only
- * carving left is one rune tablet beside the pedestal listing the keyboard
- * controls (generated from KEYMAP in keymap.ts, the single source of truth
- * for bindings, tablet text, and tests; a duplicate stands in the tutorial
- * alcove). Tools are chosen with keys 1-9, selections cycle with Q/E, F
- * fires/toggles, Enter confirms, resonant verbs live on Shift+1..5, Space
- * pauses, WASD/arrows pan, wheel zooms, hold C crouches and V jumps
- * (resonance). Pointing — desktop mouse ray or VR controller ray/poke —
- * manipulates anything it lands on (manipulation.ts matrix): creatures,
- * traps, gates, rooms, discoveries, the Core, the entrance, items,
- * decorations, tutorial stations, ghost cells, and the tablet. Tab/G (or
- * clicking the tablet; in VR also A/X buttons) pulls up the read-only
- * stat screen — Q/E pages it, actions stay in the dungeon.
+ * Desktop is keyboard-first (KEYMAP in keymap.ts; help lives in the
+ * flat-page overlay/README). VR needs no keyboard and no placards:
+ * DIG starts selected with glowing through-wall ghost footprints,
+ * the dominant trigger edits/manipulates whatever the ray hovers
+ * (hover label says what it will do), dominant stick flicks cycle
+ * tools, holding the off-hand grip summons the wrist wheel
+ * (tools/verbs/elements/phrases/guild/prestige-mercy/comfort),
+ * grip combos cover boss/stair/shape/floor, A/X pulls up the modest
+ * read-only ledger, B/Y toggles overview, double-click stick pauses,
+ * and arc point-and-teleport is the primary locomotion: push the
+ * off-hand stick forward, aim the arc with the dominant ray, flick
+ * that stick sideways for landing facing, release to blink
+ * (arcTeleport.ts). Smooth sliding is opt-in comfort only.
+ * See vrControls.ts for the pure input state machine.
  *
- * Combine is discovery-gated: Q/E cycles only state.discoveredElements,
- * Enter adds the highlighted element to the pending combo (up to 3,
- * Enter-on-full fires), F fires at the last pointed room or the Core
- * chamber. Undiscovered elements are never selectable or named — the
- * in-world label shows only an 'undiscovered: N' count.
+ * Combine is discovery-gated: only state.discoveredElements are
+ * selectable, pending combos cap at 3, undiscovered elements are
+ * never named. Floors/shapes/overview: [ ] shifts the focus floor
+ * (ghosts/digging follow), R re-rolls dig shapes (each ghost also
+ * auto-searches a diggable shape), B designates the boss room, N
+ * builds its stair, M toggles the whole-dungeon overview cutaway.
  *
- * Floors, shapes, overview: [ ] / PgUp PgDn shift the FOCUS floor —
- * ghost candidates, footprint previews, and digging all target that
- * floor, and the desktop rig sinks/rises to its plane (in VR the rig
- * shifts too; unverified on Quest hardware). R re-rolls the dig shape
- * (reroll seed passed to canBuildAt/footprintFor/buildAt; the ghost
- * shows the exact multi-cell footprint and area-scaled costs). B
- * designates the pointed room as boss room, N builds its stair down.
- * M toggles the whole-dungeon overview cutaway (VR: B/Y buttons or
- * thumbstick click): the rig glides to an elevated eye framing every
- * floor, scene beacons light attackers/defenders/Core/entrance, and
- * clicking still manipulates/digs through the same raycast proxies
- * and ghost cells (markers are visual only, never clickable).
- * Toggling M again restores the exact saved rig pose and focus floor.
- *
- * VR needs no keyboard: thumbstick flicks cycle tools, holding the
- * off-hand grip summons the diegetic wrist wheel (tools/verbs,
- * discovered elements, phrases, guild, comfort), grip combos cover
- * boss/stair/shape/floor, A/X pulls up the stat screen (stick pages
- * it), B/Y or thumbstick click toggles overview, and comfort
- * locomotion (teleport/blink + snap turn) is the default. See
- * vrControls.ts for the pure input state machine.
- *
- * Total Behavioral Resonance (scene/controls half): this module also runs
- * the behavior sampler — it reads the player pose every frame, aggregates
- * it, and calls engine.observeBehavior() ~4x/sec (plus immediately for
- * discrete actions). Feedback is diegetic (see dungeonScene.ts) plus the
- * small tool label near the Core; no numeric resonance/emission readout.
+ * Total Behavioral Resonance: this module also runs the behavior
+ * sampler and calls engine.observeBehavior() ~4x/sec. Feedback is
+ * diegetic plus small wrist/hover/contextual prompts; no numeric
+ * resonance/emission readout and no giant instruction signs.
  */
 import {
   type Entity,
@@ -83,6 +62,20 @@ import {
   DEFAULT_SETTINGS,
 } from '../game/settings.js';
 import { CORE_ROOM_ID, type GameEngine, type GameState, type Room } from '../game/types.js';
+import {
+  FACING_STEP_DEGREES,
+  facingStep,
+  findArcLanding,
+  type LandingResult,
+  sampleArc,
+  teleportGesture,
+} from './arcTeleport.js';
+import {
+  ArcTeleportVisual,
+  controllerGripPose,
+  controllerRayPose,
+  pulseHaptics,
+} from './arcTeleportVisual.js';
 import type { DungeonAudio } from './audio.js';
 import { BehaviorSampler } from './behaviorSampler.js';
 import {
@@ -116,6 +109,16 @@ import {
   TOOL_NAMES,
   VERB_DEFS,
 } from './controlsData.js';
+import {
+  chooseGhostReroll,
+  ghostHoverLabel,
+  ghostIdleLabel,
+  ghostVisualState,
+  proxyHoverLabel,
+  roomHoverLabel,
+  vrContextPrompt,
+  wristChipLabel,
+} from './editAffordances.js';
 import { headObject } from './headPose.js';
 import {
   bindingForKey,
@@ -131,6 +134,7 @@ import {
   type VerbId,
 } from './keymap.js';
 import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import { LedgerVisuals } from './ledgerVisuals.js';
 import {
   type ClickKind,
   clickActionFor,
@@ -157,9 +161,9 @@ import {
   PAN_SPEED_FAST,
   ROOM_SCALE,
 } from './scale.js';
-import { TabletVisuals } from './tabletVisuals.js';
+import { teleportSurfaces } from './teleportSurfaces.js';
 import { VoiceInput } from './voice.js';
-import { colorMaterial, disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
+import { disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
 import {
   elementWheelItems,
   initialVrInputState,
@@ -176,15 +180,24 @@ import {
 export interface InWorldControlsOptions {
   onToast?: (message: string) => void;
   audio?: DungeonAudio;
-  /** Animated Core room centre from DungeonScene (tablet/stat anchor). */
+  /** Animated Core room centre from DungeonScene (stat anchor). */
   getCoreAnchor?: () => { x: number; y: number; z: number };
   /** Overview cutaway toggled (scene clips ceilings, lights beacons). */
   onOverviewChange?: (on: boolean) => void;
   /** Comfort settings (persisted by the host via save.ts). */
   settings?: ComfortSettings;
   onSettingsChange?: (settings: ComfortSettings) => void;
-  /** Manual save request (P key / VR wheel). Host writes localStorage. */
-  onSaveRequest?: () => void;
+  /** Manual save request (P key / VR wheel). Returns a toast line. */
+  onSaveRequest?: () => string | void;
+  /** Arc teleport committed (session barrier/locomotion bookkeeping). */
+  onTeleport?: () => void;
+  /** Saved-dungeon choice, offered in-world in VR (DOM is invisible). */
+  saveChoice?: {
+    summary: string;
+    isPending: () => boolean;
+    onContinue: () => void;
+    onNew: () => void;
+  };
   /**
    * Session keys (mode menu U, push-to-talk T hold, possession I/X).
    * The session controller owns modes/voice/possession; controls just
@@ -228,6 +241,18 @@ export class InWorldControls {
   private readonly plates = new Map<string, PlateVisual>();
   private readonly staticEntities: Entity[] = [];
   private toastLabel: TextSprite | null = null;
+  private hoverLabel: TextSprite | null = null;
+  private wristChip: TextSprite | null = null;
+  private wristSelection = '';
+  private contextPrompt: TextSprite | null = null;
+  private readonly arcVisual: ArcTeleportVisual;
+  private arcAiming = false;
+  private arcFacingDeltaDeg = 0;
+  private prevNonDomStickX = 0;
+  private vrEnteredAt: number | null = null;
+  private promptFlags = { wheelOpened: false, dug: false, teleported: false };
+  private saveChoiceGroup: Group | null = null;
+  private prevPadButtons: { left: boolean[]; right: boolean[] } = { left: [], right: [] };
   private toastUntil = -1;
   private voice: VoiceInput | null = null;
   private bodyMode = false;
@@ -268,7 +293,7 @@ export class InWorldControls {
   private readonly tmpFwd2 = new Vector3();
 
   private readonly sampler: BehaviorSampler;
-  private readonly tablet: TabletVisuals;
+  private readonly ledger: LedgerVisuals;
   private prevStats: { absorbed: number; kills: number; spared: number } | null = null;
   private readonly tmpPos = new Vector3();
   private readonly tmpQuat = new Quaternion();
@@ -288,23 +313,32 @@ export class InWorldControls {
       postureOffset: () => this.appliedPostureOffset,
       elapsed: () => this.elapsed,
     });
-    this.tablet = new TabletVisuals({
+    this.ledger = new LedgerVisuals({
       world,
       engine,
       staticEntities: this.staticEntities,
-      tool: () => this.tool,
       elapsed: () => this.elapsed,
       settings: () => this.settings,
-      makeClickable: (group, onClick) => this.makeClickable(group, onClick),
+      makeClickable: (group, onClick) =>
+        this.makeClickable(group, onClick, undefined, {
+          hoverLabel: () => 'Pull trigger / click to put the ledger away',
+          hoverPos: () => {
+            const pos = this.ledger.statGroup?.position;
+            return pos ? { x: pos.x, y: pos.y + 0.65, z: pos.z } : { x: 0, y: 2, z: 0 };
+          },
+        }),
       toggleStatScreen: () => this.toggleStatScreen(),
     });
+    this.arcVisual = new ArcTeleportVisual(world);
     this.engine = engine;
     this.opts = opts;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
 
-    this.tablet.buildRuneTablet();
-    this.tablet.buildStatPanel();
-    this.tablet.buildToolLabel();
+    this.ledger.buildStatPanel();
+    this.ledger.buildToolLabel();
+    this.ledger.toolLabel?.setScaleFactor(this.settings.labelScale);
+    this.buildHoverWristPromptLabels();
+    this.buildSaveChoicePanel();
     if (!opts.onToast) this.buildToastLabel();
 
     const state = engine.getState();
@@ -382,26 +416,46 @@ export class InWorldControls {
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
 
+    const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
+    if (immersive && this.vrEnteredAt === null) this.vrEnteredAt = time;
+    if (!immersive) this.vrEnteredAt = null;
+
     // Pressed-edge clicks + hover changes (mouse ray and VR ray alike).
-    // In body mode clicks belong to the body (attack), not editing.
-    for (const clickable of this.bodyMode ? [] : this.clickables) {
+    // Body mode, possession prompt, and arc aiming own the trigger:
+    // editing clicks stand down so nothing double-fires.
+    const clicksLive = !this.bodyMode && !this.vrPromptMode && !this.arcAiming;
+    let hoverText: string | null = null;
+    let hoverAt: { x: number; y: number; z: number } | null = null;
+    for (const clickable of clicksLive ? this.clickables : []) {
       const pressed = clickable.entity.hasComponent(Pressed);
       if (pressed && !clickable.wasPressed) clickable.onClick();
       clickable.wasPressed = pressed;
-      if (clickable.onHover) {
-        const hovered = clickable.entity.hasComponent(Hovered);
-        if (hovered !== clickable.wasHovered) {
-          clickable.wasHovered = hovered;
-          clickable.onHover(hovered);
-        }
+      const hovered = clickable.entity.hasComponent(Hovered);
+      if (clickable.onHover && hovered !== clickable.wasHovered) {
+        clickable.wasHovered = hovered;
+        clickable.onHover(hovered);
+      }
+      if (hovered && clickable.hoverLabel && !hoverText) {
+        hoverText = clickable.hoverLabel();
+        hoverAt = clickable.hoverPos?.() ?? null;
       }
     }
+    this.updateHoverLabel(hoverText, hoverAt);
 
-    // Ghost cells: faint always, strong while DIG/RESHAPE is selected.
-    const digActive = this.tool === 'dig' || this.tool === 'reshape';
+    // Ghost cells glow through walls while DIG/RESHAPE is selected,
+    // so dig sites are visible from inside a room in VR.
     for (const ghost of this.ghosts.values()) {
-      const pulse = 0.05 * Math.sin(time * 2.6 + ghost.phase);
-      ghost.material.opacity = (digActive ? 0.3 : 0.13) + pulse + (ghost.hovered ? 0.14 : 0);
+      const visual = ghostVisualState({
+        tool: this.tool,
+        ok: ghost.ok,
+        hovered: ghost.hovered,
+        time,
+        phase: ghost.phase,
+        reducedFlashing: this.settings.reducedFlashing,
+      });
+      ghost.material.opacity = visual.opacity;
+      ghost.material.depthTest = visual.depthTest;
+      ghost.group.renderOrder = visual.renderOrder;
       ghost.crystal.position.y = 2.35 + Math.sin(time * 2 + ghost.phase) * 0.13;
       ghost.crystal.rotation.y = time * 1.4 + ghost.phase;
     }
@@ -417,11 +471,6 @@ export class InWorldControls {
       const flashing = time < plate.flashUntil;
       plate.material.color.set(flashing ? '#ff2233' : '#7fe7ff');
       plate.material.opacity = flashing ? 0.38 : editActive ? 0.1 : 0.035;
-    }
-
-    // Rune tablet: highlight follows the active tool (redraw throttled).
-    if (this.tablet.tabletDrawnTool !== this.tool && time - this.tablet.tabletDrawAt >= 0.12) {
-      this.tablet.drawTablet();
     }
 
     // Desktop pan (non-immersive only; VR uses locomotion). Held in
@@ -506,7 +555,17 @@ export class InWorldControls {
     }
 
     if (!this.bodyMode) this.followCoreAnchors(dt, time);
-    if (!this.bodyMode) this.pollVrButtons();
+    if (!this.bodyMode) this.pollVrButtons(dt);
+    this.updateWristAndPrompt(time, immersive);
+    this.updateSaveChoicePanel(immersive);
+    const head = headObject(this.world);
+    if (head) {
+      head.getWorldPosition(this.tmpPos);
+      head.getWorldQuaternion(this.tmpQuat);
+      this.arcVisual.update(time, this.tmpPos, this.tmpQuat);
+    } else {
+      this.arcVisual.update(time, null, null);
+    }
     for (const proxy of this.proxies.values()) {
       if (time < proxy.flashUntil) {
         proxy.material.opacity = 0.32 * Math.max(0, (proxy.flashUntil - time) / 0.45);
@@ -555,9 +614,8 @@ export class InWorldControls {
     this.clickables.length = 0;
     this.ghosts.clear();
     this.plates.clear();
-    this.tablet.toolLabel = null;
-    this.tablet.tabletCanvas = null;
-    this.tablet.tabletTexture = null;
+    this.ledger.toolLabel = null;
+    this.arcVisual.dispose();
   }
 
   /* ---------------------------------------------------------------- */
@@ -568,6 +626,10 @@ export class InWorldControls {
     group: Group,
     onClick: () => void,
     onHover?: (hovered: boolean) => void,
+    opts?: {
+      hoverLabel?: () => string | null;
+      hoverPos?: () => { x: number; y: number; z: number };
+    },
   ): Entity {
     const entity = this.world.createTransformEntity(group);
     entity.addComponent(RayInteractable);
@@ -579,8 +641,227 @@ export class InWorldControls {
       wasHovered: false,
       onClick,
       onHover,
+      hoverLabel: opts?.hoverLabel,
+      hoverPos: opts?.hoverPos,
     });
     return entity;
+  }
+
+  private immersive(): boolean {
+    return this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
+  }
+
+  private dominantSide(): 'left' | 'right' {
+    return this.settings.leftHanded ? 'left' : 'right';
+  }
+
+  private modifierSide(): 'left' | 'right' {
+    return this.settings.leftHanded ? 'right' : 'left';
+  }
+
+  /** Success/failure feedback: distinct sound + controller pulse. */
+  private resultFeedback(ok: boolean, successCue: 'ui' | 'build' | 'spawn' | 'combo' = 'ui'): void {
+    this.opts.audio?.resume();
+    this.opts.audio?.playCue(ok ? successCue : 'hit');
+    if (this.immersive()) {
+      pulseHaptics(this.world, this.dominantSide(), ok ? 0.55 : 0.85, ok ? 45 : 90);
+    }
+  }
+
+  private buildHoverWristPromptLabels(): void {
+    const make = (lineHeight: number, maxWorldWidth: number): TextSprite => {
+      const label = makeTextSprite('', {
+        lineHeight,
+        maxWorldWidth,
+        wrapWidthPx: 760,
+        depthTest: false,
+        background: 'rgba(8, 20, 18, 0.86)',
+        borderColor: 'rgba(89, 255, 192, 0.65)',
+      });
+      label.sprite.visible = false;
+      label.setScaleFactor(this.settings.labelScale);
+      this.staticEntities.push(this.world.createTransformEntity(label.sprite));
+      return label;
+    };
+    this.hoverLabel = make(0.12, 2.4);
+    this.wristChip = make(0.075, 0.9);
+    this.contextPrompt = make(0.09, 1.6);
+  }
+
+  private updateHoverLabel(
+    text: string | null,
+    at: { x: number; y: number; z: number } | null,
+  ): void {
+    if (!this.hoverLabel) return;
+    if (!text || !at || this.bodyMode || this.vrPromptMode || this.arcAiming) {
+      this.hoverLabel.sprite.visible = false;
+      return;
+    }
+    this.hoverLabel.setText(truncateText(text, 180));
+    this.hoverLabel.sprite.position.set(at.x, at.y, at.z);
+    this.hoverLabel.sprite.visible = true;
+  }
+
+  private updateWristAndPrompt(time: number, immersive: boolean): void {
+    const show = immersive && !this.bodyMode && !this.overviewOn && !this.vrPromptMode;
+    if (this.wristChip) {
+      const pose = show ? controllerGripPose(this.world, this.dominantSide()) : null;
+      if (pose) {
+        this.wristChip.setText(wristChipLabel(TOOL_NAMES[this.tool], this.wristSelection));
+        this.wristChip.sprite.position.set(pose.origin.x, pose.origin.y + 0.14, pose.origin.z);
+        this.wristChip.sprite.visible = true;
+      } else {
+        this.wristChip.sprite.visible = false;
+      }
+    }
+    if (this.contextPrompt) {
+      const prompt =
+        show && !this.wheelGroup && !this.arcAiming && !(this.opts.saveChoice?.isPending() ?? false)
+          ? vrContextPrompt({
+              ...this.promptFlags,
+              secondsInVr: this.vrEnteredAt === null ? 999 : time - this.vrEnteredAt,
+            })
+          : null;
+      const head = prompt ? headObject(this.world) : null;
+      if (prompt && head) {
+        head.getWorldPosition(this.tmpPos);
+        head.getWorldQuaternion(this.tmpQuat);
+        this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+        this.tmpFwd2.y = 0;
+        if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
+        this.tmpFwd2.normalize();
+        this.contextPrompt.setText(prompt);
+        this.contextPrompt.sprite.position.set(
+          this.tmpPos.x + this.tmpFwd2.x * 1.25,
+          this.tmpPos.y - 0.48,
+          this.tmpPos.z + this.tmpFwd2.z * 1.25,
+        );
+        this.contextPrompt.sprite.visible = true;
+      } else {
+        this.contextPrompt.sprite.visible = false;
+      }
+    }
+  }
+
+  private buildSaveChoicePanel(): void {
+    const choice = this.opts.saveChoice;
+    if (!choice) return;
+    const group = new Group();
+    group.visible = false;
+    const title = makeTextSprite(`Saved dungeon waits\n${choice.summary}`, {
+      lineHeight: 0.1,
+      maxWorldWidth: 1.35,
+      wrapWidthPx: 700,
+      depthTest: false,
+      background: 'rgba(8, 20, 18, 0.9)',
+      borderColor: 'rgba(255, 217, 77, 0.7)',
+    });
+    title.sprite.position.set(0, 0.34, 0);
+    group.add(title.sprite);
+    const button = (label: string, x: number, onClick: () => void): void => {
+      const holder = new Group();
+      holder.position.set(x, -0.08, 0);
+      const text = makeTextSprite(label, {
+        lineHeight: 0.11,
+        maxWorldWidth: 0.62,
+        depthTest: false,
+        background: 'rgba(18, 42, 38, 0.95)',
+        borderColor: 'rgba(89, 255, 192, 0.8)',
+      });
+      text.sprite.position.set(0, 0, 0.04);
+      holder.add(text.sprite);
+      const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0.08, depthWrite: false });
+      hitMat.userData.owned = true;
+      holder.add(voxelBox(hitMat, 0.62, 0.28, 0.06, 0, 0, 0));
+      group.add(holder);
+      this.makeClickable(
+        holder,
+        () => {
+          this.resultFeedback(true);
+          onClick();
+        },
+        undefined,
+        {
+          hoverLabel: () => `Pull trigger: ${label}`,
+          hoverPos: () => ({
+            x: group.position.x + x,
+            y: group.position.y + 0.18,
+            z: group.position.z,
+          }),
+        },
+      );
+    };
+    button('CONTINUE', -0.38, choice.onContinue);
+    button('NEW DUNGEON', 0.38, choice.onNew);
+    this.saveChoiceGroup = group;
+    this.staticEntities.push(this.world.createTransformEntity(group));
+  }
+
+  private updateSaveChoicePanel(immersive: boolean): void {
+    if (!this.saveChoiceGroup) return;
+    const show = immersive && !this.bodyMode && (this.opts.saveChoice?.isPending() ?? false);
+    this.saveChoiceGroup.visible = show;
+    if (!show) return;
+    const head = headObject(this.world);
+    if (!head) return;
+    head.getWorldPosition(this.tmpPos);
+    head.getWorldQuaternion(this.tmpQuat);
+    this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+    this.tmpFwd2.y = 0;
+    if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
+    this.tmpFwd2.normalize();
+    const targetX = this.tmpPos.x + this.tmpFwd2.x * 1.35;
+    const targetZ = this.tmpPos.z + this.tmpFwd2.z * 1.35;
+    const pos = this.saveChoiceGroup.position;
+    if (pos.lengthSq() === 0) pos.set(targetX, this.tmpPos.y - 0.05, targetZ);
+    pos.x += (targetX - pos.x) * 0.18;
+    pos.y += (this.tmpPos.y - 0.05 - pos.y) * 0.18;
+    pos.z += (targetZ - pos.z) * 0.18;
+    this.saveChoiceGroup.rotation.y = Math.atan2(this.tmpPos.x - pos.x, this.tmpPos.z - pos.z);
+  }
+
+  /**
+   * Reset all editing state after Continue/New/import/NG+/reset:
+   * DIG + Corridor first, no stale reroll/tool/floor from the old
+   * dungeon making a fresh one look sealed.
+   */
+  resetEditingState(): void {
+    this.cancelArc();
+    this.closeWheel();
+    this.tool = 'dig';
+    this.buildIndex = 0;
+    this.monsterIndex = 0;
+    this.trapMode = 'add';
+    this.phraseIndex = 0;
+    this.selectedElements = [];
+    this.elementCursor = 0;
+    this.rerollSeed = 0;
+    this.wheelPage = 'tools';
+    this.lastRoomId = null;
+    this.hoveredGhostKey = null;
+    this.overviewOn = false;
+    this.overviewAnim = null;
+    this.savedRig = null;
+    this.wheelLift = 0;
+    this.baseRigY = 0;
+    const state = this.engine.getState();
+    this.latestState = state;
+    const core = coreRoomOf(state.rooms, state.coreRoomId);
+    this.viewFloor = core ? roomFloor(core) : baseFloorOf(state.rooms);
+    this.lastCoreRoomId = core?.id ?? null;
+    this.floorRigY = floorYOffset(this.viewFloor, baseFloorOf(state.rooms));
+    this.syncGhosts(state);
+    this.syncPlates(state);
+    this.syncProxies(state);
+    this.refreshToolLabel(state);
+  }
+
+  private cancelArc(feedback = false): void {
+    if (!this.arcAiming) return;
+    this.arcAiming = false;
+    this.arcFacingDeltaDeg = 0;
+    this.arcVisual.hide();
+    if (feedback) this.resultFeedback(false);
   }
 
   private destroyGroup(entity: Entity, group: Group): void {
@@ -611,14 +892,11 @@ export class InWorldControls {
       : { x: 0, y: 0, z: 0 };
   }
 
-  /** Tablet, tool label, Core proxy, and stat panel ride with the Core. */
+  /** Small tool label, Core proxy, and stat panel ride with the Core. */
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
-    if (this.tablet.tabletGroup) {
-      this.tablet.tabletGroup.position.set(anchor.x + 1.62, anchor.y, anchor.z + 1.02);
-    }
-    if (this.tablet.toolLabel) {
-      this.tablet.toolLabel.sprite.position.set(anchor.x - 1.4, anchor.y + 3.15, anchor.z - 0.5);
+    if (this.ledger.toolLabel) {
+      this.ledger.toolLabel.sprite.position.set(anchor.x - 1.15, anchor.y + 2.45, anchor.z - 0.4);
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(anchor.x, anchor.y + 1.1, anchor.z + 1.4);
@@ -633,13 +911,13 @@ export class InWorldControls {
     }
     // Stat panel: pulls up in front of the viewer and follows smoothly
     // (lerped, yaw-facing), readable at the new scale, read-only.
-    if (this.tablet.statGroup) {
-      const target = this.tablet.statModel.open ? 1 : 0;
-      const current = this.tablet.statGroup.scale.x;
+    if (this.ledger.statGroup) {
+      const target = this.ledger.statModel.open ? this.settings.labelScale : 0;
+      const current = this.ledger.statGroup.scale.x;
       const next = current + (target - current) * Math.min(1, dt * 7);
-      this.tablet.statGroup.scale.setScalar(Math.max(0.001, next));
-      this.tablet.statGroup.visible = next > 0.02;
-      if (this.tablet.statGroup.visible) {
+      this.ledger.statGroup.scale.setScalar(Math.max(0.001, next));
+      this.ledger.statGroup.visible = next > 0.02;
+      if (this.ledger.statGroup.visible) {
         const head = headObject(this.world);
         let hx = this.world.player.position.x;
         let hy = 1.35;
@@ -661,30 +939,34 @@ export class InWorldControls {
         const tz = hz + this.tmpFwd2.z * dist;
         const ty = Math.min(2.1, Math.max(0.95, hy - 0.08));
         const k = Math.min(1, dt * 5.5);
-        const pos = this.tablet.statGroup.position;
+        const pos = this.ledger.statGroup.position;
         pos.x += (tx - pos.x) * k;
         pos.y += (ty - pos.y) * k;
         pos.z += (tz - pos.z) * k;
-        this.tablet.statGroup.rotation.y = Math.atan2(hx - pos.x, hz - pos.z);
+        this.ledger.statGroup.rotation.y = Math.atan2(hx - pos.x, hz - pos.z);
         // Refresh content at ~2Hz while open (state keeps moving).
-        if (this.tablet.statModel.open && time - this.tablet.statRefreshAt > 0.5) {
-          this.tablet.refreshStatData();
-          this.tablet.drawStatPanel();
+        if (this.ledger.statModel.open && time - this.ledger.statRefreshAt > 0.5) {
+          this.ledger.refreshStatData();
+          this.ledger.drawStatPanel();
         }
       }
     }
   }
 
-  /** Tab/G, tablet click, panel click, VR A/X. Opening marks the station. */
+  /** Tab/G, panel click, VR A/X. Opening marks the station. */
   toggleStatScreen(): void {
     this.cue();
-    const opened = this.tablet.statModel.toggle();
+    const opened = this.ledger.statModel.toggle();
     if (opened) {
-      this.tablet.refreshStatData();
-      this.tablet.drawStatPanel();
+      this.ledger.refreshStatData();
+      this.ledger.drawStatPanel();
       this.markTutorialStation('stat_screen');
       this.noteAction('stat_screen', ['stat_screen'], ['core']);
-      this.toast('The ledger rises. Q/E pages it; Tab/G puts it away.');
+      this.toast(
+        this.immersive()
+          ? 'Ledger up. Flick off-hand stick up/down to page; A/X puts it away.'
+          : 'The ledger rises. Q/E pages it; Tab/G puts it away.',
+      );
     } else {
       this.toast('The ledger sinks back into the dark.');
     }
@@ -700,6 +982,7 @@ export class InWorldControls {
    */
   toggleOverview(): void {
     this.cue();
+    this.cancelArc();
     const state = this.engine.getState();
     if (!this.overviewOn) {
       const cells = [
@@ -726,19 +1009,34 @@ export class InWorldControls {
       };
       this.overviewOn = true;
       this.panTarget = null;
-      this.overviewAnim = {
-        from: this.world.player.position.clone(),
-        to: new Vector3(
+      if (this.immersive()) {
+        // Blink-cut in VR: a 1.15s glide to the cutaway eye is a
+        // comfort hazard. Arc teleport is disabled while overview is on.
+        this.arcVisual.blink(this.elapsed, this.settings.reducedFlashing);
+        this.world.player.position.set(
           this.overviewFrame.eye.x,
           this.overviewFrame.eye.y,
           this.overviewFrame.eye.z,
-        ),
-        t: 0,
-        returning: false,
-      };
+        );
+        this.appliedRigY = this.world.player.position.y;
+        this.overviewAnim = null;
+      } else {
+        this.overviewAnim = {
+          from: this.world.player.position.clone(),
+          to: new Vector3(
+            this.overviewFrame.eye.x,
+            this.overviewFrame.eye.y,
+            this.overviewFrame.eye.z,
+          ),
+          t: 0,
+          returning: false,
+        };
+      }
       this.opts.onOverviewChange?.(true);
       this.toast(
-        'Whole dungeon: 🔴 attackers · 🩵 defenders · ◆ gold Core · ☀ entrance. Click anything; M returns.',
+        this.immersive()
+          ? 'Whole dungeon: red attackers · teal defenders · gold Core. Point + trigger edits; B/Y returns.'
+          : 'Whole dungeon: 🔴 attackers · 🩵 defenders · ◆ gold Core · ☀ entrance. Click anything; M returns.',
       );
     } else {
       this.overviewOn = false;
@@ -751,12 +1049,19 @@ export class InWorldControls {
           this.viewFloor = saved.viewFloor;
           this.syncGhosts(state);
         }
-        this.overviewAnim = {
-          from: this.world.player.position.clone(),
-          to: saved.pos.clone(),
-          t: 0,
-          returning: true,
-        };
+        if (this.immersive()) {
+          this.arcVisual.blink(this.elapsed, this.settings.reducedFlashing);
+          this.world.player.position.copy(saved.pos);
+          this.appliedRigY = saved.pos.y;
+          this.overviewAnim = null;
+        } else {
+          this.overviewAnim = {
+            from: this.world.player.position.clone(),
+            to: saved.pos.clone(),
+            t: 0,
+            returning: true,
+          };
+        }
         this.savedRig = null;
       }
       this.toast('Back inside the dungeon.');
@@ -783,10 +1088,11 @@ export class InWorldControls {
       return;
     }
     this.viewFloor = next;
+    if (this.immersive()) this.baseRigY = 0;
     this.syncGhosts(state);
     const roomsHere = state.rooms.filter((r) => roomFloor(r) === next).length;
     this.toast(
-      `Focus floor ${next} — ${roomsHere} room${roomsHere === 1 ? '' : 's'} here. Ghosts and digging target this floor.`,
+      `Focus floor ${next + 1} — ${roomsHere} room${roomsHere === 1 ? '' : 's'} here. Ghosts and digging target this floor.`,
     );
     this.refreshToolLabel(state);
   }
@@ -848,7 +1154,10 @@ export class InWorldControls {
 
   private applySettings(next: ComfortSettings, announce: string): void {
     this.settings = next;
-    this.tablet.toolLabel?.setScaleFactor(next.labelScale);
+    this.ledger.toolLabel?.setScaleFactor(next.labelScale);
+    this.hoverLabel?.setScaleFactor(next.labelScale);
+    this.wristChip?.setScaleFactor(next.labelScale);
+    this.contextPrompt?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
@@ -858,7 +1167,10 @@ export class InWorldControls {
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
   setSettings(next: ComfortSettings): void {
     this.settings = next;
-    this.tablet.toolLabel?.setScaleFactor(next.labelScale);
+    this.ledger.toolLabel?.setScaleFactor(next.labelScale);
+    this.hoverLabel?.setScaleFactor(next.labelScale);
+    this.wristChip?.setScaleFactor(next.labelScale);
+    this.contextPrompt?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -872,12 +1184,17 @@ export class InWorldControls {
     this.bodyMode = on;
     this.heldKeys.clear();
     this.panTarget = null;
-    if (on) this.closeWheel();
+    if (on) {
+      this.closeWheel();
+      this.cancelArc();
+    }
     const visible = !on;
-    if (this.tablet.tabletGroup) this.tablet.tabletGroup.visible = visible;
-    if (this.tablet.tutorialTabletGroup) this.tablet.tutorialTabletGroup.visible = visible;
-    if (this.tablet.toolLabel) this.tablet.toolLabel.sprite.visible = visible;
-    if (this.tablet.statGroup && on) this.tablet.statGroup.visible = false;
+    if (this.ledger.toolLabel) this.ledger.toolLabel.sprite.visible = visible;
+    if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
+    if (this.wristChip) this.wristChip.sprite.visible = false;
+    if (this.contextPrompt) this.contextPrompt.sprite.visible = false;
+    if (this.saveChoiceGroup && on) this.saveChoiceGroup.visible = false;
+    if (this.ledger.statGroup && on) this.ledger.statGroup.visible = false;
     for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
     for (const plate of this.plates.values()) plate.group.visible = visible;
     for (const proxy of this.proxies.values()) proxy.group.visible = visible;
@@ -894,6 +1211,10 @@ export class InWorldControls {
    */
   setVrPromptMode(on: boolean): void {
     this.vrPromptMode = on;
+    if (on) {
+      this.cancelArc();
+      if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
+    }
   }
 
   /** Wisp hover point: hovered ghost cell, else pointed room, else Core. */
@@ -1064,6 +1385,7 @@ export class InWorldControls {
   }
 
   private openWheel(): void {
+    this.promptFlags.wheelOpened = true;
     this.closeWheel();
     const items = this.wheelItems();
     const group = new Group();
@@ -1086,7 +1408,7 @@ export class InWorldControls {
     group.position.copy(origin).addScaledVector(forward, 0.95);
     group.lookAt(origin.x, group.position.y, origin.z);
     const title = makeTextSprite(
-      `✦ ${this.wheelPage.toUpperCase()} — flick stick for page, point + trigger ✦`,
+      `✦ ${this.wheelPage.toUpperCase()} · flick = page · point + trigger ✦`,
       { lineHeight: 0.09 * this.settings.labelScale, maxWorldWidth: 1.6 },
     );
     title.sprite.position.set(0, 0.52, 0);
@@ -1106,7 +1428,14 @@ export class InWorldControls {
       holder.position.set(positions[i].x, positions[i].y, 0);
       label.sprite.position.set(0, 0, 0.03);
       group.add(holder);
-      const entity = this.makeClickable(holder, () => this.selectWheelItem(item));
+      const entity = this.makeClickable(holder, () => this.selectWheelItem(item), undefined, {
+        hoverLabel: () => `Pull trigger: ${item.label}`,
+        hoverPos: () => {
+          const wp = new Vector3();
+          holder.getWorldPosition(wp);
+          return { x: wp.x, y: wp.y + 0.16, z: wp.z };
+        },
+      });
       this.wheelEntities.push(entity);
     });
     this.wheelGroup = group;
@@ -1132,7 +1461,14 @@ export class InWorldControls {
     this.cue();
     const state = this.engine.getState();
     if (item.kind === 'tool') {
-      this.pressToolKey(item.id as ToolId);
+      const toolId = item.id.replace(/^tool:/, '') as ToolId;
+      if (toolId === 'pause') this.togglePause();
+      else {
+        // Direct select: re-selecting the active tool must NOT cycle
+        // its selection (that turned DIG Corridor into Mossy Ruins).
+        this.setTool(toolId);
+        this.toast(this.toolHint(toolId));
+      }
     } else if (item.kind === 'verb') {
       this.useVerb(item.id as VerbId);
     } else if (item.kind === 'element') {
@@ -1159,8 +1495,8 @@ export class InWorldControls {
         const offer = state.merchantOffers[0];
         this.toast(offer ? this.engine.merchantBuy(offer.id).message : 'No merchant here.');
       } else if (item.id === 'save') {
-        this.opts.onSaveRequest?.();
-        this.toast('The dungeon remembers. (Saved)');
+        const message = this.opts.onSaveRequest?.();
+        this.toast(message || 'The dungeon remembers. (Saved)');
       } else if (item.id === 'continue_ending') {
         this.toast(this.engine.continueAfterEnding().message);
       }
@@ -1239,10 +1575,21 @@ export class InWorldControls {
           this.wheelPage = pages[(index + action.dir + pages.length) % pages.length];
           this.openWheel();
         } else {
-          const tools = Object.keys(TOOL_NAMES) as ToolId[];
-          const next = tools[(tools.indexOf(this.tool) + action.dir + tools.length) % tools.length];
-          this.pressToolKey(next);
+          // PAUSE is excluded: flicking through it used to toggle
+          // pause repeatedly and trap the cycle before PROMOTE/DIG.
+          const tools = (Object.keys(TOOL_NAMES) as ToolId[]).filter(
+            (id): id is Exclude<ToolId, 'pause'> => id !== 'pause',
+          );
+          const current = tools.findIndex((id) => id === this.tool);
+          const next =
+            tools[((current < 0 ? 0 : current) + action.dir + tools.length) % tools.length];
+          this.setTool(next);
+          this.toast(this.toolHint(next));
         }
+        break;
+      case 'cycle_selection':
+        this.cue();
+        this.cycleSelection(action.dir);
         break;
       case 'open_wheel':
         this.cue();
@@ -1261,9 +1608,9 @@ export class InWorldControls {
         this.speakPhrase(this.phraseIndex);
         break;
       case 'stat_page':
-        if (this.tablet.statModel.open) {
-          this.tablet.statModel.turnPage(action.dir);
-          this.tablet.drawStatPanel();
+        if (this.ledger.statModel.open) {
+          this.ledger.statModel.turnPage(action.dir);
+          this.ledger.drawStatPanel();
         }
         break;
       case 'toggle_pause':
@@ -1282,11 +1629,8 @@ export class InWorldControls {
       case 'focus_floor':
         this.shiftFloor(action.dir === 1 ? -1 : 1);
         break;
-      case 'confirm':
-        this.confirmTool();
-        break;
       case 'cancel':
-        if (this.tablet.statModel.open) this.toggleStatScreen();
+        if (this.ledger.statModel.open) this.toggleStatScreen();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared.');
@@ -1296,10 +1640,19 @@ export class InWorldControls {
     }
   }
 
-  private pollVrButtons(): void {
-    // Full VR controls: build xr-standard snapshots defensively, run
-    // the vrControls state machine, and keep legacy A/X (stat) and
-    // B/Y/thumbstick (overview) gated on the modifier grip being up.
+  /**
+   * VR input owner. One gesture per input, nothing double-fires:
+   * - dominant trigger: edit/manipulate/wheel-select (clickables)
+   * - dominant stick flick L/R: cycle tool (pause excluded) / wheel page
+   * - dominant stick flick U/D: cycle selection (Q/E equivalent)
+   * - off-hand grip hold: wrist wheel; grip combos boss/stair/shape/floor
+   * - off-hand stick forward + hold: arc teleport aim (teleport mode);
+   *   release blinks, pull back or B/Y cancels, flick sideways facing
+   * - off-hand stick flick L/R (teleport mode, not aiming): snap turn
+   * - off-hand stick (smooth mode only): slide; arc is teleport-mode
+   * - A/X ledger, B/Y overview, double-click stick pause
+   */
+  private pollVrButtons(dt: number): void {
     try {
       const input = (
         this.world as unknown as {
@@ -1319,7 +1672,10 @@ export class InWorldControls {
         }
       ).input;
       const pads = input?.xr?.gamepads;
-      if (!pads) return;
+      if (!pads) {
+        this.cancelArc();
+        return;
+      }
       const snapshot = (side: 'left' | 'right'): VrPadSnapshot | null => {
         const pad = pads[side];
         if (!pad) return null;
@@ -1353,50 +1709,274 @@ export class InWorldControls {
       };
       const left = snapshot('left');
       const right = snapshot('right');
-      const gripHeld = Boolean(left?.buttons[1] || right?.buttons[1]);
+      const dominant = this.settings.leftHanded ? left : right;
+      const modifier = this.settings.leftHanded ? right : left;
+      const modifierGrip = modifier?.buttons[1] === true;
+      const prev = this.prevPadButtons;
+      const edge = (side: 'left' | 'right', pad: VrPadSnapshot | null, button: number): boolean =>
+        pad?.buttons[button] === true && prev[side][button] !== true;
+      const finish = (): void => {
+        this.prevPadButtons = {
+          left: left ? [...left.buttons] : [],
+          right: right ? [...right.buttons] : [],
+        };
+      };
+
+      // Arc teleport is modal while aiming: the pure machine emits
+      // nothing, legacy buttons/snap/slide stand down, trigger edits
+      // are already suppressed in update().
+      const arcHandled = this.updateArcTeleport(left, right, dominant, modifier, edge);
+      if (arcHandled) {
+        const step = vrInputStep(this.vrInput, [left, right], {
+          statScreenOpen: this.ledger.statModel.open,
+          teleportAiming: true,
+          wheelOpen: this.wheelGroup !== null,
+          leftHanded: this.settings.leftHanded,
+          now: performance.now(),
+        });
+        this.vrInput = step.state;
+        finish();
+        return;
+      }
+
       const step = vrInputStep(this.vrInput, [left, right], {
-        statScreenOpen: this.tablet.statModel.open,
+        statScreenOpen: this.ledger.statModel.open,
+        teleportAiming: false,
         wheelOpen: this.wheelGroup !== null,
         leftHanded: this.settings.leftHanded,
         now: performance.now(),
       });
       this.vrInput = step.state;
       for (const action of step.actions) this.dispatchVrAction(action);
-      if (gripHeld || this.vrPromptMode) return; // combos/prompt own the buttons
-      const down = (pad: string, ids: string[]): boolean =>
-        ids.some((id) => {
-          try {
-            return pads[pad]?.getButtonDown?.(id) === true;
-          } catch {
-            return false;
-          }
-        });
-      if (down('right', ['a-button']) || down('left', ['x-button'])) {
-        this.toggleStatScreen();
+
+      if (!modifierGrip && !this.vrPromptMode && !this.wheelGroup) {
+        if (edge('right', right, 4) || edge('left', left, 4)) this.toggleStatScreen();
+        else if (edge('right', right, 5) || edge('left', left, 5)) this.toggleOverview();
       }
-      if (
-        down('right', ['b-button', 'thumbstick-button', 'thumbstick']) ||
-        down('left', ['y-button', 'thumbstick-button', 'thumbstick'])
+
+      if (this.settings.locomotionMode === 'smooth') {
+        this.smoothSlide(dt, modifier, modifierGrip);
+      } else if (
+        this.settings.snapTurnDegrees > 0 &&
+        !this.wheelGroup &&
+        !this.vrPromptMode &&
+        !modifierGrip
       ) {
-        this.toggleOverview();
-      }
-      // Snap turn: non-dominant stick flick when snap is enabled and
-      // the wheel is closed (dominant stick cycles tools).
-      if (this.settings.snapTurnDegrees > 0 && !this.wheelGroup) {
-        const nonDominant = this.settings.leftHanded ? right : left;
-        const x = nonDominant?.axes[2] ?? 0;
-        if (Math.abs(x) > 0.85 && performance.now() - this.lastSnapAt > 350) {
-          this.lastSnapAt = performance.now();
-          const angle = ((this.settings.snapTurnDegrees * Math.PI) / 180) * (x > 0 ? -1 : 1);
-          // Snap-turn the rig about its own origin (comfort), then the
-          // session barrier-clamps the result.
-          const player = this.world.player as unknown as { rotation?: { y: number } };
-          if (player.rotation) player.rotation.y += angle;
-          this.toast(`Snap turn ${this.settings.snapTurnDegrees}°.`);
+        const x = modifier?.axes[2] ?? 0;
+        if (Math.abs(x) > 0.85 && Math.abs(this.prevNonDomStickX) <= 0.4) {
+          if (performance.now() - this.lastSnapAt > 350) {
+            this.lastSnapAt = performance.now();
+            const angle = ((this.settings.snapTurnDegrees * Math.PI) / 180) * (x > 0 ? -1 : 1);
+            const player = this.world.player as unknown as { rotation?: { y: number } };
+            if (player.rotation) player.rotation.y += angle;
+          }
         }
+        this.prevNonDomStickX = x;
       }
+      finish();
     } catch {
       // No XR input this frame; clicking still works.
+    }
+  }
+
+  /** Returns true when arc aim/commit/cancel owned this frame. */
+  private updateArcTeleport(
+    left: VrPadSnapshot | null,
+    right: VrPadSnapshot | null,
+    dominant: VrPadSnapshot | null,
+    modifier: VrPadSnapshot | null,
+    edge: (side: 'left' | 'right', pad: VrPadSnapshot | null, button: number) => boolean,
+  ): boolean {
+    if (this.settings.locomotionMode !== 'teleport' || this.bodyMode || this.vrPromptMode) {
+      this.cancelArc();
+      return false;
+    }
+    const stickY = modifier?.axes[3] ?? 0;
+    const stickX = modifier?.axes[2] ?? 0;
+    if (!this.arcAiming) {
+      const canStart =
+        !this.overviewOn &&
+        !this.wheelGroup &&
+        !this.ledger.statModel.open &&
+        modifier?.buttons[1] !== true &&
+        dominant?.buttons[0] !== true &&
+        teleportGesture(stickY, false) === 'aiming';
+      if (!canStart) {
+        this.prevNonDomStickX = stickX;
+        return false;
+      }
+      this.arcAiming = true;
+      this.arcFacingDeltaDeg = 0;
+      this.prevNonDomStickX = stickX;
+      this.cue();
+    }
+
+    // Cancel: modifier grip (wheel next) or B/Y.
+    if (
+      modifier?.buttons[1] === true ||
+      edge('right', right, 5) ||
+      edge('left', left, 5) ||
+      this.overviewOn ||
+      this.wheelGroup
+    ) {
+      this.cancelArc(true);
+      this.toast('Blink cancelled.');
+      this.prevNonDomStickX = stickX;
+      return true;
+    }
+
+    const step = facingStep(stickX, this.prevNonDomStickX);
+    if (step !== 0) {
+      this.arcFacingDeltaDeg += step * FACING_STEP_DEGREES;
+      pulseHaptics(this.world, this.modifierSide(), 0.35, 30);
+    }
+    this.prevNonDomStickX = stickX;
+
+    const pose = controllerRayPose(this.world, this.dominantSide());
+    if (!pose) {
+      this.cancelArc();
+      return true;
+    }
+    const state = this.latestState ?? this.engine.getState();
+    const points = sampleArc(pose.origin, pose.direction);
+    const landing = findArcLanding(points, teleportSurfaces(state), {
+      bounds: this.bounds(),
+      origin: pose.origin,
+    });
+    const player = this.world.player as unknown as { rotation?: { y: number } };
+    const rigYaw = player.rotation?.y ?? 0;
+    this.arcVisual.show(points, landing, rigYaw + (this.arcFacingDeltaDeg * Math.PI) / 180);
+
+    const gesture = teleportGesture(stickY, true);
+    if (gesture === 'cancel') {
+      this.cancelArc(true);
+      this.toast('Blink cancelled.');
+      return true;
+    }
+    if (gesture === 'commit') {
+      this.commitArcTeleport(landing);
+      return true;
+    }
+    return true;
+  }
+
+  private commitArcTeleport(landing: LandingResult): void {
+    this.arcAiming = false;
+    this.arcVisual.hide();
+    if (!landing.valid || !landing.point || !landing.surface) {
+      this.resultFeedback(false);
+      this.toast(landing.label);
+      this.arcFacingDeltaDeg = 0;
+      return;
+    }
+    const state = this.latestState ?? this.engine.getState();
+    const baseFloor = baseFloorOf(state.rooms);
+    const rig = this.world.player.position;
+    // Head-offset compensation: the head/feet land on the marker,
+    // not the rig origin (physical offset in the play space).
+    let headOffsetX = 0;
+    let headOffsetZ = 0;
+    const head = headObject(this.world);
+    if (head) {
+      head.getWorldPosition(this.tmpPos);
+      headOffsetX = this.tmpPos.x - rig.x;
+      headOffsetZ = this.tmpPos.z - rig.z;
+    }
+    this.arcVisual.blink(this.elapsed, this.settings.reducedFlashing);
+    rig.x = landing.point.x - headOffsetX;
+    rig.z = landing.point.z - headOffsetZ;
+    const clamped = clampToBounds(rig, this.bounds());
+    rig.x = clamped.x;
+    rig.z = clamped.z;
+    this.viewFloor = landing.surface.floor;
+    this.floorRigY = floorYOffset(this.viewFloor, baseFloor);
+    this.baseRigY = landing.surface.y - this.floorRigY;
+    this.wheelLift = 0;
+    const desiredRigY =
+      landing.surface.y + this.settings.heightOffsetM - (this.settings.seated ? SEATED_DROP_M : 0);
+    rig.y = desiredRigY;
+    this.appliedRigY = desiredRigY;
+    const player = this.world.player as unknown as { rotation?: { y: number } };
+    if (player.rotation && this.arcFacingDeltaDeg !== 0) {
+      player.rotation.y += (this.arcFacingDeltaDeg * Math.PI) / 180;
+    }
+    this.arcFacingDeltaDeg = 0;
+    this.promptFlags.teleported = true;
+    this.resultFeedback(true);
+    this.toast(`Blink — ${landing.surface.label}.`);
+    this.syncGhosts(state);
+    this.refreshToolLabel(state);
+    this.opts.onTeleport?.();
+  }
+
+  /** Smooth sliding (opt-in only): off-hand stick, head-relative. */
+  private smoothSlide(dt: number, modifier: VrPadSnapshot | null, modifierGrip: boolean): void {
+    if (
+      !modifier ||
+      modifierGrip ||
+      this.overviewOn ||
+      this.wheelGroup ||
+      this.vrPromptMode ||
+      this.ledger.statModel.open
+    ) {
+      return;
+    }
+    const stickX = modifier.axes[2] ?? 0;
+    const stickY = modifier.axes[3] ?? 0;
+    if (Math.hypot(stickX, stickY) < 0.18) return;
+    const head = headObject(this.world);
+    let forwardX = 0;
+    let forwardZ = -1;
+    if (head) {
+      head.getWorldQuaternion(this.tmpQuat);
+      this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+      this.tmpFwd2.y = 0;
+      if (this.tmpFwd2.lengthSq() > 0.01) {
+        this.tmpFwd2.normalize();
+        forwardX = this.tmpFwd2.x;
+        forwardZ = this.tmpFwd2.z;
+      }
+    }
+    const rightX = -forwardZ;
+    const rightZ = forwardX;
+    const speed = 3.6 * dt;
+    const rig = this.world.player.position;
+    rig.x += (rightX * stickX - forwardX * stickY) * speed;
+    rig.z += (rightZ * stickX - forwardZ * stickY) * speed;
+    const clamped = clampToBounds(rig, this.bounds());
+    rig.x = clamped.x;
+    rig.z = clamped.z;
+    // Follow ground height (village plateau, stairs, lower floors).
+    const state = this.latestState ?? this.engine.getState();
+    const currentGround =
+      rig.y - this.settings.heightOffsetM + (this.settings.seated ? SEATED_DROP_M : 0);
+    let best: { y: number; floor: number } | null = null;
+    for (const surface of teleportSurfaces(state)) {
+      if (
+        rig.x < surface.minX ||
+        rig.x > surface.maxX ||
+        rig.z < surface.minZ ||
+        rig.z > surface.maxZ
+      ) {
+        continue;
+      }
+      if (Math.abs(surface.y - currentGround) > 4) continue;
+      if (!best || Math.abs(surface.y - currentGround) < Math.abs(best.y - currentGround)) {
+        best = { y: surface.y, floor: surface.floor };
+      }
+    }
+    if (best) {
+      const baseFloor = baseFloorOf(state.rooms);
+      if (best.floor !== this.viewFloor) {
+        this.viewFloor = best.floor;
+        this.syncGhosts(state);
+      }
+      this.floorRigY = floorYOffset(this.viewFloor, baseFloor);
+      this.baseRigY = best.y - this.floorRigY;
+      const desiredRigY =
+        best.y + this.settings.heightOffsetM - (this.settings.seated ? SEATED_DROP_M : 0);
+      rig.y = desiredRigY;
+      this.appliedRigY = desiredRigY;
     }
   }
 
@@ -1410,7 +1990,7 @@ export class InWorldControls {
 
   /**
    * Invisible generous hit proxies for everything clickable that the
-   * scene does not already own (items/ghosts/plates/tablet/panel).
+   * scene does not already own (items/ghosts/plates/ledger panel).
    * Synced from state; positions follow sim positions each notify.
    */
   private syncProxies(state: GameState): void {
@@ -1436,15 +2016,27 @@ export class InWorldControls {
         });
         material.userData.owned = true;
         group.add(voxelBox(material, vol.w, vol.h, vol.d, 0, 0, 0));
-        const entity = this.makeClickable(group, onClick, (hovered) => {
-          const current = this.proxies.get(key);
-          if (current && this.elapsed >= current.flashUntil) {
-            current.material.opacity = hovered ? 0.1 : 0;
-          }
-        });
+        group.visible = !this.bodyMode;
+        const entity = this.makeClickable(
+          group,
+          onClick,
+          (hovered) => {
+            const current = this.proxies.get(key);
+            if (current && this.elapsed >= current.flashUntil) {
+              current.material.opacity = hovered ? 0.16 : 0;
+            }
+          },
+          {
+            hoverLabel: () => proxyHoverLabel(kind, this.tool, this.immersive()),
+            hoverPos: () => {
+              const current = this.proxies.get(key);
+              const pos = current?.group.position;
+              return pos ? { x: pos.x, y: pos.y + 0.85, z: pos.z } : { x, y: y + 0.85, z };
+            },
+          },
+        );
         proxy = { entity, group, material, flashUntil: -1 };
         this.proxies.set(key, proxy);
-        void kind;
       }
       proxy.group.position.set(x, y, z);
     };
@@ -1575,15 +2167,7 @@ export class InWorldControls {
             () => this.practiceStation(stationId, room),
           );
         });
-        if (this.tablet.tutorialTabletGroup) {
-          this.tablet.tutorialTabletGroup.visible = true;
-          this.tablet.tutorialTabletGroup.position.set(cx - 2.05, fy, cz + 1.9);
-          this.tablet.tutorialTabletGroup.rotation.y = 0.65;
-        }
       }
-    }
-    if (!state.rooms.some((r) => (r.kind as string) === 'tutorial')) {
-      if (this.tablet.tutorialTabletGroup) this.tablet.tutorialTabletGroup.visible = false;
     }
     // Core + entrance (fixed arch at room (0,-2), centre z=-12).
     const anchor = this.coreAnchor();
@@ -1651,6 +2235,7 @@ export class InWorldControls {
     // Locally-executed tool modifications.
     if (action === 'promote' && target.id) {
       const result = this.engine.promoteBoss(target.id);
+      this.resultFeedback(result.ok, 'combo');
       this.toast(result.message);
       this.refreshToolLabel(this.engine.getState());
       return;
@@ -1665,11 +2250,13 @@ export class InWorldControls {
     }
     if (action === 'remove-trap' && target.roomId) {
       const result = this.engine.removeTrap(target.roomId);
+      this.resultFeedback(result.ok);
       this.toast(result.message);
       return;
     }
     if (action === 'place-trap' && target.roomId) {
       const result = this.engine.placeTrap(target.roomId);
+      this.resultFeedback(result.ok, 'build');
       this.toast(result.message);
       return;
     }
@@ -1683,6 +2270,7 @@ export class InWorldControls {
     // drop's own fields as fallback).
     if (kind === 'drop' && target.id) {
       const result = engineReadDrop(this.engine, target.id, target.roomId);
+      this.resultFeedback(result.ok);
       this.toast(result.message);
       this.noteAction('read_drop', ['drop', 'lore'], ['drop']);
       this.refreshToolLabel(this.engine.getState());
@@ -1702,6 +2290,7 @@ export class InWorldControls {
       result = undefined;
     }
     if (result) {
+      this.resultFeedback(result.ok);
       this.toast(result.message);
       this.refreshToolLabel(this.engine.getState());
       return;
@@ -1749,7 +2338,7 @@ export class InWorldControls {
             ? `${room.name}${room.discovery ? ` — ${room.discovery.replace(/_/g, ' ')}` : ''}${
                 room.locked
                   ? isPermanentLock(room)
-                    ? ' · 🔒 sealed'
+                    ? ' · entrance/practice — not editable'
                     : ' · 🔒 adventurers near — editable again when they move on'
                   : ''
               }. The dungeon tastes what it holds.`
@@ -1812,7 +2401,7 @@ export class InWorldControls {
         this.speakPhrase(this.phraseIndex);
         break;
       case 'stat_screen':
-        if (!this.tablet.statModel.open) this.toggleStatScreen();
+        if (!this.ledger.statModel.open) this.toggleStatScreen();
         else this.toast(message ?? 'The ledger is already raised. Q/E pages it.');
         break;
       case 'manipulate':
@@ -1910,6 +2499,28 @@ export class InWorldControls {
   }
 
   private toolHint(tool: ToolId): string {
+    if (this.immersive()) {
+      switch (tool) {
+        case 'dig':
+          return `DIG ${this.selectedBuild.name}: point at a glowing green ghost, pull trigger. Flick dominant stick up/down = room type.`;
+        case 'trap':
+          return 'TRAP: point at a room floor, pull trigger. Flick dominant stick up/down = place/remove.';
+        case 'spawn':
+          return `SPAWN ${this.selectedMonster.name}: point at a room, pull trigger. Flick dominant stick up/down = species.`;
+        case 'reshape':
+          return `RESHAPE into ${this.selectedBuild.name}: point at an editable room, pull trigger.`;
+        case 'combine':
+          return 'COMBINE: hold off-hand grip, wheel ELEMENTS page picks elements; point at a room + trigger fires.';
+        case 'speak':
+          return `SPEAK ${PHRASES[this.phraseIndex].label}: point at adventurers/room, pull trigger. Wheel PHRASES for more.`;
+        case 'voice':
+          return 'VOICE: point + trigger starts/stops listening (if this browser supports it).';
+        case 'promote':
+          return 'PROMOTE: point at a monster or its room, pull trigger.';
+        default:
+          return '';
+      }
+    }
     const key = toolBinding(tool).display;
     switch (tool) {
       case 'dig':
@@ -2033,7 +2644,7 @@ export class InWorldControls {
     return coreRoomOf(state.rooms, state.coreRoomId)?.id ?? CORE_ROOM_ID;
   }
 
-  private fireCombine(roomId?: string): void {
+  private fireCombine(roomId?: string): boolean {
     const state = this.engine.getState();
     const discovered = discoveredElementsOf(state);
     // Never send undiscovered elements, even from a stale suggestion.
@@ -2044,8 +2655,9 @@ export class InWorldControls {
           ? 'COMBINE: no elements discovered yet — nothing to combine.'
           : 'COMBINE: Enter adds the highlighted element first (Q/E chooses).',
       );
+      this.resultFeedback(false);
       this.refreshToolLabel(state);
-      return;
+      return false;
     }
     const elements = [...this.selectedElements];
     const result = this.engine.combine(elements, roomId ?? this.targetRoomId(state));
@@ -2059,10 +2671,12 @@ export class InWorldControls {
       this.noteAction('combine', tags, elements);
       this.selectedElements = [];
     }
+    this.resultFeedback(result.ok, 'combo');
     this.toast(
       result.ok && result.result ? `${result.result.name}! ${result.message}` : result.message,
     );
     this.refreshToolLabel(this.engine.getState());
+    return result.ok;
   }
 
   /** F key: fire/toggle whatever the current tool does. */
@@ -2110,7 +2724,7 @@ export class InWorldControls {
         break;
       case 'dig': {
         const ghost = this.hoveredGhostKey ? this.ghosts.get(this.hoveredGhostKey) : undefined;
-        if (ghost) this.digAt(ghost.x, ghost.z, ghost.floor);
+        if (ghost) this.digAt(ghost.x, ghost.z, ghost.floor, ghost.reroll);
         else this.toast(this.toolHint('dig'));
         break;
       }
@@ -2258,6 +2872,7 @@ export class InWorldControls {
           depthWrite: false,
         });
         material.userData.owned = true;
+        group.visible = !this.bodyMode;
         const entity = this.makeClickable(
           group,
           () => {
@@ -2266,6 +2881,30 @@ export class InWorldControls {
           },
           (hovered) => {
             if (hovered) this.lastRoomId = room.id;
+          },
+          {
+            hoverLabel: () => {
+              const current = this.plates.get(room.id)?.room ?? room;
+              const editable = engineRoomEditable(this.engine, current.id);
+              return roomHoverLabel(
+                this.tool,
+                {
+                  roomName: current.name,
+                  kind: current.kind,
+                  editable: editable.editable,
+                  lockReason: editable.reason ?? current.lockReason,
+                  excavating: current.status === 'excavating',
+                },
+                this.immersive(),
+              );
+            },
+            hoverPos: () => {
+              const current = this.plates.get(room.id);
+              const pos = current?.group.position;
+              return pos
+                ? { x: pos.x, y: pos.y + 2.15, z: pos.z }
+                : { x: room.x * CELL_SIZE, y: 2.15, z: room.z * CELL_SIZE };
+            },
           },
         );
         plate = { entity, group, material, room, flashUntil: -1, signature: '' };
@@ -2314,6 +2953,7 @@ export class InWorldControls {
     this.cue();
     this.lastRoomId = room.id;
     if (room.status === 'excavating') {
+      this.resultFeedback(false);
       this.toast(
         `Still excavating ${room.name} — ${Math.ceil(room.buildRemaining)}s of digging left.`,
       );
@@ -2329,12 +2969,13 @@ export class InWorldControls {
       if (blocked) {
         const plate = this.plates.get(room.id);
         if (plate) plate.flashUntil = this.elapsed + 0.7;
+        this.resultFeedback(false);
         this.toast(
           editable.reason ||
-            (room.lockReason ??
-              (isPermanentLock(room)
-                ? `🔒 ${room.name} is sealed and can never be edited.`
-                : `🔒 Adventurers near ${room.name} — edit it again once they move deeper or leave.`)),
+            room.lockReason ||
+            (isPermanentLock(room)
+              ? `${room.name} is not editable — dig from a glowing ghost cell instead.`
+              : `🔒 Adventurers near ${room.name} — edit deeper rooms, or wait until they move on.`),
         );
         return;
       }
@@ -2345,9 +2986,16 @@ export class InWorldControls {
       return;
     }
     switch (this.tool) {
-      case 'dig':
-        this.manipulateClick('room', { roomId: room.id });
+      case 'dig': {
+        const green = [...this.ghosts.values()].find((ghost) => ghost.ok);
+        this.resultFeedback(Boolean(green));
+        this.toast(
+          green
+            ? `${room.name} is built — dig outward from a glowing green ghost cell (point + trigger).`
+            : `${room.name} is built, but no ghost is diggable yet — wait for mana, or flick the dominant stick up/down for a cheaper room.`,
+        );
         break;
+      }
       case 'trap': {
         const result =
           this.trapMode === 'add'
@@ -2361,6 +3009,7 @@ export class InWorldControls {
             [room.kind],
           );
         }
+        this.resultFeedback(result.ok, 'build');
         this.toast(result.message);
         break;
       }
@@ -2368,6 +3017,7 @@ export class InWorldControls {
         const result = this.engine.spawnMonster(this.selectedMonster.species, room.id);
         if (result.ok)
           this.noteAction('spawn', ['spawn', this.selectedMonster.species], [room.kind]);
+        this.resultFeedback(result.ok, 'spawn');
         this.toast(result.message);
         break;
       }
@@ -2375,6 +3025,7 @@ export class InWorldControls {
         const result = this.engine.repurposeRoom(room.id, this.selectedBuild.id);
         if (result.ok)
           this.noteAction('reshape', ['reshape', this.selectedBuild.kind], [room.kind]);
+        this.resultFeedback(result.ok, 'build');
         this.toast(result.message);
         break;
       }
@@ -2393,19 +3044,28 @@ export class InWorldControls {
 
   /**
    * Ghost dig cells on the FOCUS floor only ([ ] shifts it). Each
-   * ghost previews the exact multi-cell footprint from
-   * footprintFor/canBuildAt for the current reroll seed (R re-rolls),
-   * with area-scaled costs in the hover label.
+   * ghost auto-searches reroll seeds until its footprint is diggable
+   * (chooseGhostReroll), so a fresh dungeon shows green ghosts at
+   * first sight instead of all-red footprints behind walls. The
+   * displayed footprint/cost is exactly what digging charges.
    */
   private syncGhosts(state: GameState): void {
     const baseFloor = baseFloorOf(state.rooms);
     const floor = this.viewFloor;
-    const opts = { floor, reroll: this.rerollSeed };
     const candidates = engineCandidates(this.engine, floor);
     const seen = new Set<string>();
     for (const candidate of candidates) {
       const key = `${floor}:${candidate.x},${candidate.z}`;
       seen.add(key);
+      const reroll = chooseGhostReroll(
+        (seed) =>
+          engineCanBuild(this.engine, this.selectedBuild.id, candidate.x, candidate.z, {
+            floor,
+            reroll: seed,
+          }).ok,
+        this.rerollSeed,
+      );
+      const opts = { floor, reroll };
       const check = engineCanBuild(
         this.engine,
         this.selectedBuild.id,
@@ -2421,7 +3081,7 @@ export class InWorldControls {
         opts,
         check,
       );
-      const footprintKey = `${footprint.cells.map((c) => `${c.x},${c.z}`).join(';')}|${check.ok ? 1 : 0}`;
+      const footprintKey = `${this.selectedBuild.id}|${reroll}|${footprint.cells.map((c) => `${c.x},${c.z}`).join(';')}|${check.ok ? 1 : 0}|${footprint.manaCost ?? ''}|${footprint.dpCost ?? ''}`;
       let ghost = this.ghosts.get(key);
       if (!ghost) {
         const group = new Group();
@@ -2430,35 +3090,42 @@ export class InWorldControls {
           floorYOffset(floor, baseFloor),
           candidate.z * CELL_SIZE,
         );
+        group.visible = !this.bodyMode;
         const material = new MeshBasicMaterial({
           color: '#57d977',
           transparent: true,
-          opacity: 0.15,
+          opacity: 0.46,
           depthWrite: false,
+          depthTest: false,
         });
         material.userData.owned = true;
         const cellsGroup = new Group();
         group.add(cellsGroup);
-        const crystal = voxelCone(
-          colorMaterial(HINT_COLORS[candidate.hint.kind], { basic: true }),
-          0.33,
-          0.93,
-          0,
-          2.35,
-          0,
-        );
+        const crystalMat = new MeshBasicMaterial({
+          color: HINT_COLORS[candidate.hint.kind],
+          transparent: true,
+          opacity: 0.95,
+          depthTest: false,
+        });
+        crystalMat.userData.owned = true;
+        const crystal = voxelCone(crystalMat, 0.33, 0.93, 0, 2.35, 0);
         crystal.rotation.x = Math.PI; // point down at the dig site
+        crystal.renderOrder = 9;
         group.add(crystal);
         const label = makeTextSprite('', {
-          lineHeight: 0.24,
-          maxWorldWidth: 3.4,
+          lineHeight: 0.16,
+          maxWorldWidth: 2.4,
+          depthTest: false,
           borderColor: HINT_COLORS[candidate.hint.kind],
         });
-        label.sprite.position.set(0, 3.5, 0);
+        label.sprite.position.set(0, 2.95, 0);
         group.add(label.sprite);
         const entity = this.makeClickable(
           group,
-          () => this.digAt(candidate.x, candidate.z, floor),
+          () => {
+            const current = this.ghosts.get(key);
+            this.digAt(candidate.x, candidate.z, floor, current?.reroll ?? this.rerollSeed);
+          },
           (hovered) => {
             if (hovered) this.hoveredGhostKey = key;
             else if (this.hoveredGhostKey === key) this.hoveredGhostKey = null;
@@ -2467,6 +3134,29 @@ export class InWorldControls {
               current.hovered = hovered;
               this.refreshGhostLabel(current);
             }
+          },
+          {
+            hoverLabel: () => {
+              const current = this.ghosts.get(key);
+              if (!current) return null;
+              return ghostHoverLabel({
+                buildName: this.selectedBuild.name,
+                manaCost: current.manaCost ?? this.selectedBuild.manaCost,
+                dpCost: current.dpCost ?? this.selectedBuild.dpCost,
+                cellCount: current.cellCount,
+                ok: current.ok,
+                message: current.message,
+                hintLabel: current.hint.label,
+                immersive: this.immersive(),
+              });
+            },
+            hoverPos: () => {
+              const current = this.ghosts.get(key);
+              const pos = current?.group.position;
+              return pos
+                ? { x: pos.x, y: pos.y + 3.45, z: pos.z }
+                : { x: candidate.x * CELL_SIZE, y: 3.45, z: candidate.z * CELL_SIZE };
+            },
           },
         );
         ghost = {
@@ -2486,9 +3176,12 @@ export class InWorldControls {
           cellsGroup,
           footprintKey: '',
           cellCount: 1,
+          reroll,
         };
         this.ghosts.set(key, ghost);
       }
+      ghost.reroll = reroll;
+      ghost.group.visible = !this.bodyMode;
       ghost.hint = candidate.hint;
       ghost.ok = check.ok;
       ghost.message = check.message;
@@ -2533,27 +3226,28 @@ export class InWorldControls {
   private refreshGhostLabel(ghost: GhostVisual): void {
     const pips = Math.round(Math.min(1, Math.max(0, ghost.hint.strength)) * 3);
     const pipText = '●'.repeat(pips) + '○'.repeat(3 - pips);
-    if (ghost.hovered) {
-      const build = this.selectedBuild;
-      const mana = ghost.manaCost ?? build.manaCost;
-      const dp = ghost.dpCost ?? build.dpCost;
-      ghost.label.setText(
-        `${build.name} · ${mana}M ${dp}DP · ${ghost.cellCount} cells${ghost.shapeId ? ` · ${ghost.shapeId}` : ''}\n${ghost.hint.label} ${pipText} · floor ${ghost.floor}\n${
-          ghost.ok ? 'Click to excavate · R re-rolls shape' : truncateText(ghost.message, 64)
-        }`,
-      );
-    } else {
-      ghost.label.setText(`${ghost.hint.label} ${pipText}`);
-    }
+    ghost.label.setText(
+      `${ghostIdleLabel({
+        hintLabel: ghost.hint.label,
+        ok: ghost.ok,
+        manaCost: ghost.manaCost ?? this.selectedBuild.manaCost,
+      })} ${pipText}`,
+    );
   }
 
-  private digAt(x: number, z: number, floor: number = this.viewFloor): void {
-    this.cue();
+  private digAt(
+    x: number,
+    z: number,
+    floor: number = this.viewFloor,
+    reroll: number = this.rerollSeed,
+  ): void {
     const result = engineBuild(this.engine, this.selectedBuild.id, x, z, {
       floor,
-      reroll: this.rerollSeed,
+      reroll,
     });
+    this.resultFeedback(result.ok, 'build');
     if (result.ok) {
+      this.promptFlags.dug = true;
       if (result.roomId) this.lastRoomId = result.roomId;
       this.markTutorialStation('dig');
       this.noteAction('dig', ['dig', this.selectedBuild.kind, 'loose_rocks'], ['loose_rocks']);
@@ -2601,12 +3295,15 @@ export class InWorldControls {
           const names = ids
             .map((id) => COMBINE_ELEMENTS.find((e) => e.id === id)?.name ?? id)
             .join(' + ');
-          this.toast(`The dungeon dreams of ${names}… COMBINE (5, then F), if you agree.`);
+          this.toast(
+            this.immersive()
+              ? `The dungeon dreams of ${names}… COMBINE tool, point + trigger, if you agree.`
+              : `The dungeon dreams of ${names}… COMBINE (5, then F), if you agree.`,
+          );
         }
       }
     }
 
-    if (!this.tablet.toolLabel) return;
     const toolName = TOOL_NAMES[this.tool];
     const key = toolBinding(this.tool).display;
     const build = this.selectedBuild;
@@ -2685,28 +3382,38 @@ export class InWorldControls {
         break;
       }
     }
+    this.wristSelection = selection;
+    if (!this.ledger.toolLabel) return;
     const resonance = state.resonance;
-    const awake = VERB_DEFS.filter((d) => resonance.unlockedVerbs.includes(d.id)).map(
-      (d) => `${d.display} ${d.name.toLowerCase()}`,
+    const awake = VERB_DEFS.filter((d) => resonance.unlockedVerbs.includes(d.id)).map((d) =>
+      d.name.toLowerCase(),
     );
     const glow = emissionWord(emissionFactor(state.manaEmission, state.mana));
     const paused = state.paused ? ' · ⏸ PAUSED' : '';
     const level = dungeonLevelOf(state);
     const gate = bossGateOf(state);
-    const floorLine =
-      `Floor ${this.viewFloor} ([ ] shift · M ${this.overviewOn ? 'return' : 'whole dungeon'} · R shape)` +
-      ` · ⬆ LV ${level}` +
-      (gate.required
-        ? ` · 👑 B boss room for floor ${gate.nextFloor}`
-        : gate.bossRoomId
-          ? ' · 👑 N stair down'
-          : '');
-    this.tablet.toolLabel.setText(
-      `[${key}] ${toolName} · ${selection}${paused}\n${hint}\nCore ${glow}` +
-        (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : '') +
-        `\n${floorLine}` +
-        '\nTab/G stat screen · click anything to manipulate it',
-    );
+    const gateText = gate.required
+      ? ` · 👑 boss room for floor ${gate.nextFloor + 1}`
+      : gate.bossRoomId
+        ? ' · 👑 stair down ready'
+        : '';
+    if (this.immersive()) {
+      const vrHint =
+        this.tool === 'dig'
+          ? 'Point at green ghost · trigger digs · stick ↑↓ room'
+          : this.tool === 'combine'
+            ? 'Hold off-hand grip · ELEMENTS page · trigger fires'
+            : 'Point + trigger · dominant stick ↔ tool · ↑↓ selection';
+      this.ledger.toolLabel.setText(
+        `${toolName} · ${selection}${paused}\n${vrHint}\nCore ${glow} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
+          (awake.length > 0 ? ` · verbs: ${awake.join(', ')}` : ''),
+      );
+    } else {
+      this.ledger.toolLabel.setText(
+        `[${key}] ${toolName} · ${selection}${paused}\n${hint}\nCore ${glow} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
+          (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : ''),
+      );
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -2796,11 +3503,12 @@ export class InWorldControls {
       case 'designate-boss':
         this.designateBoss();
         break;
-      case 'save-game':
+      case 'save-game': {
         this.cue();
-        this.opts.onSaveRequest?.();
-        this.toast('The dungeon remembers. (Saved)');
+        const message = this.opts.onSaveRequest?.();
+        this.toast(message || 'The dungeon remembers. (Saved)');
         break;
+      }
       case 'comfort':
         this.cue();
         this.cycleComfort();
@@ -2871,18 +3579,18 @@ export class InWorldControls {
         break;
       case 'cycle-prev':
         this.cue();
-        if (this.tablet.statModel.open) {
-          this.tablet.statModel.turnPage(-1);
-          this.tablet.drawStatPanel();
+        if (this.ledger.statModel.open) {
+          this.ledger.statModel.turnPage(-1);
+          this.ledger.drawStatPanel();
         } else {
           this.cycleSelection(-1);
         }
         break;
       case 'cycle-next':
         this.cue();
-        if (this.tablet.statModel.open) {
-          this.tablet.statModel.turnPage(1);
-          this.tablet.drawStatPanel();
+        if (this.ledger.statModel.open) {
+          this.ledger.statModel.turnPage(1);
+          this.ledger.drawStatPanel();
         } else {
           this.cycleSelection(1);
         }
@@ -2909,7 +3617,7 @@ export class InWorldControls {
       }
       case 'cancel':
         this.cue();
-        if (this.tablet.statModel.open) this.toggleStatScreen();
+        if (this.ledger.statModel.open) this.toggleStatScreen();
         else if (this.voice?.isListening) this.toggleVoice();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];

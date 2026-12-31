@@ -66,6 +66,8 @@ import {
   type AdventurerClassId,
   type AdventurerInput,
   adventurerStats,
+  BODY_TELEPORT_COOLDOWN_SECONDS,
+  BODY_TELEPORT_MAX_GRID,
   emptyAdventurerMeta,
   recordAdventurerDeath,
   recordAdventurerVictory,
@@ -1101,6 +1103,48 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       log(state, message, 'combat');
       refreshRoomLocks();
     }
+  }
+
+  /**
+   * Validate + apply an arc-teleport landing for a body (solo
+   * adventurer, guest, possessed boss). Rules: finite target, same
+   * floor (stairs change floors), within blink range, landing inside
+   * a ready non-tutorial room that is the current room or graph-
+   * adjacent to it (doors matter; walls are not skipped), and inside
+   * the boss room while possessed. Returns an error message or null.
+   */
+  function bodyTeleportError(
+    pos: { x: number; z: number },
+    floor: number,
+    roomId: string | null,
+    target: { x: number; z: number; floor: number },
+    stayInRoomId?: string | null,
+  ): string | null {
+    if (
+      !Number.isFinite(target.x) ||
+      !Number.isFinite(target.z) ||
+      !Number.isFinite(target.floor)
+    ) {
+      return 'The arc fizzles — no landing there.';
+    }
+    if (Math.round(target.floor) !== floor) return 'Take the stairs to change floors.';
+    if (Math.hypot(target.x - pos.x, target.z - pos.z) > BODY_TELEPORT_MAX_GRID) {
+      return 'Too far to blink — aim closer.';
+    }
+    const room = roomAtPos(target, floor);
+    if (!room) return 'No floor there — aim into a room.';
+    if (stayInRoomId && room.id !== stayInRoomId) {
+      return 'Sealed — the boss stays in its room until the fight ends.';
+    }
+    if (roomId && room.id !== roomId) {
+      const current = roomById(roomId);
+      const adjacent = current ? adjacentReadyRooms(current).some((r) => r.id === room.id) : false;
+      if (!adjacent) return 'Doors still matter — blink into this room or the next.';
+      if (state.resonance.gatekeeper.mode === 'locked' && room.kind === 'entrance') {
+        return 'The entrance gate is locked shut.';
+      }
+    }
+    return null;
   }
 
   /**
@@ -2897,6 +2941,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const floor = opts?.floor ?? 0;
     const hint = hintForCell(state.seed, x, z, currentDelvingBias(), floor);
     if (state.gameOver) return { error: 'The game is over.', hint, floor };
+    if (state.paused) {
+      return {
+        error:
+          'Time is held (paused) — resume first (Space, or double-click the VR thumbstick), then dig. No mana spent.',
+        hint,
+        floor,
+      };
+    }
     const option = BUILD_OPTIONS.find((o) => o.id === optionId);
     if (!option) return { error: `Unknown build option: ${optionId}.`, hint, floor };
     if (!Number.isInteger(x) || !Number.isInteger(z)) {
@@ -5678,7 +5730,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         roomId: room.id,
       };
       // Level-scaled combine price (displayed element costs scale the
-      // same way in stat screen / tablet).
+      // same way in stat screen / tool label).
       Object.assign(result, levelScaledCosts(result, state.dungeonLevel));
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
         return fail(
@@ -6747,6 +6799,26 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const dx = control.dx * GRID_PER_METRE;
       const dz = control.dz * GRID_PER_METRE;
       const room = roomById(state.possession.roomId ?? boss.homeRoomId);
+      let teleportMessage = '';
+      if (input.teleport) {
+        if (state.time < (state.possession.teleportReadyAt ?? 0)) {
+          teleportMessage = 'The boss is still reforming from the last blink.';
+        } else {
+          const error = bodyTeleportError(
+            boss.pos,
+            boss.floor,
+            boss.roomId,
+            input.teleport,
+            room?.id,
+          );
+          if (error) teleportMessage = error;
+          else {
+            boss.pos = { x: input.teleport.x, z: input.teleport.z };
+            state.possession.teleportReadyAt = state.time + BODY_TELEPORT_COOLDOWN_SECONDS;
+            teleportMessage = `${boss.name} blinks across the sealed room.`;
+          }
+        }
+      }
       if (room && (dx !== 0 || dz !== 0)) {
         const candidate = { x: boss.pos.x + dx, z: boss.pos.z + dz };
         const entered = roomAtPos(candidate, boss.floor);
@@ -6754,7 +6826,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         if (entered?.id === room.id) boss.pos = candidate;
         if (control.facing !== null) boss.heading = Math.atan2(-control.vx, -control.vz);
       }
-      let message = '';
+      let message = teleportMessage;
       const locked = aliveIntruders().filter(
         (i) => state.possession.lockedIntruderIds.includes(i.id) && !sparedByMercy(i),
       );
@@ -6906,6 +6978,21 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (!adv.alive) return fail(`${adv.name} is dead; a successor is already walking in.`);
       const beforeRoomId = adv.roomId;
       const pos = { x: adv.x, z: adv.z };
+      let teleportMessage = '';
+      if (input.teleport) {
+        if (state.time < (run.teleportReadyAt ?? 0)) {
+          teleportMessage = 'Still reforming from the last blink.';
+        } else {
+          const error = bodyTeleportError(pos, adv.floor, adv.roomId, input.teleport);
+          if (error) teleportMessage = error;
+          else {
+            pos.x = input.teleport.x;
+            pos.z = input.teleport.z;
+            run.teleportReadyAt = state.time + BODY_TELEPORT_COOLDOWN_SECONDS;
+            teleportMessage = `${adv.name} blinks.`;
+          }
+        }
+      }
       const result = adventurerCombatStep({
         name: adv.name,
         classId: adv.classId,
@@ -6957,7 +7044,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         adv.roomId = room.id;
       }
       notify();
-      return ok(result.message || `${adv.name} moves through the dark.`);
+      return ok(result.message || teleportMessage || `${adv.name} moves through the dark.`);
     },
 
     respawnAdventurer() {
@@ -7066,6 +7153,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const body = state.intruders.find((i) => i.id === guest.intruderId);
       if (!body?.alive) return fail(`${guest.name} is down; rejoin to respawn.`);
       const beforeRoomId = body.roomId;
+      let teleportMessage = '';
+      if (input.teleport) {
+        if (state.time < (guest.teleportReadyAt ?? 0)) {
+          teleportMessage = 'Still reforming from the last blink.';
+        } else {
+          const error = bodyTeleportError(body.pos, body.floor, body.roomId, input.teleport);
+          if (error) teleportMessage = error;
+          else {
+            body.pos = { x: input.teleport.x, z: input.teleport.z };
+            guest.teleportReadyAt = state.time + BODY_TELEPORT_COOLDOWN_SECONDS;
+            teleportMessage = `${body.name} blinks.`;
+          }
+        }
+      }
       const result = adventurerCombatStep({
         name: body.name,
         classId: guest.classId,
@@ -7110,7 +7211,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         body.roomId = room.id;
       }
       notify();
-      return ok(result.message || `${body.name} moves through the dark.`);
+      return ok(result.message || teleportMessage || `${body.name} moves through the dark.`);
     },
 
     removeGuest(guestId) {

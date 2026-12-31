@@ -11,16 +11,17 @@ there it mutates into a different game based on what you focus on: trap
 architecture, spore alchemy, slaughter, deception, arcane engineering, chaos
 synthesis, or dungeon ecology.
 
-Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, locomotion
-and grabbing — targeting **Meta Quest 2** in the Quest Browser, with **IWER
+Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, and
+grabbing (stock locomotion disabled; arc teleport is ours) — targeting **Meta Quest 2** in the Quest Browser, with **IWER
 desktop emulation** so the same build plays with mouse and keyboard. There
 is no external control screen and there are no clickable tool widgets: you
 edit the dungeon from inside it — keyboard-first on desktop, full
 controller controls in VR (no keyboard needed) — and **pointing manipulates
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
-Core, the entrance, items, decorations, tutorial stations, ghost cells, and
-the rune tablet beside the Core (which lists the keyboard controls; a
-duplicate stands in the tutorial alcove). **Tab/G pulls up a read-only stat
+Core, the entrance, items, decorations, tutorial stations, and ghost
+cells. There are **no giant key-instruction placards**: desktop help
+lives in the overlay/README, VR help is small contextual prompts, a
+wrist tool chip, and hover labels that say what trigger will do. **Tab/G pulls up a read-only stat
 screen** in front of you. The dungeon is continual (real-time, not
 turn-based), has a physical entrance adventurers walk in through, locks
 rooms against editing while adventurers are at or beyond them (rooms deeper
@@ -42,8 +43,8 @@ dungeon as an adventurer**, raid a **shared/challenge dungeon** from a
 link or seed, **host friends P2P** while they raid you live, **join** a
 friend's dungeon as a guest adventurer, or **possess your boss** when a
 party reaches its room. Menus are ~0.7× their old size, a translucent
-**clear barrier** walls the edge of the world, and VR locomotion defaults
-to comfort (teleport/blink + snap turn + vignette).
+**clear barrier** walls the edge of the world, and VR locomotion is
+**arc point-and-teleport** by default (smooth sliding is opt-in comfort).
 
 ## Scale: bigger dungeon, smaller people, smaller viewpoint
 
@@ -89,11 +90,11 @@ npm run dev        # IWSDK dev server (HTTPS) + IWER emulator, opens a browser
 ```
 
 Desktop: open the printed URL. If a save exists, the dungeon waits paused
-behind a **Continue / New Dungeon** choice in the bottom bar (an autosave
-never overwrites your save before you choose). Otherwise you start inside
-the bare Core Chamber, looking at the Core, the tunnel, and the sunlit
-entrance beyond, with the carved rune tablet beside the pedestal listing
-every key and a tutorial practice alcove to learn in. The world runs
+behind a **Continue / New Dungeon** choice in the bottom bar — and a
+small in-world Continue/New panel in VR (an autosave never overwrites
+your save before you choose). Otherwise you start inside the bare Core
+Chamber, looking at the Core, the tunnel, and the sunlit entrance
+beyond, with a tutorial practice alcove to learn in. The world runs
 continually. Edit from inside, keyboard-first (full map below): `1–9` pick
 a tool, `Q`/`E` cycle its selection, click ghost cells to excavate where
 you choose, and click *anything else* to manipulate it (matrix below).
@@ -104,19 +105,56 @@ Impress, Merchant), and — once an ending is reached — Dig On / New Game+.
 
 Quest 2: open the live URL above in Quest Browser and press **Enter VR**
 (or serve the dev server on your LAN — `npm run dev` prints network URLs).
-**No keyboard needed in VR.** Flick the dominant thumbstick left/right to
-cycle tools; hold the off-hand grip (≥250ms) to summon the wrist wheel in
-front of you — point + trigger selects, flicking the stick while it is
-open changes page (tools/verbs, discovered elements, phrases, guild,
-comfort), releasing grip closes it. Grip combos: grip+B/Y designate boss
-room, grip+A/X build stair down, grip+thumbstick-click re-roll shape,
-grip+stick up/down shift focus floor. A/X pulls up the stat screen (stick
-up/down pages it while open), B/Y or thumbstick click toggles the
-overview, double-click thumbstick pauses, off-hand stick flick snap-turns
-(comfort setting), tap grip cancels. Pointing/poke still manipulates
-everything in the matrix below, and item props can be grabbed and dragged
-into the Core to absorb them. The one desktop-only path is save-file
-export/import; in VR, autosave + wheel Save cover persistence.
+
+### VR editing, step by step (no keyboard, no placards)
+
+1. You spawn **inside the Core chamber, facing the Core**, with **DIG**
+   already selected. The small chip on your dominant controller shows
+   the current tool + selection at all times.
+2. **Glowing ghost cells** show where you can dig — green means
+   diggable now, and they glow through walls so you can see them from
+   inside the room. A fresh dungeon always shows green ghosts.
+3. **Point your dominant controller** at a ghost. The hover label says
+   exactly what will happen, e.g. “Pull trigger to dig here — Corridor,
+   10 mana”. **Pull trigger** to dig. Locked rooms explain why in one
+   short line, only while you point at them.
+4. **Flick dominant stick left/right** to cycle tools (dig, trap, spawn,
+   reshape, combine, speak, voice, promote — pause is not in the cycle).
+   **Flick dominant stick up/down** to cycle the selection (room type,
+   species, element, phrase).
+5. **Hold off-hand grip** (≥250 ms) for the tool wheel; flick dominant
+   stick left/right to change page (tools, elements, phrases, guild,
+   prestige/mercy, comfort), point + trigger to select, release grip to
+   close. Selecting a tool never also fires it.
+6. Grip combos: grip+B/Y designate boss room, grip+A/X build stair down,
+   grip+thumbstick-click re-roll shape, grip+stick up/down shift focus
+   floor. **A/X** pulls up the modest stat ledger (off-hand stick
+   up/down pages it), **B/Y** toggles overview, double-click thumbstick
+   pauses, tap off-hand grip cancels. Save is on the wheel guild page;
+   mercy/prestige are on the prestige page. Pointing/poke manipulates
+   everything in the matrix below; item props can be grabbed and dragged
+   into the Core to absorb. Save-file export/import is desktop-only.
+
+### Arc point-and-teleport (primary VR locomotion)
+
+1. **Push and hold the off-hand thumbstick forward.** A parabolic arc
+   throws from your dominant controller; aim with that hand.
+2. The landing marker is **green = valid, red = invalid** (wall, void,
+   outside the barrier, locked boss room, wrong floor for a body).
+   Valid wisp surfaces: dungeon floors on any floor, boss room, stairs,
+   entrance stairs, and the village plateau.
+3. **Flick off-hand stick left/right while aiming** to rotate landing
+   facing in 15° steps (marker arrow shows it). When not aiming,
+   off-hand stick sideways flicks snap-turn.
+4. **Release the stick to centre to blink** (short fade; reduced
+   flashing cuts instantly). Pull the stick fully back, or press B/Y,
+   to cancel. Trigger/grip do nothing to editing while aiming.
+5. Overview mode is unaffected: arc is disabled there, B/Y returns.
+   Smooth locomotion is an opt-in comfort setting only — in smooth
+   mode the off-hand stick slides the wisp instead of aiming the arc.
+6. **Adventurer / guest / possessed-boss VR uses the same gesture.**
+   Bodies blink only within engine rules: same floor, short range,
+   current or next room; the possessed boss stays sealed in its room.
 
 Production build / checks:
 
@@ -142,9 +180,9 @@ already covers elsewhere.
 
 ## Controls (keyboard-first)
 
-The carved rune tablet beside the Core lists exactly these bindings — both
-are generated from `KEYMAP` in `src/scene/keymap.ts`, the single source of
-truth. Pointing (mouse ray, VR controller ray, or poke) manipulates
+Desktop help (overlay + this README) is generated from `KEYMAP` in
+`src/scene/keymap.ts`, the single source of truth. No in-world placard
+lists keys; VR uses contextual prompts instead. Pointing (mouse ray, VR controller ray, or poke) manipulates
 whatever it lands on; the current tool modifies the click where sensible,
 and a plain click always does something meaningful.
 
@@ -166,7 +204,7 @@ and a plain click always does something meaningful.
 | `Backspace` | Remove the last pending combo element |
 | `Esc` | Clear the pending combo / stop voice |
 | Click | Point + click: manipulate anything (matrix below) |
-| `Tab` / `G` | Pull up / put away the read-only stat screen (`Q`/`E` pages it while open, `Esc` closes; or click the tablet; in VR also A/X buttons, click panel to close) |
+| `Tab` / `G` | Pull up / put away the read-only stat screen (`Q`/`E` pages it while open, `Esc` closes; in VR A/X buttons, click panel to close) |
 | `WASD` / Arrows | Pan the desktop viewpoint (`Shift+WASD` pans faster) |
 | Wheel | Zoom the desktop viewpoint |
 | `C` (hold) | Crouch — the dungeon notices stillness |
@@ -176,7 +214,7 @@ and a plain click always does something meaningful.
 | `Shift+3` | Vertical Awareness — targets the last pointed room, else the Core chamber |
 | `Shift+4` | Kinetic Shockwave — targets the last pointed room, else the Core chamber |
 | `Shift+5` | Rock Kinship — the loose rocks answer |
-| `M` | Zoom out to the whole-dungeon overview / return (VR: B/Y or thumbstick click). Attackers glow red-orange, defenders teal, Core gold, entrance cyan — all visible through walls; clicking still manipulates and digs; wheel dollies |
+| `M` | Zoom out to the whole-dungeon overview / return (VR: B/Y). Attackers glow red-orange, defenders teal, Core gold, entrance cyan — all visible through walls; clicking still manipulates and digs; wheel dollies |
 | `R` | Re-roll the ghost room's random shape |
 | `[` / `PgUp`, `]` / `PgDn` | Shift focus floor up/down (ghosts and digging target the focus floor) |
 | `B` | Designate the pointed room as the boss room (needed before descending) |
@@ -218,7 +256,6 @@ the wheel.
 | Plot drop (letter/badge) | Read + collect it into the lore | — |
 | Decoration (pillar/banner corner) | Touch it — resonance notices | — |
 | Ghost cell | Dig the selected room there | — |
-| Rune tablet | Pull up the stat screen | — |
 | Tutorial station | Practice that station | — |
 | Stat panel | Put it away | — |
 
@@ -228,7 +265,8 @@ itself is the feedback, and the lock lifts as they retreat or leave.
 
 ### Stat screen (read-only)
 
-`Tab`/`G`, clicking the tablet, or VR A/X pulls a diegetic ledger up in
+`Tab`/`G` or VR A/X pulls a modest diegetic ledger (0.78×0.98 m at
+1.15 m) up in
 front of you; it follows smoothly and the dungeon keeps running behind it.
 It shows the engine's `buildStatScreen(state)` sections — **Combinations**
 (discovered elements, known recipes, undiscovered count), **Names**
@@ -247,7 +285,7 @@ epithets in casual adventurer voice), **Nemesis** (your returning
 rival), and **Terrain** (active fire/water/ice/lava cells). Monster lines
 carry level, evolution title, and hunger; adventurer lines carry party
 role. There are **no action buttons**:
-`Q`/`E` pages (VR: stick up/down), `Tab`/`G`/`Esc`/clicking the panel
+`Q`/`E` pages (VR: off-hand stick up/down), `Tab`/`G`/`Esc`/clicking the panel
 closes it, and all actions stay in the dungeon, by clicking things or
 using the wheel/keys. Opening it checks off the tutorial's stat-screen
 station.
@@ -255,8 +293,8 @@ station.
 ## Modes: village, wisp, adventurer, multiplayer, possession
 
 Press `U` (or the small **Modes** button) for the mode menu. It is
-deliberately compact, like the shrunken stat screen, wrist wheel, rune
-tablet, and bottom bar (~0.7×).
+deliberately compact, like the modest stat ledger, wrist wheel, and
+bottom bar (~0.7×).
 
 ### The surface village + seasons
 
@@ -285,10 +323,8 @@ interact with most, with matching colours and trail; evolution stages
 shards. On desktop it hovers at your cursor/focus point; in VR at your
 head/controller; guests see the host's wisp in multiplayer snapshots.
 
-> **VR entry assumption:** Joseph's direction "when dungeon player enters
-> VR mode they should…" arrived truncated. Implemented assumption:
-> **spawn as a wisp at the Core, with smaller menus and comfort
-> locomotion by default** (teleport/blink + snap turn + vignette).
+> **VR entry:** spawn as the wisp inside the Core chamber, facing the
+> Core, DIG selected, arc teleport ready.
 
 ### Adventurer solo / raid shared / challenge
 
@@ -374,7 +410,7 @@ keep the Quest budget; hit volumes and threat bands are unchanged. All
 menus are ~0.7×. A translucent **clear barrier** walls the map edge
 (dungeon + village + overview) and every locomotion path — desktop pan,
 VR teleport/smooth, adventurer/boss/guest movement — is clamped inside
-it. VR defaults to **teleport/blink + snap turn + vignette**; smooth
+it. VR defaults to **arc point-and-teleport + snap turn + vignette**; smooth
 sliding and **seated height** are opt-in comfort settings (`O` cycle or
 wrist-wheel comfort page, persisted).
 
@@ -383,13 +419,13 @@ wrist-wheel comfort page, persisted).
 
 - **Tutorial alcove**: a warm, bannered practice room with six labelled
   stations — **dig, absorb, trap, speak, stat screen, manipulate** — each
-  with a check-off mark as you learn it, plus a duplicate rune tablet.
+  with a check-off mark as you learn it, with small station labels only — no placards.
   Click a station to practice it; leave anytime, come back anytime. Doing
   the real thing out in the dungeon (digging a ghost, placing a trap,
   whispering, opening the ledger, clicking anything) also checks stations
   off.
 - **The Core moves to the back**: whenever a new room is built, the Core
-  (pedestal, glow, tablet, labels, motes, item arc, stat-screen anchor)
+  (pedestal, glow, labels, motes, item arc, stat-screen anchor)
   migrates to the deepest room with a rumble, an arcing trail, and a
   whisper. Desktop viewpoint recentres gently; in VR you stay where you
   are and the Core comes to its new home. Adventurers must now walk the
@@ -437,7 +473,7 @@ wrist-wheel comfort page, persisted).
   `ceil(base × (1 + 0.08 × (dungeon level − 1)))` mana and
   `ceil(base × (1 + 0.04 × (level − 1)))` DP. Level 1 is exactly catalog
   price (first corridor still 10 mana from the 12-mana bare start);
-  level 5 mana is ×1.32, level 10 ×1.72. Ghost preview, tablet, tool
+  level 5 mana is ×1.32, level 10 ×1.72. Ghost preview, tool
   label, and stat screen all show the scaled price you will be charged.
   Banked mana also buys repeatable **prestige** (`,`/`.` select, `;`
   buys, `Shift+;` cycles the Emission Lens; VR prestige wheel page):
@@ -520,7 +556,7 @@ wrist-wheel comfort page, persisted).
   fresh landing below, where delving begins again and the Core migrates
   to the new back of the dungeon. Parties must fight through the boss to
   descend; a slain boss reforms after a minute at a mana/DP price.
-- **Zoom out**: `M` (VR: B/Y or thumbstick click) glides you up to see
+- **Zoom out**: `M` (VR: B/Y) glides you up to see
   the whole dungeon at once, floors stacked below, ceilings clipped,
   attackers lit red-orange and defenders teal through the walls, Core
   gold, entrance cyan. Clicking still manipulates and digs from up there;
@@ -635,7 +671,7 @@ wrist-wheel comfort page, persisted).
   wind by room theme; arrival horns, boss/inspector/event/level-up/save
   stingers from deterministic motifs. Starts only after a user gesture,
   node-capped, mute/volume respected.
-- **Comfort**: teleport/blink locomotion by default (smooth sliding
+- **Comfort**: arc point-and-teleport by default (smooth sliding
   opt-in), snap turn (0/15/30/45°), movement vignette, seated height
   toggle, standing height offset (±0.5m), label size (0.5–2×),
   left-handed controller swap, reduced flashing, master volume/mute.
@@ -688,7 +724,7 @@ The LLM never mutates game state directly.
 - **Session + modes** (`src/scene/session.ts`, `src/scene/modes.ts`,
   `src/ui/modeOverlay.ts`): play-mode state machine, body cameras/input
   (desktop/mobile/VR), boss possession prompt, push-to-talk voice
-  (`src/scene/voice.ts`), share-hash routing, comfort-locomotion
+  (`src/scene/voice.ts`), share-hash routing, arc-teleport
   enforcement, and barrier clamping. Multiplayer is `src/net/peer.ts`
   (WebRTC data channels, STUN only, no TURN) + `src/net/protocol.ts`
   (validated messages, snapshot diffing, guest-input gate); the guest
@@ -710,7 +746,7 @@ The LLM never mutates game state directly.
 - **In-dungeon UI** (`src/scene/inWorldControls.ts`, `src/scene/keymap.ts`,
   `src/scene/manipulation.ts`, `src/scene/statScreen.ts`,
   `src/scene/labels.ts`): keyboard-first controls from a single `KEYMAP`
-  source of truth (including Tab/G stat screen), carved rune tablet beside
+  source of truth (including Tab/G stat screen), no in-world placard,
   the Core (duplicated in the tutorial alcove, both clickable), ghost
   excavation cells with delving hints, invisible generous click proxies
   for every entity class, a read-only pull-up stat panel rendering the
@@ -770,11 +806,11 @@ The LLM never mutates game state directly.
 
 - Verified on desktop (typecheck, the vitest suite in `tests/`, production
   build, preview server, scene-document validation). **Not yet verified on physical Quest 2 hardware** — frame
-  rate, controller feel, tablet/label readability, and head-pose resonance
+  rate, controller feel, label readability, and head-pose resonance
   sampling (real crouch/jump/gaze) need an on-headset pass. Desktop
   resonance gaze is a mouse-position proxy.
-- **VR controls are implemented but not yet verified on physical Quest
-  hardware**: thumbstick flick tool cycling, grip-hold wrist wheel, grip
+- **VR controls need a fresh physical Quest retest after the editing/
+  placard/arc fix**: ghost visibility, hover labels, wrist chip, wheel, grip
   combos, stat-screen stick paging, snap turn, and the comfort vignette
   are unit-tested as a pure input state machine and wired defensively,
   but wheel reach/readability, grip-combo feel, and A/X/B/Y/thumbstick

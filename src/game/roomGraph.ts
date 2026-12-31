@@ -103,17 +103,28 @@ export function createRoomGraph(getState: () => GameState) {
   }
 
   /**
+   * Intruders who lock editing: hostile parties, the inspector,
+   * enforcement, guests, and the nemesis. Harmless visitors
+   * (tourists/pilgrims, isVisitor) never lock rooms — they are
+   * guests of the legal dungeon, and counting them sealed the whole
+   * dungeon during tours (Joseph's VR playtest). Village NPCs are
+   * scene dressing, never intruders, so they cannot lock either.
+   */
+  const lockIntruders = () => aliveIntruders().filter((i) => !i.isVisitor);
+
+  /**
    * Deepest adventurer currently inside, by room depth. Inspector
    * and enforcement count as adventurers for edit-locking: while
    * Maud Vellum or Brandt's team stand in your halls, you may only
-   * reshape what lies deeper than them. Null when nobody is inside.
+   * reshape what lies deeper than them. Visitors do not count.
+   * Null when nobody hostile is inside.
    */
   function deepestAdventurer(
     precomputedDepths?: Map<string, number>,
   ): { intruder: Intruder; depth: number } | null {
     const depths = precomputedDepths ?? roomDepths();
     let best: { intruder: Intruder; depth: number } | null = null;
-    for (const intruder of aliveIntruders()) {
+    for (const intruder of lockIntruders()) {
       const depth = depths.get(intruder.roomId) ?? 0;
       if (!best || depth > best.depth) best = { intruder, depth };
     }
@@ -154,7 +165,7 @@ export function createRoomGraph(getState: () => GameState) {
         reason: `${room.name} is still being excavated (${Math.ceil(room.buildRemaining)}s left).`,
       };
     }
-    const occupants = aliveIntruders().filter((i) => i.roomId === room.id);
+    const occupants = lockIntruders().filter((i) => i.roomId === room.id);
     if (occupants.length > 0) {
       return {
         editable: false,

@@ -1,13 +1,16 @@
 /**
  * Dungeon Core — entry point.
  *
- * Creates the IWSDK World (WebXR + IWER desktop emulation + locomotion +
- * grabbing), the deterministic real-time game engine, the procedural voxel
- * dungeon scene, and the in-dungeon controls. Editing happens inside the
- * dungeon: keyboard-first on desktop (KEYMAP, carved on the rune tablet),
- * full controller controls in VR (thumbstick flick cycles tools, hold
- * off-hand grip for the wrist wheel — tools/verbs/elements/phrases/
- * guild/comfort), and pointing manipulates anything it lands on.
+ * Creates the IWSDK World (WebXR + IWER desktop emulation; stock
+ * locomotion disabled, grabbing kept), the deterministic real-time
+ * game engine, the procedural voxel dungeon scene, and the in-dungeon
+ * controls. No giant placards: desktop help lives in the overlay /
+ * README, VR help is small contextual prompts + wrist chip. Editing
+ * happens inside the dungeon: DIG ghosts glow through walls, hover
+ * labels say what trigger will do, dominant stick flicks cycle tools
+ * and selection, hold off-hand grip for the wheel, and arc
+ * point-and-teleport (off-hand stick forward, release to blink) is
+ * the primary way to move.
  *
  * Persistence (save.ts): settings + legacy load immediately; a saved
  * dungeon waits paused behind a Continue / New Dungeon choice so an
@@ -27,9 +30,9 @@
  * player is a glowing wisp, and session.ts owns play modes (Dungeon /
  * Adventurer / Raid / Host / Join), boss possession, push-to-talk
  * voice (hold T), share links (#raid= / #result=), P2P multiplayer,
- * comfort locomotion, and barrier clamping. Entering VR spawns you
- * as the wisp at the Core with comfort locomotion (assumption for
- * Joseph's truncated sentence — see README).
+ * arc teleport, and barrier clamping. Entering VR spawns you as the
+ * wisp inside the Core chamber, facing the Core. A pending save
+ * choice appears as a small in-world Continue / New panel in VR.
  */
 
 import projectOptions from 'virtual:iwsdk-project';
@@ -147,25 +150,48 @@ World.create(sceneContainer, projectOptions).then((world) => {
     controls.setSettings(settings);
   };
 
-  const saveNow = (manual: boolean): void => {
+  const saveNow = (manual: boolean, announce = true): string => {
     if (session && session.mode !== 'dungeon' && session.mode !== 'host') {
-      // Never overwrite the home dungeon with a raid/guest state.
-      if (manual) scene.showToast('Saving is for your home dungeon — return to the Core first.');
-      return;
+      const message = 'Saving is for your home dungeon — return to the Core first.';
+      if (manual && announce) scene.showToast(message);
+      return message;
     }
     if (choicePending) {
-      if (manual) scene.showToast('Choose Continue or New Dungeon first — the old save waits.');
-      return;
+      const message = 'Choose Continue or New Dungeon first — the old save waits.';
+      if (manual && announce) scene.showToast(message);
+      return message;
     }
     const result = writeSave(storage, engine.getState(), settings);
     lastAutosaveAt = Date.now();
-    if (manual) {
-      scene.showToast(result.ok ? 'The dungeon remembers. (Saved)' : result.message);
-      if (result.ok) scene.playStinger('save');
-    }
+    const message = result.ok ? 'The dungeon remembers. (Saved)' : result.message;
+    if (manual && announce) scene.showToast(message);
+    if (manual && result.ok) scene.playStinger('save');
+    return message;
   };
 
   let session: Session | null = null;
+  const continueSave = (): void => {
+    if (!saveResult.ok || !choicePending) return;
+    choicePending = false;
+    engine.loadState(saveResult.envelope.state);
+    applySettings(saveResult.envelope.settings);
+    engine.setPaused(false);
+    capturedEndingId = engine.getState().endingId;
+    controls.resetEditingState();
+    scene.showToast(`The dungeon remembers. ${saveSummary(saveResult.envelope)}`);
+    scene.playStinger('save');
+  };
+  const newDungeon = (): void => {
+    if (!choicePending) return;
+    choicePending = false;
+    clearSave(storage);
+    capturedEndingId = null;
+    engine.reset(seed());
+    engine.setPaused(false);
+    controls.resetEditingState();
+    scene.showToast('A bare chamber, a tunnel, a seed of mana. Begin again.');
+    saveNow(false);
+  };
   const controls = new InWorldControls(world, engine, {
     audio,
     settings,
@@ -173,7 +199,15 @@ World.create(sceneContainer, projectOptions).then((world) => {
     getCoreAnchor: () => scene.coreRoomAnchor,
     onOverviewChange: (on) => scene.setOverview(on),
     onSettingsChange: (next) => applySettings(next),
-    onSaveRequest: () => saveNow(true),
+    onSaveRequest: () => saveNow(true, false),
+    saveChoice: saveResult.ok
+      ? {
+          summary: saveSummary(saveResult.envelope),
+          isPending: () => choicePending,
+          onContinue: continueSave,
+          onNew: newDungeon,
+        }
+      : undefined,
     getBounds: () => scene.worldBounds,
     onVoiceToggle: () => session?.voiceToggle(),
     onSessionKey: (id) => {
@@ -217,6 +251,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
   if (session.applyHashRoute(window.location.hash)) {
     choicePending = false;
     engine.setPaused(false);
+    controls.resetEditingState();
   }
 
   // Ending capture: write the legacy record once per ending reached.
@@ -248,7 +283,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
   if (saveResult.ok) {
     scene.showToast(
       `A saved dungeon waits, paused: ${saveSummary(saveResult.envelope)}. ` +
-        'Choose Continue or New Dungeon below.',
+        'Choose Continue or New Dungeon below — or on the small panel in VR.',
     );
   } else if (corruptNotice) {
     scene.showToast(corruptNotice);
@@ -290,7 +325,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
 
   const enterXR = () => {
     scene.startAmbience();
-    session?.onEnterVr();
+    // onEnterVr fires once on the immersive transition (system update).
     if (world.xrEnabled) {
       world.launchXR();
     }
@@ -311,25 +346,8 @@ World.create(sceneContainer, projectOptions).then((world) => {
         else if (cue === 'unmute') applySettings({ ...settings, muted: false });
         else if (cue === 'ui') audio.playCue('ui');
       },
-      onContinueSave: () => {
-        if (!saveResult.ok) return;
-        choicePending = false;
-        engine.loadState(saveResult.envelope.state);
-        applySettings(saveResult.envelope.settings);
-        engine.setPaused(false);
-        capturedEndingId = engine.getState().endingId;
-        scene.showToast(`The dungeon remembers. ${saveSummary(saveResult.envelope)}`);
-        scene.playStinger('save');
-      },
-      onNewDungeon: () => {
-        choicePending = false;
-        clearSave(storage);
-        capturedEndingId = null;
-        engine.reset(seed());
-        engine.setPaused(false);
-        scene.showToast('A bare chamber, a tunnel, a seed of mana. Begin again.');
-        saveNow(false);
-      },
+      onContinueSave: continueSave,
+      onNewDungeon: newDungeon,
       onSave: () => saveNow(true),
       onExport: () => {
         const blob = new Blob([exportSaveJson(engine.getState(), settings)], {
@@ -362,6 +380,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
           applySettings(result.envelope.settings);
           engine.setPaused(false);
           capturedEndingId = engine.getState().endingId;
+          controls.resetEditingState();
           saveNow(false);
           scene.showToast(
             result.migrated
@@ -412,6 +431,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
         capturedEndingId = null;
         engine.reset(seed(), { trait, scars });
         engine.setPaused(false);
+        controls.resetEditingState();
         scene.showToast(`New Game+: ${trait.label}. The deep remembers.`);
         saveNow(false);
       },

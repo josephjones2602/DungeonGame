@@ -86,7 +86,9 @@ export function isPermanentLock(room: Room): boolean {
 
 /** Live lock label: derived locks clear when adventurers move on. */
 export function lockLabelFor(room: Room): string {
-  return isPermanentLock(room) ? '🔒 sealed' : '🔒 adventurers near';
+  if (room.kind === 'entrance') return 'entrance — not editable';
+  if (room.kind === 'tutorial') return 'practice alcove';
+  return '🔒 adventurers near';
 }
 
 /** Floor a creature stands on. */

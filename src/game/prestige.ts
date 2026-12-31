@@ -6,7 +6,7 @@
  *   DP   = ceil(base * (1 + 0.04 * (dungeonLevel - 1)))
  * Level 1 is exactly catalog price (first corridor 10 mana); level 5
  * mana is 1.32x, level 10 is 1.72x. Zero stays zero. The same helpers
- * price the ghost preview, tablet/tool labels, stat screen, balance
+ * price the ghost preview, ghost/tool labels, stat screen, balance
  * bots, and the actual charge, so displayed cost == charged cost.
  *
  * Prestige purchases are repeatable, escalating mana sinks. Their

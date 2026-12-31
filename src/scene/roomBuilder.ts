@@ -22,7 +22,6 @@ import {
   cellKey,
   floorYOffset,
   isPermanentLock,
-  lockLabelFor,
   roomCells,
   roomFloor,
 } from './contract.js';
@@ -296,9 +295,12 @@ export class RoomBuilder {
     // never says sealed-forever except for entrance/tutorial.
     let pulseMat: MeshBasicMaterial | null = null;
     let pulseBase = 0.85;
-    if (room.locked) {
+    // Permanent rooms (entrance/tutorial) get NO sealed trim: two of
+    // the four starting rooms shouting red "sealed" made the whole
+    // fresh dungeon read as uneditable in VR. Hover explains them.
+    if (room.locked && !isPermanentLock(room)) {
       pulseMat = this.addSealedTrim(group, room);
-      pulseBase = 0.8;
+      pulseBase = 0.55;
     }
     if (room.contested) {
       pulseMat = this.addPerimeterTrim(group, '#ff2233', 1.5, 0.95);
@@ -546,20 +548,19 @@ export class RoomBuilder {
   }
 
   /**
-   * Derived-lock trim: red glowing perimeter over the footprint bounds,
-   * corner lock blocks, and a live label — "🔒 adventurers near" while
-   * adventurers make the room uneditable (it clears when they leave or
-   * go deeper), "🔒 sealed" only for entrance/tutorial. Rebuilt via
-   * the room signature whenever room.locked flips.
+   * Derived-lock trim: subtle red floor perimeter + corner blocks
+   * while hostile adventurers make the room uneditable. No always-on
+   * label — the hover label explains why, only while pointed at.
+   * Entrance/tutorial never get this trim. Rebuilt via the room
+   * signature whenever room.locked flips.
    */
   private addSealedTrim(group: Group, room: Room): MeshBasicMaterial {
     const mats = getVoxelMaterials();
     const b = this.footprintBounds(room);
-    const permanent = isPermanentLock(room);
     const mat = new MeshBasicMaterial({
       color: '#ff4455',
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.55,
       depthWrite: false,
     });
     mat.userData.owned = true;
@@ -591,15 +592,6 @@ export class RoomBuilder {
         ),
       );
     }
-    const label = makeTextSprite(lockLabelFor(room), {
-      lineHeight: 0.17,
-      maxWorldWidth: permanent ? 1.4 : 2.1,
-      color: '#ffb3ba',
-      borderColor: 'rgba(255, 68, 85, 0.65)',
-      depthTest: false,
-    });
-    label.sprite.position.set(b.cx, 2.78, b.cz);
-    group.add(label.sprite);
     return mat;
   }
 
@@ -922,10 +914,10 @@ export class RoomBuilder {
         for (let i = 0; i < 3; i++) {
           group.add(voxelBox(mats.mossy, 0.44, 0.42, 0.44, 0.7 + i * 0.5, 0.22, 1.35, rng() * 0.8));
         }
-        // Rune tablet leaning on the east wall.
-        const tablet = voxelBox(mats.runes, 0.8, 1.25, 0.14, 1.5, 0.62, 0.3);
-        tablet.rotation.z = -0.16;
-        group.add(tablet);
+        // Blank ancient slab leaning on the east wall (no text).
+        const slab = voxelBox(mats.runes, 0.8, 1.25, 0.14, 1.5, 0.62, 0.3);
+        slab.rotation.z = -0.16;
+        group.add(slab);
         group.add(voxelBox(mats.rockDark, 0.95, 0.18, 0.4, 1.45, 0.09, 0.3));
         rubble(8);
         break;
@@ -1183,15 +1175,6 @@ export class RoomBuilder {
     }
     torch(-1.55, 1.5, -1.55, '#ffc46b');
     torch(1.55, 1.5, -1.55, '#ffc46b');
-    const welcome = makeTextSprite('✦ TUTORIAL — practice here, leave anytime ✦', {
-      lineHeight: 0.2,
-      maxWorldWidth: 3.2,
-      color: '#d8ffe9',
-      borderColor: 'rgba(89, 255, 192, 0.7)',
-    });
-    welcome.sprite.position.set(0, 2.85, -1.2);
-    group.add(welcome.sprite);
-
     const spots: ReadonlyArray<readonly [number, number]> = [
       [-1.2, -1.15],
       [0, -1.3],
@@ -1235,8 +1218,8 @@ export class RoomBuilder {
         );
       }
       const label = makeTextSprite(`${done ? '✓' : '○'} ${TUTORIAL_STATION_LABELS[stationId]}`, {
-        lineHeight: 0.15,
-        maxWorldWidth: 1.9,
+        lineHeight: 0.09,
+        maxWorldWidth: 1.0,
         color: done ? '#a8ffc9' : '#f4ecd8',
         borderColor: done ? 'rgba(89,255,192,0.7)' : 'rgba(255,217,77,0.55)',
       });

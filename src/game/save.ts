@@ -330,8 +330,9 @@ function hydrateMonster(
   out.quirk = typeof raw.quirk === 'string' ? raw.quirk : '';
   if (typeof raw.quirk !== 'string') notes.changed = true;
   out.deeds = int(notes, raw.deeds, 0, 0);
-  out.roomId = roomId;
-  out.floor = int(notes, raw.floor, room.floor, 0);
+  out.roomId = room.id; // repair unknown room ids to the fallback room
+  if (!roomsById.has(roomId)) notes.changed = true;
+  out.floor = roomsById.has(roomId) ? int(notes, raw.floor, room.floor, 0) : room.floor;
   out.alive = bool(notes, raw.alive, true);
   out.faction = oneOf(notes, raw.faction, ['dungeon', 'rival'] as const, 'dungeon');
   out.homeRoomId = str(notes, raw.homeRoomId, roomId);
@@ -375,7 +376,8 @@ function hydrateIntruder(
   if (typeof raw.role !== 'string') notes.changed = true;
   out.maxHp = maxHp;
   out.hp = num(notes, raw.hp, maxHp, 0, maxHp);
-  out.roomId = roomId;
+  out.roomId = room.id; // repair unknown room ids to the fallback room
+  if (!roomsById.has(roomId)) notes.changed = true;
   out.fear = num(notes, raw.fear, 0, 0, 100);
   out.greed = num(notes, raw.greed, 0, 0, 100);
   out.suspicion = num(notes, raw.suspicion, 0, 0, 100);
@@ -393,7 +395,7 @@ function hydrateIntruder(
   out.partyStrength = num(notes, raw.partyStrength, 0, 0);
   out.partyName = typeof raw.partyName === 'string' ? raw.partyName : '';
   if (typeof raw.partyName !== 'string') notes.changed = true;
-  out.floor = int(notes, raw.floor, room.floor, 0);
+  out.floor = roomsById.has(roomId) ? int(notes, raw.floor, room.floor, 0) : room.floor;
   optional(notes, out, 'isPartyLeader', raw.isPartyLeader, isBoolean);
   optional(notes, out, 'isInspector', raw.isInspector, isBoolean);
   optional(notes, out, 'isEnforcement', raw.isEnforcement, isBoolean);
@@ -810,6 +812,9 @@ function hydrateAdventurerRun(notes: Notes, raw: unknown): GameState['adventurer
     abilityCooldownUntil: num(notes, raw.abilityCooldownUntil, 0, 0),
     shield: num(notes, raw.shield, 0, 0),
     shieldUntil: num(notes, raw.shieldUntil, 0, 0),
+    ...(typeof raw.teleportReadyAt === 'number' && Number.isFinite(raw.teleportReadyAt)
+      ? { teleportReadyAt: Math.max(0, raw.teleportReadyAt) }
+      : {}),
     aiNextAt: num(notes, raw.aiNextAt, 0, 0),
     outcome:
       raw.outcome === null
@@ -854,6 +859,9 @@ function hydrateGuests(notes: Notes, raw: unknown): GameState['guestAdventurers'
         abilityCooldownUntil: num(notes, guest.abilityCooldownUntil, 0, 0),
         shield: num(notes, guest.shield, 0, 0),
         shieldUntil: num(notes, guest.shieldUntil, 0, 0),
+        ...(typeof guest.teleportReadyAt === 'number' && Number.isFinite(guest.teleportReadyAt)
+          ? { teleportReadyAt: Math.max(0, guest.teleportReadyAt) }
+          : {}),
       });
     } else {
       notes.changed = true;

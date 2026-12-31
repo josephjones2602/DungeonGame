@@ -45,6 +45,8 @@ export interface PossessionState {
   declinedUntil: number;
   /** Why the last possession ended; null if none has / one is active. */
   endReason: PossessionEndReason | null;
+  /** Next arc-teleport blink allowed (sim time); absent in old saves. */
+  teleportReadyAt?: number;
 }
 
 export function emptyPossessionState(): PossessionState {

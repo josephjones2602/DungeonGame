@@ -1,0 +1,85 @@
+# Focus audit — what is not the game (yet)
+
+Core loop: **build dungeon → mana emission draws parties → defend/adapt
+→ grow deeper**. Everything below is ranked against that loop. Nothing
+here is deleted; Joseph decides cuts. Written after the Quest playtest
+that found VR editing undiscoverable, rooms apparently sealed, giant
+key placards, and locomotion fighting the player.
+
+## Fix first (core loop / VR-first)
+
+1. **First five minutes in VR.** This was broken, not merely unfocused:
+   most fresh dungeons showed zero diggable ghosts (random footprints
+   too big/unaffordable at 12 mana), ghosts hid behind walls, a pending
+   save choice was invisible in-headset and paused digging could seal
+   an excavation forever, tool cycling trapped at PAUSE, wheel trigger
+   double-fired into digging, and stock IWSDK locomotion fought every
+   rig move. Fixed in code/tests; needs Joseph's headset retest before
+   calling it good.
+2. **Core-loop legibility.** Emission → discovery at 67 mana → party
+   threat = dungeon level → reputation/mercy consequences are strong
+   systems with weak in-headset explanation. Hover labels and prompts
+   now carry actions; threat/reputation still mostly live in the ledger.
+3. **Resonance feedback.** 26 hidden vectors, AFK cap, scar decay, and
+   resonant verbs are intentionally diegetic — and therefore easy to
+   miss entirely. Keep no spreadsheet, but strengthen callbacks when a
+   verb is near/unlocked or a habit visibly bends delving/loot.
+4. **Village decisions.** The village grows, buries victims, posts
+   notices, and sends tourists/parties, but asks few decisions. Tie
+   contracts, tourist routing, festivals, and graveyard reputation to
+   dungeon-design choices, or it stays scenery. (Tourists no longer
+   lock editing — that was a bug, not a feature.)
+5. **Terrain frequency.** Fire/oil/water/ice/lava physics is real, but
+   rarely seeded unless combinations/mages cooperate. Traps, monsters,
+   and room kinds should create terrain often enough that physics is a
+   plan, not an accident.
+
+## Keep, but freeze
+
+- **Nemesis, titles/letters, prestige/mercy, seasons/day-night,
+  share/challenge seeds.** Characterful, bounded, already integrated.
+  Prestige fixed the sim mana flood (end mana ~2,967 → ~184); mercy
+  fixed fleeing-kill reputation collapse (legal rep −40 → −9 full sim).
+  Do not expand until VR core is retested.
+- **Storylets + grounded/mock AI.** 100 storylets and dialogue outcomes
+  are less visible than their code cost. Measure what players actually
+  see before writing more.
+- **Boss possession.** A highlight moment with high input cost and low
+  frequency (party must reach the boss room, player must accept). Keep
+  as a treat; do not build new possession systems.
+- **Economy sinks.** Level-scaled costs + prestige work in sim, but
+  legal reputation is still slightly negative in full runs and the sink
+  may bite the legal path hard. Tune from human play, not more sinks.
+
+## Cut candidates / deprioritise (Joseph's call)
+
+1. **P2P multiplayer paste-code flow.** ~660-char offer/answer codes, no
+   TURN relay (strict NAT/firewalls fail), guest rooms render as
+   bounding rectangles. Highest friction per minute of core loop.
+   Either invest in signaling/TURN or freeze it as experimental.
+2. **Voice as a primary verb.** Browser speech support + mic permission;
+   Quest Browser support unverified. Keep optional; speak phrases are
+   the reliable path.
+3. **Adventurer/raid/host/join expansion.** Five play modes tax every
+   control decision (body arc, guest protocol, possession, respawn).
+   Solo adventurer is shallower than dungeon mode and has no AI
+   companions. Freeze new mode work until dungeon VR is solid.
+4. **New systems generally** — floor biomes, photo mode/dungeon card,
+   more wheel pages, more verbs. The game is ~43k lines of `src/`,
+   9 tools, 6 wheel pages, ~51 engine API methods, and a ~2 MB bundle.
+   Sprawl is the risk; depth in dig/defend/deepen is the opportunity.
+5. **Giant in-world text.** Removed. Small contextual prompts, hover
+   labels, wrist chip, and a modest ledger only.
+
+## Evidence notes
+
+- Balance is bot-simulated (`BALANCE.md`, `npm run simulate`), not
+  human-playtested beyond Joseph's VR usability report: competent-bot
+  death ~38%, parties wiped ~42%, core-reach ~6% after prestige/mercy.
+- Physical Quest frame rate, controller feel, label readability, wheel
+  reach, grip combos, pose thresholds, ambience, and balance feel
+  remain unverified. Desktop/IWER and unit tests do not prove headset
+  comfort.
+- Tutorial stations exist, but placards never taught VR editing; the
+  first dig itself was often impossible/red. Practice stations stay,
+  shrunk; prompts teach dig → teleport → wheel in context.

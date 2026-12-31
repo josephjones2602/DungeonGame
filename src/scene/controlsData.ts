@@ -113,6 +113,10 @@ export interface Clickable {
   wasHovered: boolean;
   onClick: () => void;
   onHover?: (hovered: boolean) => void;
+  /** One-line "what trigger will do" label while hovered. */
+  hoverLabel?: () => string | null;
+  /** World position for the hover label. */
+  hoverPos?: () => { x: number; y: number; z: number };
 }
 
 export interface GhostVisual {
@@ -136,6 +140,8 @@ export interface GhostVisual {
   shapeId?: string;
   manaCost?: number;
   dpCost?: number;
+  /** Winning reroll seed for this ghost (searched until diggable). */
+  reroll: number;
 }
 
 export interface PlateVisual {

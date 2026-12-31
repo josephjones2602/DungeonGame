@@ -164,6 +164,12 @@ export interface InputMessage {
   yaw: number;
   /** Optional client sequence number; stale/replayed inputs drop. */
   seq?: number;
+  /**
+   * Optional arc-teleport landing in GRID coordinates, edge-triggered
+   * on stick release. Host engine validates range/floor/adjacency/
+   * lock-in; an old host simply drops the unknown field.
+   */
+  teleport?: { x: number; z: number; floor: number };
 }
 
 /** Either direction: a notable happening, for logs and toasts. */
@@ -405,6 +411,14 @@ export function validateMessage(value: unknown): NetMessage | null {
         yaw,
       };
       if (seq !== undefined) input.seq = seq;
+      if (value.teleport !== undefined) {
+        if (!isRecord(value.teleport)) return null;
+        const tx = coord(value.teleport.x);
+        const tz = coord(value.teleport.z);
+        const tfloor = intIn(value.teleport.floor, -64, 64);
+        if (tx === null || tz === null || tfloor === null) return null;
+        input.teleport = { x: tx, z: tz, floor: tfloor };
+      }
       return input;
     }
     case 'event': {
@@ -503,7 +517,16 @@ export function clampGuestInput(input: InputMessage): InputMessage {
     moveX = 0;
     moveZ = 0;
   }
-  return { ...input, moveX, moveZ, yaw: wrapYaw(input.yaw) };
+  const clamped: InputMessage = { ...input, moveX, moveZ, yaw: wrapYaw(input.yaw) };
+  if (
+    clamped.teleport &&
+    (!Number.isFinite(clamped.teleport.x) ||
+      !Number.isFinite(clamped.teleport.z) ||
+      !Number.isFinite(clamped.teleport.floor))
+  ) {
+    delete clamped.teleport;
+  }
+  return clamped;
 }
 
 /**

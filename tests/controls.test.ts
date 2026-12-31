@@ -1,8 +1,8 @@
 /**
- * Keyboard-first controls contract (builder B): KEYMAP is the single
- * source of truth for bindings, the rune tablet illustration, and these
- * tests. No clickable tool widgets remain in the dungeon — the grep test
- * below keeps the old widget vocabulary out of scene/ui/index entirely.
+ * Keyboard-first controls contract: KEYMAP is the single source of
+ * truth for bindings and desktop help. There is no in-world key
+ * placard (removed after Joseph's Quest playtest); VR help is small
+ * contextual prompts. No clickable tool widgets remain in the dungeon.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,11 +27,11 @@ import {
   bindingForKey,
   cycleDiscoveredCursor,
   cycleIndex,
+  desktopHelpLines,
   discoveredOnly,
   emissionFactor,
   emissionWord,
   highlightedDiscovered,
-  illustrationLines,
   KEYMAP,
   prunePending,
   TOOL_BINDINGS,
@@ -57,7 +57,6 @@ import {
   STAT_PANEL_DISTANCE,
   STAT_PANEL_SIZE,
   skyPalette,
-  TABLET_SCALE,
   TERRAIN_RENDER_CAP,
   TERRAIN_SPECS,
   VILLAGE_BOUNDS,
@@ -204,10 +203,9 @@ describe('KEYMAP completeness', () => {
   });
 });
 
-describe('rune tablet illustration', () => {
+describe('desktop help (no in-world placard)', () => {
   it('covers every KEYMAP binding exactly once', () => {
-    const illo = illustrationLines('dig');
-    const lines = [...illo.left, ...illo.right].filter((l) => !l.heading);
+    const lines = desktopHelpLines();
     expect(lines.map((l) => l.bindingId).sort()).toEqual(KEYMAP.map((b) => b.id).sort());
     for (const binding of KEYMAP) {
       const line = lines.find((l) => l.bindingId === binding.id);
@@ -215,15 +213,6 @@ describe('rune tablet illustration', () => {
       expect(line?.text).toContain(binding.label);
       expect(line?.text).toContain(binding.detail);
     }
-  });
-
-  it('highlights only the active tool row', () => {
-    const illo = illustrationLines('combine');
-    const active = [...illo.left, ...illo.right].filter((l) => l.active);
-    expect(active).toHaveLength(1);
-    expect(active[0].bindingId).toBe('tool:combine');
-    const none = illustrationLines(undefined);
-    expect([...none.left, ...none.right].some((l) => l.active)).toBe(false);
   });
 });
 
@@ -415,7 +404,7 @@ describe('click-manipulate matrix', () => {
     expect(clickActionFor('item', 'dig')).toBe('absorb');
     expect(clickActionFor('decoration', 'dig')).toBe('touch');
     expect(clickActionFor('ghost', 'dig')).toBe('dig');
-    expect(clickActionFor('tablet', 'dig')).toBe('toggle-stat-screen');
+    expect(CLICK_KINDS).not.toContain('tablet');
     expect(clickActionFor('station', 'dig')).toBe('practice');
     expect(clickActionFor('statPanel', 'dig')).toBe('close-stat-screen');
   });
@@ -639,8 +628,8 @@ describe('floor/shape contract helpers', () => {
 
   it('lock label is derived wording except entrance/tutorial', () => {
     expect(lockLabelFor(room({ kind: 'chamber' }))).toContain('adventurers near');
-    expect(lockLabelFor(room({ kind: 'entrance' }))).toContain('sealed');
-    expect(lockLabelFor(room({ kind: 'tutorial' }))).toContain('sealed');
+    expect(lockLabelFor(room({ kind: 'entrance' }))).toContain('not editable');
+    expect(lockLabelFor(room({ kind: 'tutorial' }))).toContain('practice alcove');
   });
 
   it('engineFootprint precedence + fallback', () => {
@@ -759,13 +748,13 @@ describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
     }
   });
 
-  it('menus are ~0.7x and the stat panel pulls up closer', () => {
+  it('menus are ~0.7x and the stat panel is a modest pull-up ledger', () => {
     expect(MENU_SCALE).toBeCloseTo(0.7);
-    expect(STAT_PANEL_SIZE.w).toBeCloseTo(1.55 * 0.7);
-    expect(STAT_PANEL_SIZE.h).toBeCloseTo(1.94 * 0.7);
+    expect(STAT_PANEL_SIZE.w).toBeCloseTo(0.78);
+    expect(STAT_PANEL_SIZE.h).toBeCloseTo(0.98);
+    expect(STAT_PANEL_SIZE.w).toBeLessThan(0.9);
     expect(WHEEL_RADIUS).toBeCloseTo(0.52 * 0.7);
-    expect(TABLET_SCALE).toBeCloseTo(1.3 * 0.7);
-    expect(STAT_PANEL_DISTANCE).toBeLessThan(1.75);
+    expect(STAT_PANEL_DISTANCE).toBeCloseTo(1.15);
   });
 
   it('play modes cover dungeon/adventurer/raid/host/join; body modes flagged', () => {

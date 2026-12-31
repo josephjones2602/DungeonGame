@@ -27,7 +27,6 @@
  * | item       | absorb (grab/drag in VR)  | combine: absorb          |
  * | decoration | touch (resonance)         | any: touch               |
  * | ghost      | dig                       | any: dig                 |
- * | tablet     | pull up stat screen       | any: pull up stat screen |
  * | station    | practice the station      | any: practice            |
  * | statPanel  | close stat screen         | any: close               |
  * | drop       | read plot drop            | any: read/collect        |
@@ -47,7 +46,7 @@ export type ManipulateKind =
   | 'decoration'
   | 'drop';
 
-export type ClickKind = ManipulateKind | 'ghost' | 'tablet' | 'station' | 'statPanel';
+export type ClickKind = ManipulateKind | 'ghost' | 'station' | 'statPanel';
 
 export type ClickAction =
   | 'command'
@@ -68,7 +67,6 @@ export type ClickAction =
   | 'absorb'
   | 'touch'
   | 'dig'
-  | 'toggle-stat-screen'
   | 'close-stat-screen'
   | 'practice'
   | 'read-drop';
@@ -102,8 +100,6 @@ export function clickActionFor(kind: ClickKind, tool: ToolId): ClickAction {
       return 'touch';
     case 'ghost':
       return 'dig';
-    case 'tablet':
-      return 'toggle-stat-screen';
     case 'station':
       return 'practice';
     case 'statPanel':
@@ -126,7 +122,6 @@ export const CLICK_KINDS: readonly ClickKind[] = [
   'item',
   'decoration',
   'ghost',
-  'tablet',
   'station',
   'drop',
   'statPanel',
@@ -144,10 +139,10 @@ export const TUTORIAL_STATIONS = [
 export type TutorialStationId = (typeof TUTORIAL_STATIONS)[number];
 
 export const TUTORIAL_STATION_LABELS: Record<TutorialStationId, string> = {
-  dig: 'DIG — click a ghost cell',
-  absorb: 'ABSORB — click an item',
-  trap: 'TRAP — arm a trap',
-  speak: 'SPEAK — whisper (6)',
-  stat_screen: 'STAT SCREEN — Tab / G',
-  manipulate: 'MANIPULATE — click anything',
+  dig: 'DIG',
+  absorb: 'ABSORB',
+  trap: 'TRAP',
+  speak: 'SPEAK',
+  stat_screen: 'LEDGER',
+  manipulate: 'TOUCH',
 };

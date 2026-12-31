@@ -2,8 +2,8 @@
  * Minimal flat-page overlay: ONE tiny translucent bottom bar.
  *
  * Joseph's redesign edits the dungeon from inside the dungeon — tools are
- * keyboard-first (KEYMAP in src/scene/keymap.ts, carved on the one rune
- * tablet by the Core), and stats, narrative, and toasts are in-world 3D
+ * keyboard-first (KEYMAP in src/scene/keymap.ts; desktop help here and
+ * in README, VR help is small contextual prompts; no placard), and stats, narrative, and toasts are in-world 3D
  * (see src/scene/inWorldControls.ts and the labels in dungeonScene.ts). The
  * only things that must live on the flat page are the Enter VR button
  * (a headset user needs a way in), a freeform whisper input (no VR

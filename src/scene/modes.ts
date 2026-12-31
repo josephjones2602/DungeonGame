@@ -5,14 +5,16 @@
  * controls, overlay, and session controller share.
  *
  * Joseph's directives folded in here:
- * - Menus smaller: stat screen / wrist wheel / rune tablet / overlays
- *   render at MENU_SCALE (~0.7x); label-scale comfort still multiplies.
+ * - Menus smaller: stat screen / wrist wheel / overlays render at
+ *   MENU_SCALE (~0.7x); label-scale comfort still multiplies. There
+ *   are no giant in-world key placards (removed after VR playtest).
  * - A clear barrier at the map edge: computeWorldBounds covers the
  *   dungeon footprints AND the surface village, and every locomotion
  *   path (desktop pan, VR teleport/smooth, adventurer/boss/guest
  *   camera) clamps through clampToBounds so nobody falls off.
- * - Comfort locomotion: teleport/blink + snap turn + vignette by
- *   default; smooth sliding is opt-in (settings.locomotionMode).
+ * - Comfort locomotion: arc point-and-teleport (off-hand stick
+ *   forward, dominant ray aims, release to blink) + snap turn + vignette by default;
+ *   smooth sliding is opt-in (settings.locomotionMode).
  * - The village sits on the surface plateau north of the entrance
  *   (entrance cell 0,-2; stair top at world z ~-20.4, y 2.64).
  */
@@ -26,16 +28,14 @@ import { CELL_SIZE } from './scale.js';
 /* Menus                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Stat screen / wrist wheel / tablet / overlay scale (was 1). */
+/** Stat screen / wrist wheel / overlay scale (was 1). */
 export const MENU_SCALE = 0.7;
-/** Stat panel face size in metres at MENU_SCALE (was 1.55 x 1.94). */
-export const STAT_PANEL_SIZE = { w: 1.55 * MENU_SCALE, h: 1.94 * MENU_SCALE } as const;
+/** Stat panel face size in metres: modest pull-up ledger, not a placard. */
+export const STAT_PANEL_SIZE = { w: 0.78, h: 0.98 } as const;
 /** Wrist wheel item ring radius at MENU_SCALE (was 0.52). */
 export const WHEEL_RADIUS = 0.52 * MENU_SCALE;
-/** Rune tablet group scale (was 1.3). */
-export const TABLET_SCALE = 1.3 * MENU_SCALE;
 /** Pull-up distance for the stat panel; closer because it is smaller. */
-export const STAT_PANEL_DISTANCE = 1.35;
+export const STAT_PANEL_DISTANCE = 1.15;
 
 /* ------------------------------------------------------------------ */
 /* Play modes                                                          */

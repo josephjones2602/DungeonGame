@@ -623,7 +623,7 @@ export class DungeonScene {
     }
   }
 
-  /** Animated Core room centre (world). Controls anchor tablet/stat UI here. */
+  /** Animated Core room centre (world). Controls anchor tool/stat UI here. */
   get coreRoomAnchor(): { x: number; y: number; z: number } {
     return this.coreAnchor;
   }
@@ -692,7 +692,7 @@ export class DungeonScene {
    * Whole-dungeon overview cutaway: ceiling beams clipped, fog thinned,
    * through-wall beacons lit (attackers red/orange, defenders teal,
    * floor boss + Core gold, entrance cyan, drops violet). The camera
-   * move itself lives in InWorldControls (M / VR B-Y / thumbstick).
+   * move itself lives in InWorldControls (M / VR B-Y).
    */
   setOverview(on: boolean): void {
     if (on === this.overviewOn) return;

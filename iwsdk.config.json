@@ -29,11 +29,7 @@
       }
     },
     "features": {
-      "locomotion": {
-        "useWorker": true,
-        "turningMethod": "snap",
-        "comfortAssistLevel": 1
-      },
+      "locomotion": false,
       "grabbing": true,
       "physics": false,
       "sceneUnderstanding": false,
