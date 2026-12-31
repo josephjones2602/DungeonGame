@@ -9,8 +9,9 @@
 import { Quaternion, Vector3, VisibilityState, type World } from '@iwsdk/core';
 import type { GameEngine, GameState } from '../game/types.js';
 import { ROOM_NEAR_TAGS } from './controlsData.js';
+import { computeCoreMount } from './coreMount.js';
 import { headObject } from './headPose.js';
-import { CELL_SIZE, CORE_OFFSET, coreRoomOf } from './scale.js';
+import { CELL_SIZE, coreRoomOf } from './scale.js';
 
 export interface BehaviorSamplerHost {
   world: World;
@@ -213,8 +214,9 @@ export class BehaviorSampler {
     }
     // Inventory hovers at the Core: lingering there means lingering near it.
     const coreRoom = coreRoomOf(state.rooms, state.coreRoomId);
-    const coreGridX = coreRoom?.x ?? 0;
-    const coreGridZ = (coreRoom?.z ?? 0) + CORE_OFFSET.z / CELL_SIZE;
+    const mount = computeCoreMount(state.rooms, state.coreRoomId, 0);
+    const coreGridX = mount ? mount.crystal.x / CELL_SIZE : (coreRoom?.x ?? 0);
+    const coreGridZ = mount ? mount.crystal.z / CELL_SIZE : (coreRoom?.z ?? 0);
     if (Math.hypot(this.poseGridX - coreGridX, this.poseGridZ - coreGridZ) <= 1) {
       for (const item of state.inventory.slice(0, 8)) {
         addTag(item.id);

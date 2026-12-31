@@ -13,6 +13,7 @@ import type { DayPhase, Season } from '../game/village.js';
 import type { SnapshotMessage } from '../net/protocol.js';
 import { BarrierVisual } from './barrier.js';
 import { FLOOR_DROP } from './contract.js';
+import { CORE_CRYSTAL_HEIGHT, CORE_WALL_STANDOFF, computeCoreMount } from './coreMount.js';
 import { buildIntruderMesh, buildMonsterMesh } from './creatures.js';
 import { addExperimentalDressing } from './experimental.js';
 import { disposeLabelsIn, makeTextSprite } from './labels.js';
@@ -47,7 +48,6 @@ export class GuestView {
   private barrier = new BarrierVisual();
   private wisp = new WispVisual();
   private roomSignature = '';
-  private coreGroup: Group | null = null;
   bounds: WorldBounds = computeWorldBounds([]);
   private labelScale = 1;
 
@@ -155,7 +155,6 @@ export class GuestView {
     disposeLabelsIn(this.roomsGroup);
     disposeObject(this.roomsGroup);
     this.roomsGroup.clear();
-    this.coreGroup = null;
     const mats = getVoxelMaterials();
     const occupied = new Set<string>();
     for (const room of snapshot.rooms) {
@@ -235,9 +234,33 @@ export class GuestView {
       g.add(label.sprite);
       this.roomsGroup.add(g);
       if (room.kind === 'core') {
+        // Same rule as host: crystal on the wall furthest from the
+        // entrance (snapshot rooms are bounding rectangles).
+        const mount = computeCoreMount(
+          snapshot.rooms.map((r) => ({
+            id: r.id,
+            kind: (r.kind === 'core' ? 'core_chamber' : r.kind) as Room['kind'],
+            x: r.x,
+            z: r.z,
+            floor: r.floor,
+            status: 'ready' as const,
+            cells: Array.from({ length: r.w * r.d }, (_, i) => ({
+              x: r.x + (i % r.w),
+              z: r.z + Math.floor(i / r.w),
+            })),
+          })),
+          room.id,
+          -room.floor * FLOOR_DROP,
+        );
         const core = new Group();
-        core.position.set(room.x * CELL_SIZE, -room.floor * FLOOR_DROP, room.z * CELL_SIZE);
-        core.add(voxelBox(mats.rockDark, 2.2, 0.5, 2.2, 0, 0.25, -2.1));
+        core.position.set(
+          mount?.world.x ?? room.x * CELL_SIZE,
+          -room.floor * FLOOR_DROP,
+          mount?.world.z ?? room.z * CELL_SIZE,
+        );
+        core.rotation.y = mount?.yaw ?? 0;
+        core.add(voxelBox(mats.rockDark, 1.7, 3.4, 0.35, 0, 1.9, -0.12));
+        core.add(voxelBox(mats.rock, 1.15, 2.5, 0.4, 0, 1.75, 0.08));
         core.add(
           voxelBox(
             colorMaterial('#7fe7ff', { basic: true }),
@@ -245,8 +268,8 @@ export class GuestView {
             0.8,
             0.8,
             0,
-            1.55,
-            -2.1,
+            CORE_CRYSTAL_HEIGHT,
+            CORE_WALL_STANDOFF,
             Math.PI / 4,
           ),
         );
@@ -256,9 +279,8 @@ export class GuestView {
           scaleFactor: this.labelScale,
           depthTest: false,
         });
-        coreLabel.sprite.position.set(0, 2.8, -2.1);
+        coreLabel.sprite.position.set(0, 3.4, CORE_WALL_STANDOFF);
         core.add(coreLabel.sprite);
-        this.coreGroup = core;
         this.roomsGroup.add(core);
       }
     }
@@ -358,7 +380,6 @@ export class GuestView {
       { ...DEFAULT_SETTINGS, reducedFlashing },
       this.guestSky,
     );
-    if (this.coreGroup) this.coreGroup.rotation.y = Math.sin(time * 0.6) * 0.05;
   }
 
   dispose(): void {

@@ -280,7 +280,7 @@ export function objectiveFor(state: GameState): Objective {
       id: 'dig_first',
       title: 'Dig a corridor',
       detail:
-        'Point at a glowing green ghost beside your chamber and pull trigger. Mana pays for digging and refills over time.',
+        'Point at a wall of your chamber and pull trigger to dig beyond it. Mana pays for digging and refills over time.',
       progress: `${Math.floor(state.mana)} mana`,
     };
   }
@@ -437,7 +437,7 @@ export function contextualRoomMenu(
       {
         id: 'inspect',
         label: purpose.plainName,
-        detail: `${purpose.effect} Dig from a glowing green ghost instead.`,
+        detail: `${purpose.effect} Point at a wall to dig beyond it instead.`,
       },
     ];
   }

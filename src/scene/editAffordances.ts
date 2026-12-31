@@ -44,7 +44,7 @@ export function ghostVisualState(opts: {
   reducedFlashing?: boolean;
 }): GhostVisualState {
   const digActive = opts.tool === 'dig' || opts.tool === 'reshape';
-  const pulseAmp = opts.reducedFlashing ? 0.02 : 0.09;
+  const pulseAmp = opts.reducedFlashing ? 0 : 0.04;
   const pulse = pulseAmp * Math.sin(opts.time * 2.6 + opts.phase);
   const base = digActive ? 0.46 : 0.16;
   const opacity = Math.min(0.85, Math.max(0.08, base + pulse + (opts.hovered ? 0.22 : 0)));
@@ -104,7 +104,7 @@ export function roomHoverLabel(tool: ToolId, info: RoomHoverInfo, immersive: boo
   if (info.kind === 'entrance') {
     return tool === 'speak'
       ? `${press} to whisper at the entrance`
-      : 'Entrance — adventurers come through here. Dig from a glowing ghost cell.';
+      : 'Entrance — adventurers come through here. Point at a wall to dig beyond it.';
   }
   if (info.kind === 'tutorial') {
     return 'Practice alcove — pull trigger on a station to practise.';
@@ -115,7 +115,7 @@ export function roomHoverLabel(tool: ToolId, info: RoomHoverInfo, immersive: boo
   switch (tool) {
     case 'dig':
     case 'trap':
-      return `${info.roomName} — ${press} for trap / monster / purpose menu. Dig from a glowing green ghost.`;
+      return `${info.roomName} — ${press} for trap / monster / purpose menu. Point at a wall to dig beyond it.`;
     case 'spawn':
       return `${press} to spawn here — ${info.roomName}`;
     case 'reshape':
@@ -205,7 +205,7 @@ export interface VrPromptState {
  */
 export function vrContextPrompt(state: VrPromptState): string | null {
   if (state.secondsInVr > 240) return null;
-  if (!state.dug) return 'BUILD: point at a glowing green ghost, pull trigger to dig.';
+  if (!state.dug) return 'BUILD: point at a wall, pull trigger to dig beyond it.';
   if (!state.teleported) return 'Move: push off-hand stick forward, aim arc, release.';
   if (!state.wheelOpened) return 'Hold off-hand grip for choices. Point at a room for its menu.';
   return null;
@@ -249,4 +249,20 @@ export function chooseGhostReroll(
     if (check(base + i)) return base + i;
   }
   return base;
+}
+
+/** Hover label for a wall dig target: preview = charge, or refusal. */
+export function wallHoverLabel(opts: {
+  buildName: string;
+  manaCost: number;
+  dpCost: number;
+  cellCount: number;
+  ok: boolean;
+  message: string;
+  immersive: boolean;
+}): string {
+  const press = opts.immersive ? 'Pull trigger to dig' : 'Click to dig';
+  if (!opts.ok) return `Cannot dig through this wall — ${opts.message}`;
+  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} Dread` : '';
+  return `${press} — ${opts.buildName}, ${opts.manaCost} mana${dp} (${opts.cellCount} cells beyond this wall)`;
 }

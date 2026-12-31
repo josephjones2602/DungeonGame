@@ -120,6 +120,12 @@ import {
   roomFloor,
 } from './contract.js';
 import {
+  CORE_CRYSTAL_HEIGHT,
+  CORE_WALL_STANDOFF,
+  type CoreMount,
+  computeCoreMount,
+} from './coreMount.js';
+import {
   buildIntruderMesh,
   buildMonsterMesh,
   type CreatureParts,
@@ -149,7 +155,6 @@ import {
 } from './roomBuilder.js';
 import {
   CELL_SIZE,
-  CORE_OFFSET,
   coreRoomOf,
   HIT_VOLUMES,
   INSPECTOR_SCALE,
@@ -348,15 +353,20 @@ export class DungeonScene {
   private coreGlow: Mesh | null = null;
   private coreGlowMat: MeshBasicMaterial | null = null;
   private coreCrystal: Mesh | null = null;
+  private coreRing: Group | null = null;
   private coreLight: PointLight | null = null;
   private coreRoomId: string | null = null;
   private coreGlowBaseScale = 0.85;
   /* Core assembly: follows state.coreRoomId with a migration animation. */
   private coreGroup: Group | null = null;
-  private readonly coreAnchor = new Vector3(0, 0, 0); // room centre (animated)
-  private readonly coreTarget = new Vector3(0, 0, 0); // room centre (state)
+  private readonly coreAnchor = new Vector3(0, 0, 0); // wall mount base (animated)
+  private readonly coreTarget = new Vector3(0, 0, 0); // wall mount base (state)
   private readonly coreFrom = new Vector3(0, 0, 0);
-  private readonly corePos = new Vector3(CORE_OFFSET.x, CORE_OFFSET.y, CORE_OFFSET.z);
+  private readonly corePos = new Vector3(0, CORE_CRYSTAL_HEIGHT, 0);
+  private coreMountInfo: CoreMount | null = null;
+  private coreYaw = 0;
+  private coreYawFrom = 0;
+  private coreYawTarget = 0;
   private coreMigrationT = 1; // 1 = settled
   private coreTrail: Points | null = null;
   private coreTrailPos: Float32Array | null = null;
@@ -623,9 +633,14 @@ export class DungeonScene {
     }
   }
 
-  /** Animated Core room centre (world). Controls anchor tool/stat UI here. */
+  /** Animated Core wall-mount base (world). Controls anchor UI here. */
   get coreRoomAnchor(): { x: number; y: number; z: number } {
     return this.coreAnchor;
+  }
+
+  /** Current Core wall mount (furthest wall from entrance), if known. */
+  get coreMount(): CoreMount | null {
+    return this.coreMountInfo;
   }
 
   /** Current world bounds (dungeon + village) for locomotion clamping. */
@@ -716,7 +731,7 @@ export class DungeonScene {
       depthTest: false,
       borderColor: 'rgba(127, 231, 255, 0.65)',
     });
-    this.statusLabel.sprite.position.set(0, 3.5, CORE_OFFSET.z);
+    this.statusLabel.sprite.position.set(0, 3.6, 0);
     this.staticEntities.push(this.world.createTransformEntity(this.statusLabel.sprite));
 
     // Narrative speech: floats above the active intruder, else the Core.
@@ -728,7 +743,7 @@ export class DungeonScene {
       background: 'rgba(24, 14, 38, 0.82)',
       borderColor: 'rgba(255, 217, 77, 0.55)',
     });
-    this.narrativeLabel.sprite.position.set(0, 4.7, CORE_OFFSET.z);
+    this.narrativeLabel.sprite.position.set(0, 4.7, 0);
     this.narrativeLabel.setOpacity(0);
     this.staticEntities.push(this.world.createTransformEntity(this.narrativeLabel.sprite));
 
@@ -751,7 +766,7 @@ export class DungeonScene {
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
     this.updateComfort(dt);
-    const flashDamp = this.settings.reducedFlashing ? 0.25 : 1;
+    const flashDamp = this.settings.reducedFlashing ? 0 : 1;
 
     // Core migration: arc from the old room to the new back room over
     // ~2.2s with a fading mote trail. The player never moves with it.
@@ -760,9 +775,14 @@ export class DungeonScene {
       const t = this.coreMigrationT;
       const ease = t * t * (3 - 2 * t);
       this.coreAnchor.lerpVectors(this.coreFrom, this.coreTarget, ease);
+      let yawDelta = this.coreYawTarget - this.coreYawFrom;
+      while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      this.coreYaw = this.coreYawFrom + yawDelta * ease;
       if (this.coreGroup) {
         this.coreGroup.position.copy(this.coreAnchor);
         this.coreGroup.position.y = this.coreAnchor.y + Math.sin(t * Math.PI) * 1.5;
+        this.coreGroup.rotation.y = this.coreYaw;
       }
       if (this.coreTrail && this.coreTrailPos && this.coreTrailMat) {
         const n = this.coreTrailPos.length / 3;
@@ -773,11 +793,11 @@ export class DungeonScene {
           this.coreTrailPos[i * 3 + 1] =
             this.coreFrom.y +
             (this.coreTarget.y - this.coreFrom.y) * e +
-            CORE_OFFSET.y +
+            CORE_CRYSTAL_HEIGHT +
             Math.sin(k * Math.PI) * 1.5 +
             Math.sin(i * 1.7) * 0.12;
           this.coreTrailPos[i * 3 + 2] =
-            this.coreFrom.z + CORE_OFFSET.z + (this.coreTarget.z - this.coreFrom.z) * e;
+            this.coreFrom.z + (this.coreTarget.z - this.coreFrom.z) * e;
         }
         (this.coreTrail.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true;
         this.coreTrailMat.opacity = 0.85 * (1 - t * 0.55);
@@ -785,26 +805,32 @@ export class DungeonScene {
       }
     } else if (this.coreTrail) {
       this.coreTrail.visible = false;
-      if (this.coreGroup) this.coreGroup.position.copy(this.coreAnchor);
+      this.coreYaw = this.coreYawTarget;
+      if (this.coreGroup) {
+        this.coreGroup.position.copy(this.coreAnchor);
+        this.coreGroup.rotation.y = this.coreYaw;
+      }
     }
+    const facingX = Math.sin(this.coreYaw);
+    const facingZ = Math.cos(this.coreYaw);
     this.corePos.set(
-      this.coreAnchor.x + CORE_OFFSET.x,
-      (this.coreGroup?.position.y ?? 0) + CORE_OFFSET.y,
-      this.coreAnchor.z + CORE_OFFSET.z,
+      this.coreAnchor.x + facingX * CORE_WALL_STANDOFF,
+      (this.coreGroup?.position.y ?? this.coreAnchor.y) + CORE_CRYSTAL_HEIGHT,
+      this.coreAnchor.z + facingZ * CORE_WALL_STANDOFF,
     );
-    // Status/toast labels ride with the Core room.
+    // Status/toast labels ride in front of the wall-mounted Core.
     if (this.statusLabel) {
       this.statusLabel.sprite.position.set(
-        this.coreAnchor.x,
-        this.coreAnchor.y + 3.5,
-        this.coreAnchor.z + CORE_OFFSET.z,
+        this.coreAnchor.x + facingX * 0.9,
+        this.coreAnchor.y + 3.6,
+        this.coreAnchor.z + facingZ * 0.9,
       );
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(
-        this.coreAnchor.x,
+        this.coreAnchor.x + facingX * 2.4,
         this.coreAnchor.y + 0.85,
-        this.coreAnchor.z + 1.1,
+        this.coreAnchor.z + facingZ * 2.4,
       );
     }
     if (this.resMotes) this.resMotes.position.copy(this.corePos);
@@ -844,11 +870,15 @@ export class DungeonScene {
       );
     }
     if (this.entranceSpillMat) {
-      this.entranceSpillMat.opacity = glow * (0.34 + 0.06 * Math.sin(time * 1.7 + 1.3));
+      this.entranceSpillMat.opacity = glow * (0.34 + 0.06 * Math.sin(time * 1.7 + 1.3) * flashDamp);
+    }
+    if (this.coreRing) {
+      this.coreRing.rotation.z = this.settings.reducedFlashing ? 0 : time * 0.25;
     }
     if (this.coreCrystal) {
-      this.coreCrystal.rotation.y = time * 0.9;
-      this.coreCrystal.rotation.x = Math.sin(time * 0.7) * 0.35;
+      const calm = this.settings.reducedFlashing;
+      this.coreCrystal.rotation.y = calm ? 0.6 : time * 0.9;
+      this.coreCrystal.rotation.x = calm ? 0 : Math.sin(time * 0.7) * 0.35;
     }
 
     // Torch / brazier flames.
@@ -1195,25 +1225,44 @@ export class DungeonScene {
     // across floors: the anchor Y is the core room's floor plane.
     const coreRoom = coreRoomOf(state.rooms, state.coreRoomId);
     if (coreRoom) {
-      const tx = coreRoom.x * CELL_SIZE;
-      const tz = coreRoom.z * CELL_SIZE;
+      // Core attaches to the wall furthest from the entrance inside
+      // the deepest room (engine picks the room; mount picks the wall).
       const ty = floorYOffset(roomFloor(coreRoom), this.baseFloor);
+      const mount = computeCoreMount(state.rooms, state.coreRoomId, ty);
+      const tx = mount?.world.x ?? coreRoom.x * CELL_SIZE;
+      const tz = mount?.world.z ?? coreRoom.z * CELL_SIZE;
+      const mountKey = mount
+        ? `${mount.roomId}:${mount.cellX},${mount.cellZ}:${mount.dirX},${mount.dirZ}`
+        : coreRoom.id;
+      const prevKey = this.coreMountInfo
+        ? `${this.coreMountInfo.roomId}:${this.coreMountInfo.cellX},${this.coreMountInfo.cellZ}:${this.coreMountInfo.dirX},${this.coreMountInfo.dirZ}`
+        : null;
+      this.coreMountInfo = mount;
       if (!this.seenCoreRoom) {
         this.seenCoreRoom = true;
         this.coreRoomId = coreRoom.id;
         this.coreAnchor.set(tx, ty, tz);
         this.coreTarget.set(tx, ty, tz);
         this.coreFrom.set(tx, ty, tz);
-        this.coreGroup?.position.set(tx, ty, tz);
-      } else if (coreRoom.id !== this.coreRoomId) {
+        this.coreYaw = this.coreYawFrom = this.coreYawTarget = mount?.yaw ?? 0;
+        if (this.coreGroup) {
+          this.coreGroup.position.set(tx, ty, tz);
+          this.coreGroup.rotation.y = this.coreYaw;
+        }
+      } else if (mountKey !== prevKey) {
+        const roomChanged = coreRoom.id !== this.coreRoomId;
         this.coreRoomId = coreRoom.id;
         this.coreFrom.copy(this.coreAnchor);
         this.coreTarget.set(tx, ty, tz);
+        this.coreYawFrom = this.coreYaw;
+        this.coreYawTarget = mount?.yaw ?? this.coreYaw;
         this.coreMigrationT = 0;
         this.audio.playCue('rumble', { x: tx, y: ty + 1.5, z: tz });
         this.dustUntil = this.elapsed + 2.4;
         this.corePulseUntil = this.elapsed + 1.4;
-        this.showToast('The dungeon rumbles — the Core withdraws to the very back…');
+        if (roomChanged) {
+          this.showToast('The dungeon rumbles — the Core withdraws to the farthest wall…');
+        }
       }
     }
     if (cue && this.prevState) this.cueDiffs(this.prevState, state);
@@ -1275,6 +1324,9 @@ export class DungeonScene {
       tiers.trap_masterwork,
       tiers.emission_lens,
       state.coreRoomId,
+      this.coreMountInfo
+        ? `${this.coreMountInfo.cellX},${this.coreMountInfo.cellZ}:${this.coreMountInfo.dirX},${this.coreMountInfo.dirZ}`
+        : '',
       state.rooms.filter((r) => r.kind === 'spawner_den' || r.traps > 0).length,
     ].join(':');
     if (signature === this.prestigeSignature) return;
@@ -1291,21 +1343,28 @@ export class DungeonScene {
     const gold = colorMaterial('#ffd76b', { basic: true });
     const rockMat = colorMaterial('#8a7f9e');
     const coreY = floorYOffset(roomFloor(core), this.baseFloor);
-    // Core Sanctum: gilded rings of pillars around the Core.
+    // Core Sanctum: gilded arc of pillars in front of the wall mount.
+    const mount = computeCoreMount(state.rooms, state.coreRoomId, coreY);
+    const mx = mount?.crystal.x ?? core.x * CELL_SIZE;
+    const mz = mount?.crystal.z ?? core.z * CELL_SIZE;
+    const fx = mount?.facingX ?? 0;
+    const fz = mount?.facingZ ?? 1;
     for (let ring = 0; ring < Math.min(3, tiers.core_sanctum); ring++) {
       const radius = 1.6 + ring * 0.55;
       const pillars = 8 + ring * 4;
       for (let i = 0; i < pillars; i++) {
         const a = (i / pillars) * Math.PI * 2;
+        // Keep pillars inside the room: skip the half behind the wall.
+        if (Math.cos(a) * fx + Math.sin(a) * fz < -0.2) continue;
         group.add(
           voxelBox(
             ring % 2 ? rockMat : gold,
             0.16,
             0.7 + ring * 0.35,
             0.16,
-            core.x * CELL_SIZE + Math.cos(a) * radius,
+            mx + Math.cos(a) * radius,
             coreY + 0.4 + ring * 0.18,
-            core.z * CELL_SIZE + Math.sin(a) * radius,
+            mz + Math.sin(a) * radius,
             a,
           ),
         );
@@ -2303,18 +2362,30 @@ export class DungeonScene {
   /* ---------------------------------------------------------------- */
 
   /**
-   * Pedestal + glow + crystal + light + rune ring, built once and moved
-   * as one group whenever the engine relocates the Core to the back
-   * room. Dimensions are at the new scale but the pedestal is kept low
-   * (glow at 1.55m) so the small viewpoint looks slightly up at it.
+   * Wall bracket + glow + crystal + light + rune ring, built once and
+   * moved as one group whenever the Core re-attaches to a new
+   * furthest wall. Local +Z faces into the room (toward the entrance
+   * path); the bracket roots into the wall behind (local -Z), crystal
+   * stands CORE_WALL_STANDOFF off the wall face at CORE_CRYSTAL_HEIGHT.
    */
   private buildCoreAssembly(): void {
     const mats = getVoxelMaterials();
     const group = new Group();
-    const z = CORE_OFFSET.z;
-    group.add(voxelBox(mats.rockDark, 2.4, 0.3, 2.4, 0, 0.15, z));
-    group.add(voxelBox(mats.rock, 1.7, 0.55, 1.7, 0, 0.57, z));
-    group.add(voxelBox(mats.runes, 1.15, 0.45, 1.15, 0, 1.07, z));
+    const z = CORE_WALL_STANDOFF;
+    // Root slab against the wall + tapering rock bracket + sill.
+    group.add(voxelBox(mats.rockDark, 1.7, 3.4, 0.35, 0, 1.9, -0.12));
+    group.add(voxelBox(mats.rock, 1.15, 2.5, 0.4, 0, 1.75, 0.08));
+    group.add(voxelBox(mats.runes, 0.8, 0.5, 0.85, 0, CORE_CRYSTAL_HEIGHT - 0.62, z - 0.1));
+    group.add(voxelBox(mats.rockDark, 1.5, 0.3, 1.1, 0, 0.15, 0.25));
+    // Claw prongs gripping the crystal from the bracket.
+    for (const side of [-1, 1]) {
+      group.add(
+        voxelBox(mats.rock, 0.18, 1.1, 0.18, side * 0.42, CORE_CRYSTAL_HEIGHT - 0.25, z - 0.05),
+      );
+      group.add(
+        voxelBox(mats.runes, 0.14, 0.5, 0.14, side * 0.34, CORE_CRYSTAL_HEIGHT + 0.42, z - 0.02),
+      );
+    }
     const glowMat = new MeshBasicMaterial({
       color: '#7fe7ff',
       transparent: true,
@@ -2322,31 +2393,31 @@ export class DungeonScene {
       depthWrite: false,
     });
     glowMat.userData.owned = true;
-    const glowMesh = voxelSphere(glowMat, 0.42, 0, CORE_OFFSET.y, z);
+    const glowMesh = voxelSphere(glowMat, 0.42, 0, CORE_CRYSTAL_HEIGHT, z);
     group.add(glowMesh);
     const crystal = new Mesh(
       new IcosahedronGeometry(0.27, 0),
       colorMaterial('#d8fbff', { basic: true }),
     );
-    crystal.position.set(0, CORE_OFFSET.y, z);
+    crystal.position.set(0, CORE_CRYSTAL_HEIGHT, z);
     group.add(crystal);
     this.coreGlow = glowMesh;
     this.coreGlowMat = glowMat;
     this.coreCrystal = crystal;
     this.coreLight = new PointLight('#59d8ff', 16, 16, 1.7);
     this.coreLight.castShadow = false;
-    this.coreLight.position.set(0, CORE_OFFSET.y, z);
+    this.coreLight.position.set(0, CORE_CRYSTAL_HEIGHT, z);
     group.add(this.coreLight);
+    // Rune ring in the wall plane around the crystal (halo), slow spin
+    // around local Z via a wrapper the update loop rotates.
     const ring = new Group();
-    ring.position.set(0, 0.08, z);
+    ring.position.set(0, CORE_CRYSTAL_HEIGHT, z - 0.18);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      ring.add(
-        voxelBox(mats.runes, 0.45, 0.07, 0.27, Math.cos(a) * 1.65, 0, Math.sin(a) * 1.65, -a),
-      );
+      ring.add(voxelBox(mats.runes, 0.34, 0.12, 0.1, Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0, a));
     }
     group.add(ring);
-    this.spinners.push({ roomId: '__core__', obj: ring, speed: 0.25 });
+    this.coreRing = ring;
     this.coreGroup = group;
     this.staticEntities.push(this.world.createTransformEntity(group));
 
@@ -2428,7 +2499,7 @@ export class DungeonScene {
         0.07,
         (rng() - 0.5) * 4.8,
         AUTHORED_WALL_HEIGHT * ROOM_SCALE - 0.09,
-        (rng() - 0.5) * 4.8 + CORE_OFFSET.z,
+        (rng() - 0.5) * 4.8,
         rng() * Math.PI,
       );
       crack.visible = true;
@@ -2526,7 +2597,7 @@ export class DungeonScene {
     for (let i = 0; i < dustCount; i++) {
       this.resDustPos[i * 3] = (rng() - 0.5) * 6.8;
       this.resDustPos[i * 3 + 1] = rng() * 4.5;
-      this.resDustPos[i * 3 + 2] = CORE_OFFSET.z + (rng() - 0.5) * 7.5;
+      this.resDustPos[i * 3 + 2] = (rng() - 0.5) * 7.5;
     }
     const dustGeo = new BufferGeometry();
     dustGeo.setAttribute('position', new BufferAttribute(this.resDustPos, 3));

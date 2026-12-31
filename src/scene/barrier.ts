@@ -18,6 +18,9 @@ export class BarrierVisual {
     opacity: 0.13,
     blending: AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
     side: 2, // DoubleSide
   });
   private edgeMat = new MeshBasicMaterial({
@@ -97,7 +100,7 @@ export class BarrierVisual {
   }
 
   update(time: number, reducedFlashing: boolean): void {
-    const pulse = reducedFlashing ? 0.02 : 0.045;
+    const pulse = reducedFlashing ? 0 : 0.03;
     this.wallMat.opacity = 0.13 + Math.sin(time * 1.3) * pulse;
   }
 

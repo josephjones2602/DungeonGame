@@ -562,15 +562,18 @@ export class RoomBuilder {
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     mat.userData.owned = true;
     const inset = 0.28;
     const w = b.maxX - b.minX - inset * 2;
     const d = b.maxZ - b.minZ - inset * 2;
-    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.minZ + inset));
-    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.045, b.maxZ - inset));
-    group.add(voxelBox(mat, 0.14, 0.07, d, b.minX + inset, 0.045, b.cz));
-    group.add(voxelBox(mat, 0.14, 0.07, d, b.maxX - inset, 0.045, b.cz));
+    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.09, b.minZ + inset));
+    group.add(voxelBox(mat, w, 0.07, 0.14, b.cx, 0.09, b.maxZ - inset));
+    group.add(voxelBox(mat, 0.14, 0.07, d, b.minX + inset, 0.09, b.cz));
+    group.add(voxelBox(mat, 0.14, 0.07, d, b.maxX - inset, 0.09, b.cz));
     for (const [x, z] of [
       [b.minX + 0.45, b.minZ + 0.45],
       [b.maxX - 0.45, b.minZ + 0.45],

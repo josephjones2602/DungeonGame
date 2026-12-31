@@ -58,8 +58,10 @@ export const CAMERA_FOV = 55;
 /** Desktop pan speeds, m/s. Were 3.2 / 6.5. */
 export const PAN_SPEED = 4.8;
 export const PAN_SPEED_FAST = 9.6;
-/** Core glow offset from its room centre (pedestal stands north). */
-export const CORE_OFFSET = { x: 0, y: 1.55, z: -2.1 } as const;
+/**
+ * Core crystal placement lives in coreMount.ts: it attaches to the
+ * wall furthest from the entrance inside the deepest room.
+ */
 /** Generous invisible click volumes, metres (width/height/depth). */
 export const HIT_VOLUMES = {
   creature: { w: 1.3, h: 1.7, d: 1.3 },

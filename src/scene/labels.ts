@@ -37,6 +37,8 @@ export interface TextSpriteOptions {
    */
   depthTest?: boolean;
   opacity?: number;
+  /** Explicit render order (stable sorting for through-wall labels). */
+  renderOrder?: number;
   /** Comfort label-size multiplier; can be changed live. */
   scaleFactor?: number;
 }
@@ -123,10 +125,11 @@ export class TextSprite {
       opacity: options.opacity ?? 1,
       depthTest: options.depthTest ?? true,
       depthWrite: false,
+      alphaTest: 0.02,
     });
     this.scaleFactor = Math.min(2, Math.max(0.5, options.scaleFactor ?? 1));
     this.sprite = new Sprite(this.material);
-    if (options.depthTest === false) this.sprite.renderOrder = 50;
+    this.sprite.renderOrder = options.renderOrder ?? (options.depthTest === false ? 50 : 10);
     // Lets generic scene teardown dispose labels without knowing the class.
     this.sprite.userData.disposeLabel = (): void => this.dispose();
     this.setText(text);

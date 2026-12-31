@@ -224,7 +224,7 @@ describe('hover affordances + wrist chip + prompts', () => {
 
   it('context prompt teaches dig, then teleport, then wheel, then rests', () => {
     const base = { secondsInVr: 10, dug: false, teleported: false, wheelOpened: false };
-    expect(vrContextPrompt(base)).toMatch(/glowing green ghost/i);
+    expect(vrContextPrompt(base)).toMatch(/point at a wall/i);
     expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick forward/i);
     expect(vrContextPrompt({ ...base, dug: true, teleported: true })).toMatch(/grip/i);
     expect(vrContextPrompt({ ...base, dug: true, teleported: true, wheelOpened: true })).toBeNull();

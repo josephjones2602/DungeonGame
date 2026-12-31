@@ -144,6 +144,13 @@ export interface GhostVisual {
   reroll: number;
 }
 
+export interface WallVisual {
+  entity: Entity;
+  group: Group;
+  material: MeshBasicMaterial;
+  target: import('./wallTargets.js').WallTarget;
+}
+
 export interface PlateVisual {
   entity: Entity;
   group: Group;

@@ -124,7 +124,9 @@ import {
   type ProxyVisual,
   TOOL_NAMES,
   VERB_DEFS,
+  type WallVisual,
 } from './controlsData.js';
+import { CORE_CRYSTAL_HEIGHT, CORE_WALL_STANDOFF, computeCoreMount } from './coreMount.js';
 import {
   chooseGhostReroll,
   ghostHoverLabel,
@@ -133,6 +135,7 @@ import {
   proxyHoverLabel,
   roomHoverLabel,
   vrContextPrompt,
+  wallHoverLabel,
   wristChipLabel,
 } from './editAffordances.js';
 import { headObject } from './headPose.js';
@@ -170,7 +173,6 @@ import {
 import { type DungeonFrame, frameDungeon } from './overview.js';
 import {
   CELL_SIZE,
-  CORE_OFFSET,
   coreRoomOf,
   HIT_VOLUMES,
   PAN_SPEED,
@@ -192,6 +194,7 @@ import {
   type WheelItem,
   wheelItemPositions,
 } from './vrControls.js';
+import { computeWallTargets, type WallTarget, wallGhostKey } from './wallTargets.js';
 
 export interface InWorldControlsOptions {
   onToast?: (message: string) => void;
@@ -265,6 +268,7 @@ export class InWorldControls {
   private readonly clickables: Clickable[] = [];
   private readonly ghosts = new Map<string, GhostVisual>();
   private readonly plates = new Map<string, PlateVisual>();
+  private readonly walls = new Map<string, WallVisual>();
   private readonly staticEntities: Entity[] = [];
   private toastLabel: TextSprite | null = null;
   private hoverLabel: TextSprite | null = null;
@@ -481,10 +485,21 @@ export class InWorldControls {
         reducedFlashing: this.settings.reducedFlashing,
       });
       ghost.material.opacity = visual.opacity;
-      ghost.material.depthTest = visual.depthTest;
-      ghost.group.renderOrder = visual.renderOrder;
-      ghost.crystal.position.y = 2.35 + Math.sin(time * 2 + ghost.phase) * 0.13;
-      ghost.crystal.rotation.y = time * 1.4 + ghost.phase;
+      if (ghost.material.depthTest !== visual.depthTest) {
+        ghost.material.depthTest = visual.depthTest;
+      }
+      // Stable per-ghost render order: overlapping transparent
+      // footprints otherwise re-sort as the head moves and flicker.
+      ghost.group.renderOrder = visual.renderOrder + (Math.floor(ghost.phase * 10) % 7) * 0.01;
+      // Footprint fill only while hovered (wall or ghost): many
+      // overlapping translucent fills were the main flicker source.
+      // Frames stay visible through walls as the dig invitation.
+      ghost.cellsGroup.children.forEach((child, i) => {
+        if (i % 5 === 0) child.visible = ghost.hovered;
+      });
+      const calm = this.settings.reducedFlashing;
+      ghost.crystal.position.y = calm ? 2.35 : 2.35 + Math.sin(time * 2 + ghost.phase) * 0.07;
+      ghost.crystal.rotation.y = calm ? ghost.phase : time * 0.7 + ghost.phase;
     }
 
     // Room plates: subtle tint with an edit tool, red flash when locked.
@@ -497,7 +512,7 @@ export class InWorldControls {
     for (const plate of this.plates.values()) {
       const flashing = time < plate.flashUntil;
       plate.material.color.set(flashing ? '#ff2233' : '#7fe7ff');
-      plate.material.opacity = flashing ? 0.38 : editActive ? 0.1 : 0.035;
+      plate.material.opacity = flashing ? 0.38 : editActive ? 0.08 : 0;
     }
 
     // Desktop pan (non-immersive only; VR uses locomotion). Held in
@@ -627,6 +642,10 @@ export class InWorldControls {
     for (const plate of this.plates.values()) {
       this.destroyGroup(plate.entity, plate.group);
     }
+    for (const wall of this.walls.values()) {
+      this.destroyGroup(wall.entity, wall.group);
+    }
+    this.walls.clear();
     for (const proxy of this.proxies.values()) {
       this.destroyGroup(proxy.entity, proxy.group);
     }
@@ -968,34 +987,49 @@ export class InWorldControls {
   /* Core-follow anchors + stat screen + click proxies                 */
   /* ---------------------------------------------------------------- */
 
-  private coreAnchor(): { x: number; y: number; z: number } {
-    if (this.opts.getCoreAnchor) return this.opts.getCoreAnchor();
+  /**
+   * Core mount base (wall furthest from entrance). Scene supplies the
+   * animated position during migration; facing comes from the mount
+   * computation over current state (deterministic, same rule).
+   */
+  private coreAnchor(): { x: number; y: number; z: number; facingX: number; facingZ: number } {
     const state = this.latestState;
     const room = state ? coreRoomOf(state.rooms, state.coreRoomId) : undefined;
-    return room && state
-      ? {
-          x: room.x * CELL_SIZE,
-          y: floorYOffset(roomFloor(room), baseFloorOf(state.rooms)),
-          z: room.z * CELL_SIZE,
-        }
-      : { x: 0, y: 0, z: 0 };
+    const floorY = room && state ? floorYOffset(roomFloor(room), baseFloorOf(state.rooms)) : 0;
+    const mount = state ? computeCoreMount(state.rooms, state.coreRoomId, floorY) : null;
+    const base = this.opts.getCoreAnchor
+      ? this.opts.getCoreAnchor()
+      : (mount?.world ?? { x: 0, y: 0, z: 0 });
+    return {
+      ...base,
+      facingX: mount?.facingX ?? 0,
+      facingZ: mount?.facingZ ?? 1,
+    };
   }
 
   /** Small tool label, Core proxy, and stat panel ride with the Core. */
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
     if (this.ledger.toolLabel) {
-      this.ledger.toolLabel.sprite.position.set(anchor.x - 1.15, anchor.y + 2.45, anchor.z - 0.4);
+      this.ledger.toolLabel.sprite.position.set(
+        anchor.x + anchor.facingX * 1.2,
+        anchor.y + 3.3,
+        anchor.z + anchor.facingZ * 1.2,
+      );
     }
     if (this.toastLabel) {
-      this.toastLabel.sprite.position.set(anchor.x, anchor.y + 1.1, anchor.z + 1.4);
+      this.toastLabel.sprite.position.set(
+        anchor.x + anchor.facingX * 2.2,
+        anchor.y + 1.1,
+        anchor.z + anchor.facingZ * 2.2,
+      );
     }
     const coreProxy = this.proxies.get('core');
     if (coreProxy) {
       coreProxy.group.position.set(
-        anchor.x + CORE_OFFSET.x,
-        anchor.y + CORE_OFFSET.y,
-        anchor.z + CORE_OFFSET.z,
+        anchor.x + anchor.facingX * CORE_WALL_STANDOFF,
+        anchor.y + CORE_CRYSTAL_HEIGHT,
+        anchor.z + anchor.facingZ * CORE_WALL_STANDOFF,
       );
     }
     // Stat panel: pulls up in front of the viewer and follows smoothly
@@ -1286,6 +1320,7 @@ export class InWorldControls {
     if (this.ledger.statGroup && on) this.ledger.statGroup.visible = false;
     for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
     for (const plate of this.plates.values()) plate.group.visible = visible;
+    for (const wall of this.walls.values()) wall.group.visible = visible;
     for (const proxy of this.proxies.values()) proxy.group.visible = visible;
   }
 
@@ -1323,7 +1358,11 @@ export class InWorldControls {
       };
     }
     const anchor = this.coreAnchor();
-    return { x: anchor.x, y: anchor.y + 2.3, z: anchor.z - 2.1 };
+    return {
+      x: anchor.x + anchor.facingX * CORE_WALL_STANDOFF,
+      y: anchor.y + CORE_CRYSTAL_HEIGHT,
+      z: anchor.z + anchor.facingZ * CORE_WALL_STANDOFF,
+    };
   }
 
   /** Barrier bounds: session/scene supplied, else computed from rooms. */
@@ -2308,9 +2347,9 @@ export class InWorldControls {
       'core',
       'core',
       HIT_VOLUMES.core,
-      anchor.x + CORE_OFFSET.x,
-      anchor.y + CORE_OFFSET.y,
-      anchor.z + CORE_OFFSET.z,
+      anchor.x + anchor.facingX * CORE_WALL_STANDOFF,
+      anchor.y + CORE_CRYSTAL_HEIGHT,
+      anchor.z + anchor.facingZ * CORE_WALL_STANDOFF,
       () => this.manipulateClick('core', {}),
     );
     const entrance = state.rooms.find((r) => r.kind === 'entrance');
@@ -2651,7 +2690,7 @@ export class InWorldControls {
     if (this.immersive()) {
       switch (tool) {
         case 'dig':
-          return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: point at a glowing green ghost, pull trigger to dig. Point at a room for its menu. Flick stick ↑↓ = room purpose.`;
+          return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: point at a wall, pull trigger to dig beyond it. Point at a room for its menu. Flick stick ↑↓ = room purpose.`;
         case 'trap':
           return 'DEFEND: point at a room, pull trigger, choose trap or monster.';
         case 'spawn':
@@ -2673,7 +2712,7 @@ export class InWorldControls {
     const key = toolBinding(tool).display;
     switch (tool) {
       case 'dig':
-        return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: click a green ghost to dig, click a room for its menu. Q/E purpose · R shape. (Key ${key} shortcut)`;
+        return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: click a wall to dig beyond it, click a room for its menu. Q/E purpose · R shape. (Key ${key} shortcut)`;
       case 'trap':
         return `DEFEND: click a room and choose trap or monster. (Key ${key} = trap shortcut)`;
       case 'spawn':
@@ -3017,8 +3056,11 @@ export class InWorldControls {
         const material = new MeshBasicMaterial({
           color: '#7fe7ff',
           transparent: true,
-          opacity: 0.035,
+          opacity: 0,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         });
         material.userData.owned = true;
         group.visible = !this.bodyMode;
@@ -3081,7 +3123,7 @@ export class InWorldControls {
               0.04,
               5.6,
               (cell.x - room.x) * CELL_SIZE,
-              0.02,
+              0.07,
               (cell.z - room.z) * CELL_SIZE,
             ),
           );
@@ -3217,7 +3259,7 @@ export class InWorldControls {
             editable.reason ||
               room.lockReason ||
               (isPermanentLock(room)
-                ? `${room.name} cannot be edited — dig from a glowing green ghost instead.`
+                ? `${room.name} cannot be edited — point at a wall to dig beyond it instead.`
                 : `🔒 ${lockers ?? 'Adventurers'} lock ${room.name} by being shallower than it. It frees when they leave or go deeper.`),
             this.engine.getState(),
           ),
@@ -3246,7 +3288,7 @@ export class InWorldControls {
         this.resultFeedback(Boolean(green));
         this.toast(
           green
-            ? `${room.name} is built — dig outward from a glowing green ghost cell (point + trigger).`
+            ? `${room.name} is built — point at a wall and pull trigger to dig beyond it.`
             : `${room.name} is built, but no ghost is diggable yet — wait for mana, or flick the dominant stick up/down for a cheaper room.`,
         );
         break;
@@ -3352,6 +3394,9 @@ export class InWorldControls {
           opacity: 0.46,
           depthWrite: false,
           depthTest: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
         });
         material.userData.owned = true;
         const cellsGroup = new Group();
@@ -3461,10 +3506,10 @@ export class InWorldControls {
           const ox = (cell.x - candidate.x) * CELL_SIZE;
           const oz = (cell.z - candidate.z) * CELL_SIZE;
           ghost.cellsGroup.add(voxelBox(ghost.material, 5.2, 1.65, 5.2, ox, 0.83, oz));
-          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz - 2.55));
-          ghost.cellsGroup.add(voxelBox(ghost.material, 5.3, 0.13, 0.2, ox, 1.7, oz + 2.55));
-          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox - 2.55, 1.7, oz));
-          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 5.3, ox + 2.55, 1.7, oz));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 4.9, 0.13, 0.2, ox, 1.7, oz - 2.45));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 4.9, 0.13, 0.2, ox, 1.7, oz + 2.45));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 4.9, ox - 2.45, 1.7, oz));
+          ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 4.9, ox + 2.45, 1.7, oz));
         }
       }
       this.refreshGhostLabel(ghost);
@@ -3478,6 +3523,160 @@ export class InWorldControls {
         if (idx >= 0) this.clickables.splice(idx, 1);
       }
     }
+    this.syncWallTargets(state);
+  }
+
+  /**
+   * Wall dig targets: full-height invisible proxies on every solid
+   * wall segment of the focus floor. Pointing at a wall previews the
+   * ghost beyond it (hover brightens that footprint); trigger digs
+   * exactly that preview. Blocked walls explain themselves. This is
+   * the VR/web parity fix: walls were not clickable at all, and the
+   * low ghost footprint behind them was easy to miss in-headset.
+   */
+  private syncWallTargets(state: GameState): void {
+    const floor = this.viewFloor;
+    const floorY = floorYOffset(floor, baseFloorOf(state.rooms));
+    const targets = computeWallTargets(
+      state.rooms,
+      engineCandidates(this.engine, floor),
+      floor,
+      floorY,
+    );
+    const seen = new Set<string>();
+    for (const target of targets) {
+      seen.add(target.key);
+      let wall = this.walls.get(target.key);
+      if (!wall) {
+        const group = new Group();
+        const material = new MeshBasicMaterial({
+          color: '#57d977',
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -6,
+          polygonOffsetUnits: -6,
+        });
+        material.userData.owned = true;
+        group.add(voxelBox(material, target.size.w, target.size.h, target.size.d, 0, 0, 0));
+        group.visible = !this.bodyMode;
+        const key = target.key;
+        const entity = this.makeClickable(
+          group,
+          () => {
+            const current = this.walls.get(key);
+            if (current) this.clickWall(current.target);
+          },
+          (hovered) => {
+            const current = this.walls.get(key);
+            if (!current) return;
+            const ghostKey = wallGhostKey(current.target);
+            const ghost = this.ghosts.get(ghostKey);
+            if (hovered) {
+              this.lastRoomId = current.target.roomId;
+              if (ghost) {
+                ghost.hovered = true;
+                this.hoveredGhostKey = ghostKey;
+                this.refreshGhostLabel(ghost);
+              }
+              current.material.color.set(
+                current.target.kind === 'blocked' || (ghost && !ghost.ok) ? '#ff4455' : '#57d977',
+              );
+              current.material.opacity = 0.16;
+            } else {
+              current.material.opacity = 0;
+              if (ghost && this.hoveredGhostKey === ghostKey) {
+                ghost.hovered = false;
+                this.hoveredGhostKey = null;
+                this.refreshGhostLabel(ghost);
+              }
+            }
+          },
+          {
+            hoverLabel: () => {
+              const current = this.walls.get(key);
+              if (!current) return null;
+              return this.wallHoverText(current.target);
+            },
+            hoverPos: () => {
+              const current = this.walls.get(key);
+              const t = current?.target ?? target;
+              return { x: t.world.x, y: t.world.y + 1.6, z: t.world.z };
+            },
+          },
+        );
+        wall = { entity, group, material, target };
+        this.walls.set(key, wall);
+      }
+      wall.target = target;
+      wall.group.position.set(target.world.x, target.world.y, target.world.z);
+      wall.group.visible = !this.bodyMode;
+    }
+    for (const [key, wall] of [...this.walls]) {
+      if (!seen.has(key)) {
+        this.destroyGroup(wall.entity, wall.group);
+        this.walls.delete(key);
+        const idx = this.clickables.findIndex((c) => c.entity === wall.entity);
+        if (idx >= 0) this.clickables.splice(idx, 1);
+      }
+    }
+  }
+
+  /** Hover text for a wall: dig preview, refusal, or room action. */
+  private wallHoverText(target: WallTarget): string {
+    if (this.tool !== 'dig' && this.tool !== 'reshape' && this.explicitTool) {
+      const state = this.latestState;
+      const room = state?.rooms.find((r) => r.id === target.roomId);
+      return room
+        ? roomHoverLabel(
+            this.tool,
+            {
+              roomName: room.name,
+              kind: room.kind,
+              editable: engineRoomEditable(this.engine, room.id).editable,
+              lockReason: room.lockReason,
+              excavating: room.status === 'excavating',
+            },
+            this.immersive(),
+          )
+        : target.roomName;
+    }
+    if (target.kind === 'blocked') return target.reason ?? 'Solid rock.';
+    const ghost = this.ghosts.get(wallGhostKey(target));
+    const afford =
+      ghost && !ghost.ok
+        ? ` ${affordabilityText(this.engine.getState(), ghost.manaCost ?? 0, ghost.dpCost ?? 0) ?? ''}`
+        : '';
+    return (
+      wallHoverLabel({
+        buildName: `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect}`,
+        manaCost: ghost?.manaCost ?? this.selectedBuild.manaCost,
+        dpCost: ghost?.dpCost ?? this.selectedBuild.dpCost,
+        cellCount: ghost?.cellCount ?? 1,
+        ok: ghost?.ok ?? false,
+        message: ghost?.message ?? 'No dig site beyond this wall.',
+        immersive: this.immersive(),
+      }) + afford
+    );
+  }
+
+  /** Trigger/click on a wall: dig beyond it, or explain / room action. */
+  private clickWall(target: WallTarget): void {
+    this.lastRoomId = target.roomId;
+    if (this.tool !== 'dig' && this.tool !== 'reshape' && this.explicitTool) {
+      const room = this.latestState?.rooms.find((r) => r.id === target.roomId);
+      if (room) this.applyToolToRoom(room);
+      return;
+    }
+    if (target.kind === 'blocked') {
+      this.resultFeedback(false);
+      this.toast(target.reason ?? 'Solid rock — no dig site beyond this wall.');
+      return;
+    }
+    const ghost = this.ghosts.get(wallGhostKey(target));
+    // Preview = charge: dig with the exact reroll the ghost previewed.
+    this.digAt(target.targetX, target.targetZ, target.floor, ghost?.reroll ?? this.rerollSeed);
   }
 
   private refreshGhostLabels(): void {

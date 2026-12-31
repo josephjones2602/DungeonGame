@@ -133,7 +133,7 @@ export class TerrainVisuals {
   }
 
   update(time: number, reducedFlashing: boolean): void {
-    const damp = reducedFlashing ? 0.3 : 1;
+    const damp = reducedFlashing ? 0 : 1;
     for (const cluster of this.clusters) {
       const spec = cluster.kind === 'none' ? undefined : TERRAIN_SPECS[cluster.kind];
       if (!spec || spec.motion === 'still') continue;

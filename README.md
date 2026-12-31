@@ -69,13 +69,13 @@ every clickable thing has a generous invisible hit volume (creature 1.3m,
 item ~1.2m, trap 1.5m, gate 3.4m, Core 2.2m) so small people in big rooms
 stay easy to click with a controller ray. In VR your real head height
 can't shrink, so the small viewpoint there comes from the grander rooms,
-smaller people, lower Core pedestal (glow at 1.55m), and the narrower
+smaller people, wall-mounted Core crystal (2.2m), and the narrower
 desktop fov.
 
 ## How to play (10 lines)
 
 1. **Point + trigger (VR) / point + click (desktop) does the obvious thing.**
-2. Green ghost = dig there. Mana pays for digging/building and refills.
+2. Point at a wall and pull trigger/click to dig beyond it (green ghost = diggable). Mana pays for digging/building and refills.
 3. Point at a room = its menu: add trap, spawn monster, change purpose.
 4. Dread pays for traps/monsters; parties, tolls, and time refill it.
 5. Follow the ◎ objective — it always says the next step.
@@ -126,12 +126,14 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
 1. You spawn **inside the Core chamber, facing the Core**, in **BUILD** mode. The chip on your dominant controller and the
    ◎ objective always show what to do next. Only digging is unlocked
    at first; Defend/Speak/etc. appear when they become relevant.
-2. **Glowing ghost cells** show where you can dig — green means
-   diggable now, and they glow through walls so you can see them from
-   inside the room. A fresh dungeon always shows green ghosts.
-3. **Point your dominant controller** at a ghost. The hover label says
-   exactly what will happen, e.g. “Pull trigger to dig here — Corridor,
-   10 mana”. **Pull trigger** to dig. Locked rooms explain why in one
+2. **Walls are the dig button.** Every solid wall segment is a target:
+   point at a wall and the ghost footprint beyond it previews the new
+   room (green = diggable now, glowing through the wall). Blocked
+   walls explain why. Desktop click on a wall does the same thing.
+3. **Point your dominant controller** at a wall (or its ghost). The
+   hover label says exactly what will happen, e.g. “Pull trigger to
+   dig — Corridor, 10 mana”. **Pull trigger** to dig exactly that
+   preview. Locked rooms explain why in one
    short line, only while you point at them.
 4. **Point at a room + trigger** opens its menu (trap / monster /
    change purpose / boss). **Flick dominant stick left/right** cycles
@@ -205,7 +207,7 @@ gate on clicking. Locked systems stay hidden until unlocked.
 
 | Key | Action |
 | --- | --- |
-| `1` Build | Click a ghost cell to excavate the selected room there |
+| `1` Build | Click a wall (or ghost cell) to excavate the selected room beyond it |
 | `2` Defend (trap) | Click a room to place/remove a trap (`Q`/`E` toggles place/remove) |
 | `3` Defend (monster) | Click a room to spawn the selected species there |
 | `4` Change purpose | Click an editable room to change it to the selected purpose |
@@ -511,7 +513,7 @@ wrist-wheel comfort page, persisted).
   Mana and Dread; absorbing, delving, and meeting intruders
   also teach you combine elements (see Combine below).
 - **Excavate where you choose**: press `1` (Dig), `Q`/`E` to pick a room
-  type, then click a translucent ghost cell adjacent to your dungeon. Ghosts show
+  type, then click a wall of your dungeon (or the translucent ghost cell beyond it). Ghosts show
   seismic hints about what is buried there (glinting, echoing, damp, danger,
   quiet) — deeper and farther cells are richer and riskier. Excavation takes
   time, and finishing a dig reveals a **delving discovery**: mineral veins,

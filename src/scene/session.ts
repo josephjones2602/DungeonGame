@@ -882,18 +882,22 @@ export class Session {
     const plan = locomotionPlan(settings);
     if (this.mode === 'dungeon' || this.mode === 'host') {
       const anchor = scene.coreRoomAnchor;
-      // Inside the chamber (south wall face ~+2.73m), facing the Core.
+      const mount = scene.coreMount;
+      const fx = mount?.facingX ?? 0;
+      const fz = mount?.facingZ ?? 1;
+      // Stand inside the chamber in front of the wall-mounted Core,
+      // facing it (mount facing points into the room, toward us).
       world.player.position.set(
-        anchor.x,
+        anchor.x + fx * 3.4,
         anchor.y + (settings.seated ? -SEATED_DROP_M : 0),
-        anchor.z + 1.8,
+        anchor.z + fz * 3.4,
       );
       const player = world.player as unknown as { rotation?: { y: number } };
-      if (player.rotation) player.rotation.y = 0;
+      if (player.rotation) player.rotation.y = Math.atan2(fx, fz) + Math.PI;
       toast(
         plan.mode === 'teleport'
-          ? 'You are the wisp. DIG is on: point at a glowing green ghost, pull trigger. Move: push off-hand stick forward, aim arc, release. Hold off-hand grip for tools.'
-          : 'You are the wisp. DIG is on: point at a glowing green ghost, pull trigger. Smooth slide: off-hand stick. Hold off-hand grip for tools.',
+          ? 'You are the wisp. DIG is on: point at a wall, pull trigger to dig beyond it. Move: push off-hand stick forward, aim arc, release. Hold off-hand grip for tools.'
+          : 'You are the wisp. DIG is on: point at a wall, pull trigger to dig beyond it. Smooth slide: off-hand stick. Hold off-hand grip for tools.',
       );
     } else {
       toast(
