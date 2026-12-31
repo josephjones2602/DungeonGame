@@ -205,7 +205,7 @@ describe('hover affordances + wrist chip + prompts', () => {
         { roomName: 'Core Chamber', kind: 'core_chamber', editable: true },
         true,
       ),
-    ).toMatch(/glowing ghost/i);
+    ).toMatch(/trap \/ monster \/ purpose menu/i);
     expect(
       roomHoverLabel(
         'trap',
@@ -224,7 +224,7 @@ describe('hover affordances + wrist chip + prompts', () => {
 
   it('context prompt teaches dig, then teleport, then wheel, then rests', () => {
     const base = { secondsInVr: 10, dug: false, teleported: false, wheelOpened: false };
-    expect(vrContextPrompt(base)).toMatch(/glowing ghost/i);
+    expect(vrContextPrompt(base)).toMatch(/glowing green ghost/i);
     expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick forward/i);
     expect(vrContextPrompt({ ...base, dug: true, teleported: true })).toMatch(/grip/i);
     expect(vrContextPrompt({ ...base, dug: true, teleported: true, wheelOpened: true })).toBeNull();

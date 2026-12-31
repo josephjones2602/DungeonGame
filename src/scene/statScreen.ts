@@ -95,7 +95,7 @@ export function fallbackStatScreen(state: GameState): StatScreenData {
       {
         heading: 'LEDGER UNAVAILABLE',
         lines: [
-          `Mana ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · Core ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`,
+          `Mana ${Math.floor(state.mana)} (dig/build) · Dread ${Math.floor(state.dp)} (traps/monsters) · Core ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`,
           'The full ledger could not be read just now.',
           'Close and reopen the stat screen (Tab/G) to try again.',
         ],

@@ -5,7 +5,7 @@ dungeon. Adventurers, guild scouts, inquisitors, and worse walk your halls.
 Absorb what they drop, build rooms and traps, spawn monsters with
 personalities, bluff and bargain through a deterministic mock narrator — and evolve.
 Every playthrough starts identically and bare: one empty Core Chamber, one
-tunnel to the surface entrance, no items, 0 DP, no discovered
+tunnel to the surface entrance, no items, 0 Dread, no discovered
 elements, and a 12-mana seed. From
 there it mutates into a different game based on what you focus on: trap
 architecture, spore alchemy, slaughter, deception, arcane engineering, chaos
@@ -15,8 +15,10 @@ Built with **Meta's Immersive Web SDK (IWSDK)** — Three.js, ECS, and
 grabbing (stock locomotion disabled; arc teleport is ours) — targeting **Meta Quest 2** in the Quest Browser, with **IWER
 desktop emulation** so the same build plays with mouse and keyboard. There
 is no external control screen and there are no clickable tool widgets: you
-edit the dungeon from inside it — keyboard-first on desktop, full
-controller controls in VR (no keyboard needed) — and **pointing manipulates
+edit the dungeon from inside it — one contextual verb (point +
+trigger/click does the obvious thing), three plain modes
+(Build / Defend / Speak), progressive unlocks, and one guided
+objective at a time; keyboard keys are shortcuts only — and **pointing manipulates
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, and ghost
 cells. There are **no giant key-instruction placards**: desktop help
@@ -70,6 +72,19 @@ can't shrink, so the small viewpoint there comes from the grander rooms,
 smaller people, lower Core pedestal (glow at 1.55m), and the narrower
 desktop fov.
 
+## How to play (10 lines)
+
+1. **Point + trigger (VR) / point + click (desktop) does the obvious thing.**
+2. Green ghost = dig there. Mana pays for digging/building and refills.
+3. Point at a room = its menu: add trap, spawn monster, change purpose.
+4. Dread pays for traps/monsters; parties, tolls, and time refill it.
+5. Follow the ◎ objective — it always says the next step.
+6. Spend 67 mana total and the surface discovers you; parties of 3–5 come.
+7. Louder mana glow = parties come sooner. Defend the path to your Core.
+8. Fleeing party? Point + trigger spares them (+reputation).
+9. New systems unlock when relevant — Defend, Speak, Combine, Guild, Prestige.
+10. Move in VR: push off-hand stick forward, aim the arc, release to blink.
+
 ## Play it live
 
 **https://josephjones2602.github.io/DungeonGame/**
@@ -108,9 +123,9 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
 
 ### VR editing, step by step (no keyboard, no placards)
 
-1. You spawn **inside the Core chamber, facing the Core**, with **DIG**
-   already selected. The small chip on your dominant controller shows
-   the current tool + selection at all times.
+1. You spawn **inside the Core chamber, facing the Core**, in **BUILD** mode. The chip on your dominant controller and the
+   ◎ objective always show what to do next. Only digging is unlocked
+   at first; Defend/Speak/etc. appear when they become relevant.
 2. **Glowing ghost cells** show where you can dig — green means
    diggable now, and they glow through walls so you can see them from
    inside the room. A fresh dungeon always shows green ghosts.
@@ -118,14 +133,16 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    exactly what will happen, e.g. “Pull trigger to dig here — Corridor,
    10 mana”. **Pull trigger** to dig. Locked rooms explain why in one
    short line, only while you point at them.
-4. **Flick dominant stick left/right** to cycle tools (dig, trap, spawn,
-   reshape, combine, speak, voice, promote — pause is not in the cycle).
-   **Flick dominant stick up/down** to cycle the selection (room type,
+4. **Point at a room + trigger** opens its menu (trap / monster /
+   change purpose / boss). **Flick dominant stick left/right** cycles
+   the three plain modes — Build, Defend, Speak (Combine once
+   unlocked). **Flick up/down** cycles the choice (room purpose,
    species, element, phrase).
-5. **Hold off-hand grip** (≥250 ms) for the tool wheel; flick dominant
-   stick left/right to change page (tools, elements, phrases, guild,
-   prestige/mercy, comfort), point + trigger to select, release grip to
-   close. Selecting a tool never also fires it.
+5. **Hold off-hand grip** (≥250 ms) for choices; flick dominant stick
+   left/right to change page — only unlocked pages exist (elements,
+   phrases, guild, prestige/mercy, comfort). Point + trigger selects,
+   release grip closes. Tap grip / Esc hides the objective until it
+   changes.
 6. Grip combos: grip+B/Y designate boss room, grip+A/X build stair down,
    grip+thumbstick-click re-roll shape, grip+stick up/down shift focus
    floor. **A/X** pulls up the modest stat ledger (off-hand stick
@@ -178,20 +195,20 @@ tuned off with justification in the config: `noNonNullAssertion`, since the
 engine/scene assert on internally guaranteed lookups that strict `tsc`
 already covers elsewhere.
 
-## Controls (keyboard-first)
+## Controls (point + click first; keyboard shortcuts)
 
-Desktop help (overlay + this README) is generated from `KEYMAP` in
-`src/scene/keymap.ts`, the single source of truth. No in-world placard
-lists keys; VR uses contextual prompts instead. Pointing (mouse ray, VR controller ray, or poke) manipulates
-whatever it lands on; the current tool modifies the click where sensible,
-and a plain click always does something meaningful.
+Pointing (mouse ray, VR controller ray, or poke) does the obvious
+thing for whatever it lands on; hover always says what, what it
+costs, and why not. Desktop help is generated from `KEYMAP`;
+number keys are accelerators that apply a tool directly, never a
+gate on clicking. Locked systems stay hidden until unlocked.
 
 | Key | Action |
 | --- | --- |
-| `1` Dig | Click a ghost cell to excavate the selected room there |
-| `2` Trap | Click a room to place/remove a trap (`Q`/`E` toggles place/remove) |
-| `3` Spawn | Click a room to spawn the selected species there |
-| `4` Reshape | Click an editable room to reshape it into the selected room type |
+| `1` Build | Click a ghost cell to excavate the selected room there |
+| `2` Defend (trap) | Click a room to place/remove a trap (`Q`/`E` toggles place/remove) |
+| `3` Defend (monster) | Click a room to spawn the selected species there |
+| `4` Change purpose | Click an editable room to change it to the selected purpose |
 | `5` Combine | `Q`/`E` choose a discovered element, `Enter` adds it (up to 3; `Enter` on a full combo fires), `F` fires at the last pointed room or the Core chamber, or click a room to place it there |
 | `6` Speak | `Q`/`E` choose a phrase, `Enter`/`F` whispers it |
 | `7` Voice | `F` toggles listening; **hold `T`** is push-to-talk (browser speech recognition; `V` stays jump) |
@@ -222,7 +239,7 @@ and a plain click always does something meaningful.
 | `P` | Save now ("the dungeon remembers"; autosave also runs every ~20s) |
 | `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume → **VR locomotion (teleport/smooth)** → **seated height** |
 | `H` | Accept the first guild contract offered |
-| `J` | Bribe the guild 50 DP |
+| `J` | Bribe the guild 50 Dread |
 | `K` | Impress the guild (invite inspection) |
 | `L` | Buy the first merchant offer |
 | `Y` | Dig on: continue past the epilogue after an ending |
@@ -231,8 +248,10 @@ and a plain click always does something meaningful.
 | `I` | Accept a **boss possession** offer |
 | `X` | Decline a possession offer / release a running possession |
 
-Pressing the current tool's number key again cycles its selection (or
-toggles voice / promotes the best monster). Locked or resting resonant
+Pressing the current shortcut key again cycles its selection.
+**Mana** digs/builds and refills; **Dread** (formerly DP; save field
+unchanged) pays for traps/monsters. Costs preview everywhere;
+unaffordable shows need + refill time. Every refusal states a remedy. Locked or resting resonant
 verbs answer with a whispered rejection. In VR the whole table has a
 controller equivalent (see the VR scheme above): tool cycling, the wrist
 wheel for tools/verbs/elements/phrases/guild/comfort, grip combos for
@@ -245,10 +264,10 @@ the wheel.
 | Clicked | Plain click | With a tool selected |
 | --- | --- | --- |
 | Monster | Command (rally/inspect) | Promote (9): promote boss · Spawn (3): inspect |
-| Adventurer | Whisper/mark them | Speak (6): whisper chosen phrase · Voice (7): listen |
+| Adventurer | Fleeing: **spare (+reputation)** · else whisper/mark | Speak (6): whisper chosen phrase · Voice (7): listen |
 | Trap | Arm/disarm (toggle) | Trap (2): remove it |
 | Gate (locked-gate room) | Open/close/lock cycle | Trap (2): place a trap there |
-| Room floor | Harvest/inspect | Dig/Trap/Spawn/Reshape/Combine/Promote: apply tool |
+| Room floor | **Menu: trap / monster / change purpose / boss** | Number-key tool applies directly |
 | Discovery | Harvest it | Combine (5): fire combo there |
 | Core | Pulse | Combine (5): fire combo at the Core room |
 | Entrance arch | Gatekeeper cycle (open/tolled/locked) | Speak (6): whisper phrase |
@@ -450,7 +469,7 @@ wrist-wheel comfort page, persisted).
      allowed to leave; killing a fleeing intruder is murder, not defense.
   3. **Envoys Are Sacred** — never harm a Concord inspector or envoy.
   4. **Fair Tolls Only** — no more than 180 seconds of continuous tolling,
-     and no more than 60 DP collected in one tolling stretch.
+     and no more than 60 Dread collected in one tolling stretch.
   5. **No Desecration** — do not absorb corpses, and do not weave undeath
      into your combinations.
 - **Spare the fleeing (mercy)**: press `Z` — or click a fleeing
@@ -471,7 +490,7 @@ wrist-wheel comfort page, persisted).
 - **Level-scaled costs + prestige (the mana sink)**: excavation,
   spawning, traps, combinations, and reshaping cost
   `ceil(base × (1 + 0.08 × (dungeon level − 1)))` mana and
-  `ceil(base × (1 + 0.04 × (level − 1)))` DP. Level 1 is exactly catalog
+  `ceil(base × (1 + 0.04 × (level − 1)))` Dread. Level 1 is exactly catalog
   price (first corridor still 10 mana from the 12-mana bare start);
   level 5 mana is ×1.32, level 10 ×1.72. Ghost preview, tool
   label, and stat screen all show the scaled price you will be charged.
@@ -489,7 +508,7 @@ wrist-wheel comfort page, persisted).
   are summarised on the stat screen.
 
 - **Absorb** items (sticks, scrap, mushrooms, gold, corpses, relics…) for
-  Mana and Dungeon Points (DP); absorbing, delving, and meeting intruders
+  Mana and Dread; absorbing, delving, and meeting intruders
   also teach you combine elements (see Combine below).
 - **Excavate where you choose**: press `1` (Dig), `Q`/`E` to pick a room
   type, then click a translucent ghost cell adjacent to your dungeon. Ghosts show
@@ -555,7 +574,7 @@ wrist-wheel comfort page, persisted).
   match. Only then does `N` cut the stair down from the boss room to a
   fresh landing below, where delving begins again and the Core migrates
   to the new back of the dungeon. Parties must fight through the boss to
-  descend; a slain boss reforms after a minute at a mana/DP price.
+  descend; a slain boss reforms after a minute at a mana/Dread price.
 - **Zoom out**: `M` (VR: B/Y) glides you up to see
   the whole dungeon at once, floors stacked below, ceilings clipped,
   attackers lit red-orange and defenders teal through the walls, Core
@@ -629,7 +648,7 @@ wrist-wheel comfort page, persisted).
   monster moment, mana surge, guild rumor) lands at least every ~90
   quiet seconds, and an emission floor rises the longer no party comes.
   If you near discovery defenseless and too poor for a trap (8 mana /
-  3 DP), the dungeon grants exactly the shortfall, once.
+  3 Dread), the dungeon grants exactly the shortfall, once.
 - **Smarter parties**: every party has roles — **leader** (morale aura),
   **tank** (armor, taunt), **rogue** (detects/disarms traps), **healer**
   (heals allies), **mage** (ranged, anti-fungal/anti-undead), **fighter**
@@ -654,7 +673,7 @@ wrist-wheel comfort page, persisted).
   Reputation gates **contracts** (deliver, host inspection, cull a rival,
   escort tourists, toll quota — `H` accepts), tourist visits and toll
   income, and how hard enforcement hits when it comes. `J` bribes Maud's
-  office (50 DP; insulting offers cost standing, institutions are
+  office (50 Dread; insulting offers cost standing, institutions are
   refused with horror), `K` invites inspection to impress. The five
   rules, warning, and enforcement are unchanged — reputation interacts,
   it does not replace them.
@@ -686,7 +705,7 @@ wrist-wheel comfort page, persisted).
   vectors), Ascension of the Core (2+ floors, level 12+), and Condemned
   (core shattered). Non-fatal endings show an epilogue and let you
   **dig on** (`Y`) or start **New Game+**: resonance scars plus a legacy
-  trait (starting mana/DP, affinity seed, scar-floor bonus) carry into
+  trait (starting mana/Dread, affinity seed, scar-floor bonus) carry into
   the next dungeon and show in the ledger.
 
 ## Architecture: storylet skeleton, narration skin
@@ -695,7 +714,7 @@ The narrator never mutates game state directly. Narration is deterministic
 mock narration generated locally — there is no external AI service, no API
 key, and no network call.
 
-- **Deterministic engine** (`src/game/engine.ts`) owns all state: Mana/DP,
+- **Deterministic engine** (`src/game/engine.ts`) owns all state: Mana/Dread,
   rooms, monsters, intruders, affinities, threat, memory tags. Seeded RNG;
   identical start every run.
 - **Storylet engine** (`src/game/storyletEngine.ts`) checks conditions,

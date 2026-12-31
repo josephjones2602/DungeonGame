@@ -1,6 +1,6 @@
 /**
- * Small mode overlay: mode select (Dungeon / Adventurer / Raid /
- * Host / Join), class choice, multiplayer offer/answer codes,
+ * Small mode overlay: mode select (Be the Dungeon / Be an
+ * Adventurer / Share dungeon / Invite or Join friend), class choice, multiplayer offer/answer codes,
  * share-link + challenge seed, chat/event feed, adventurer HUD,
  * possession prompt, banners, voice interim transcript, and mobile
  * touch controls (virtual joystick + attack/ability/interact).
@@ -35,6 +35,25 @@ export interface TouchState {
   ability: boolean;
   interact: boolean;
 }
+
+/**
+ * Plain player-facing mode labels. Ids and handlers are unchanged
+ * (PLAY_MODES in scene/modes.ts); only the words on the buttons are
+ * plainer than the internal mode names.
+ */
+const MODE_LABELS: Record<PlayMode, { label: string; detail: string }> = {
+  dungeon: { label: 'Be the Dungeon', detail: 'Be the Core. Dig rooms, place traps and monsters.' },
+  adventurer: { label: 'Be an Adventurer', detail: 'Raid your own dungeon on foot.' },
+  raid: {
+    label: 'Share dungeon',
+    detail: 'Send a friend a link, or raid a shared/challenge dungeon.',
+  },
+  host: {
+    label: 'Invite friend (experimental)',
+    detail: 'A friend raids your dungeon live (P2P).',
+  },
+  join: { label: 'Join friend (experimental)', detail: "Raid a friend's dungeon as a guest." },
+};
 
 const CSS = `
 .dg-mode { position: fixed; left: 8px; top: 8px; z-index: 40; font: 11px/1.35 system-ui, sans-serif; color: #f4ecd8; }
@@ -99,7 +118,7 @@ export class ModeOverlay {
     this.root.className = 'dg-mode';
     const toggle = document.createElement('button');
     toggle.textContent = '☰ Modes (U)';
-    toggle.title = 'Dungeon · Adventurer · Raid · Host · Join';
+    toggle.title = 'Be the Dungeon · Be an Adventurer · Share dungeon · Join friend (experimental)';
     toggle.onclick = () => this.togglePanel();
     this.root.appendChild(toggle);
     const mic = document.createElement('button');
@@ -117,13 +136,13 @@ export class ModeOverlay {
 
     this.panel = document.createElement('div');
     this.panel.className = 'dg-panel';
-    this.panel.innerHTML = '<h3>PLAY MODE</h3>';
+    this.panel.innerHTML = '<h3>HOW DO YOU WANT TO PLAY?</h3>';
     const modeRow = document.createElement('div');
     modeRow.className = 'dg-row';
     for (const mode of PLAY_MODES) {
       const button = document.createElement('button');
-      button.textContent = mode.label;
-      button.title = mode.detail;
+      button.textContent = MODE_LABELS[mode.id].label;
+      button.title = MODE_LABELS[mode.id].detail;
       button.onclick = () => callbacks.onMode(mode.id);
       this.modeButtons.set(mode.id, button);
       modeRow.appendChild(button);
@@ -149,7 +168,7 @@ export class ModeOverlay {
       callbacks.onClass(this.classSelect.value as AdventurerClassId);
     this.panel.appendChild(this.classSelect);
 
-    this.panel.insertAdjacentHTML('beforeend', '<h3>HOST MULTIPLAYER (P2P)</h3>');
+    this.panel.insertAdjacentHTML('beforeend', '<h3>INVITE FRIEND (EXPERIMENTAL)</h3>');
     const hostRow = document.createElement('div');
     hostRow.className = 'dg-row';
     const create = document.createElement('button');
@@ -167,7 +186,7 @@ export class ModeOverlay {
     accept.onclick = () => callbacks.onHostAccept(this.hostAnswer.value.trim());
     this.panel.appendChild(accept);
 
-    this.panel.insertAdjacentHTML('beforeend', '<h3>JOIN MULTIPLAYER (P2P)</h3>');
+    this.panel.insertAdjacentHTML('beforeend', '<h3>JOIN FRIEND (EXPERIMENTAL)</h3>');
     this.joinOffer = this.textarea('1 · Paste the host offer code here.');
     this.panel.appendChild(this.joinOffer);
     const join = document.createElement('button');
@@ -186,11 +205,11 @@ export class ModeOverlay {
       'Codes are ~660 chars: paste or send as a link/message (QR-friendly), never hand-type. Direct P2P with no relay (no TURN): some strict NATs/firewalls will fail to connect — try another network if so.';
     this.panel.appendChild(netNote);
 
-    this.panel.insertAdjacentHTML('beforeend', '<h3>SHARE / CHALLENGE</h3>');
+    this.panel.insertAdjacentHTML('beforeend', '<h3>SHARE DUNGEON</h3>');
     const shareRow = document.createElement('div');
     shareRow.className = 'dg-row';
     const share = document.createElement('button');
-    share.textContent = 'Export share link (#raid=)';
+    share.textContent = 'Copy share link for a friend';
     share.onclick = () => callbacks.onShareExport();
     shareRow.appendChild(share);
     shareRow.appendChild(this.copyButton(() => this.shareLink.value));

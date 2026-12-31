@@ -30,6 +30,7 @@ import {
   progressContract,
   REPUTATION_DELTAS,
   reputationBand,
+  reputationChangeText,
   reputationLabel,
   touristVisit,
 } from '../src/game/reputation';
@@ -787,5 +788,23 @@ describe('legacySummary', () => {
     expect(summary).toContain('-80');
     expect(summary).toContain('1 floor deep');
     expect(summary).not.toContain('dominant');
+  });
+});
+
+describe('player-facing legibility', () => {
+  it('reputation changes read as signed delta plus plain reason', () => {
+    expect(reputationChangeText(3, 'spared_party')).toBe('+3 reputation: spared a fleeing party');
+    expect(reputationChangeText(10, 'contract_complete')).toBe(
+      '+10 reputation: contract fulfilled',
+    );
+    expect(reputationChangeText(3, 'toll_fair')).toBe('+3 reputation: fair tolls collected');
+    expect(reputationChangeText(-12, 'fleeing_killed')).toBe(
+      '-12 reputation: killed someone fleeing',
+    );
+  });
+
+  it('core-death ending carries a plain lesson', () => {
+    expect(ENDINGS.condemned.epilogue).toContain('Lesson:');
+    expect(ENDINGS.condemned.epilogue).toContain('Dread');
   });
 });

@@ -52,7 +52,7 @@ function combinationsSection(state: GameState): StatScreenSection {
       const el = COMBINE_ELEMENTS.find((e) => e.id === id);
       const scaled = el ? levelScaledCosts(el, state.dungeonLevel ?? 1) : null;
       lines.push(
-        `  ${el?.name ?? titleCase(id)} — ${scaled ? `${scaled.manaCost} mana / ${scaled.dpCost} DP` : ''}`,
+        `  ${el?.name ?? titleCase(id)} — ${scaled ? `${scaled.manaCost} mana / ${scaled.dpCost} Dread` : ''}`,
       );
     }
   }
@@ -314,7 +314,7 @@ function storySection(state: GameState): StatScreenSection {
   );
   lines.push(
     `Kills: ${state.killCount}  ·  Threat: ${Math.round(state.threat)}  ·  Infamy: ${Math.round(state.infamy)}` +
-      `  ·  Mana: ${Math.floor(state.mana)}  ·  DP: ${Math.floor(state.dp)}` +
+      `  ·  Mana: ${Math.floor(state.mana)} (dig/build)  ·  Dread: ${Math.floor(state.dp)} (traps/monsters)` +
       `  ·  Emission: ${Math.round(state.manaEmission)}`,
   );
   const tutorial = state.tutorial;
@@ -361,7 +361,7 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   const rep = state.reputation ?? 0;
   lines.push(`Guild reputation: ${rep} — ${reputationLabel(rep)}`);
   lines.push(
-    `Toll income on the books: ${Math.floor(state.tollIncomeTotal ?? 0)} DP · ` +
+    `Toll income on the books: ${Math.floor(state.tollIncomeTotal ?? 0)} Dread · ` +
       `tourists hosted: ${state.touristsHosted ?? 0} · contracts fulfilled: ${state.contractsCompleted ?? 0}`,
   );
   const contracts = (state.contracts ?? []).filter(
@@ -371,7 +371,9 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
     lines.push('Contracts: none on the board (standing and discovery bring offers).');
   } else {
     for (const c of contracts) {
-      lines.push(`  [${c.status}] ${c.title} — ${c.progress}/${c.target}, reward ${c.rewardDp} DP`);
+      lines.push(
+        `  [${c.status}] ${c.title} — ${c.progress}/${c.target}, reward ${c.rewardDp} Dread`,
+      );
     }
     lines.push('  Accept/bribe/impress/buy via the flat-page bar or VR wheel (Guild page).');
   }
@@ -389,7 +391,7 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   if (state.merchantOffers?.length > 0 && state.time <= state.merchantUntil) {
     lines.push('Wandering merchant at the entrance:');
     for (const offer of state.merchantOffers) {
-      lines.push(`  ${offer.label} — ${offer.costDp} DP / ${offer.costMana} mana`);
+      lines.push(`  ${offer.label} — ${offer.costDp} Dread / ${offer.costMana} mana`);
     }
   }
   if (state.worldEvents?.omenKind) {
@@ -597,7 +599,7 @@ function prestigeMercySection(state: GameState): StatScreenSection {
   const level = state.dungeonLevel ?? 1;
   lines.push(
     `Level-scaled costs at dungeon level ${level}: mana x${(1 + 0.08 * (level - 1)).toFixed(2)}, ` +
-      `DP x${(1 + 0.04 * (level - 1)).toFixed(2)} (level 1 = catalog price). ` +
+      `Dread x${(1 + 0.04 * (level - 1)).toFixed(2)} (level 1 = catalog price). ` +
       'Applies to excavation, spawning, traps, combinations, reshaping.',
   );
   lines.push(

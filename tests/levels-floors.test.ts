@@ -108,6 +108,20 @@ describe('depth-based editing', () => {
     expect(engine.repurposeRoom('room_c', 'build_library').ok).toBe(true);
   });
 
+  it('repurposing into a mossy ruins seeds plannable water terrain', () => {
+    const engine = engineWith();
+    const result = engine.repurposeRoom('room_c', 'build_mossy_ruins');
+    expect(result.ok).toBe(true);
+    expect(result.message).toContain('Water seeps');
+    const room = engine.getState().rooms.find((r) => r.id === 'room_c')!;
+    const water = engine
+      .getState()
+      .terrain.cells.filter((c) => c.roomId === 'room_c' && c.kind === 'water');
+    expect(water.length).toBeGreaterThan(0);
+    expect(water[0].ttl).toBe(-1); // persistent while the room stays mossy
+    expect(room.kind).toBe('mossy_ruins');
+  });
+
   it('locks follow adventurers as they advance and retreat', () => {
     const engine = engineWith({
       intruders: [intruder({ roomId: ENTRANCE_ROOM_ID, goal: 'core', hp: 500, maxHp: 500 })],

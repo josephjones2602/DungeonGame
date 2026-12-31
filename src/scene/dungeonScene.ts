@@ -710,7 +710,7 @@ export class DungeonScene {
 
   private buildLabels(): void {
     // Core status: always readable, renders through walls.
-    this.statusLabel = makeTextSprite('MANA – · DP –', {
+    this.statusLabel = makeTextSprite('Mana – (dig/build) · Dread – (traps/monsters)', {
       lineHeight: 0.3,
       maxWorldWidth: 3.8,
       depthTest: false,
@@ -1000,8 +1000,8 @@ export class DungeonScene {
         const ending = state.ending ? `\n${truncateText(state.ending, 60)}` : '';
         const contract = state;
         const discoveryLine = contract.dungeonDiscovered
-          ? '⚠ DISCOVERED — they know where you are'
-          : `Undiscovered · mana spent ${Math.floor(contract.manaSpentTotal)}/${DISCOVERY_MANA_GATE}`;
+          ? '⚠ Discovered — louder glow = more parties'
+          : `Discovery ${Math.floor(contract.manaSpentTotal)}/${DISCOVERY_MANA_GATE} — spending mana draws parties`;
         const guildLine = contract.guild.inspectorPresent
           ? '\n⚖ GUILD INSPECTOR INSIDE'
           : contract.guild.enforcementActive
@@ -1019,7 +1019,7 @@ export class DungeonScene {
               : '') +
           (lore > 0 ? ` · ✉ lore ${lore}` : '');
         this.statusLabel.setText(
-          `MANA ${Math.floor(state.mana)} · DP ${Math.floor(state.dp)} · THREAT ${Math.round(state.threat)}\nCORE ${Math.ceil(state.coreHp)}/${state.coreMaxHp}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
+          `Mana ${Math.floor(state.mana)} (dig/build) · Dread ${Math.floor(state.dp)} (traps/monsters)\nCore ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · Threat ${Math.round(state.threat)}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
         );
       }
     }

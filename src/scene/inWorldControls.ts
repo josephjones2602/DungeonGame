@@ -63,6 +63,22 @@ import {
 } from '../game/settings.js';
 import { CORE_ROOM_ID, type GameEngine, type GameState, type Room } from '../game/types.js';
 import {
+  affordabilityText,
+  arrivalWarning,
+  contextualRoomMenu,
+  costText,
+  emissionMeter,
+  explainRefusal,
+  isUnlocked,
+  objectiveFor,
+  partyIntentLabel,
+  plainText,
+  resonanceNearUnlock,
+  roomPurpose,
+  unlocksFor,
+  villageDecision,
+} from '../game/ux.js';
+import {
   FACING_STEP_DEGREES,
   facingStep,
   findArcLanding,
@@ -223,7 +239,17 @@ export class InWorldControls {
   private tool: ToolId = 'dig';
   private settings: ComfortSettings = DEFAULT_SETTINGS;
   private vrInput: VrInputState = initialVrInputState();
-  private wheelPage: 'tools' | 'elements' | 'phrases' | 'guild' | 'prestige' | 'comfort' = 'tools';
+  private wheelPage: 'tools' | 'room' | 'elements' | 'phrases' | 'guild' | 'prestige' | 'comfort' =
+    'tools';
+  /** Room whose contextual menu is open (one contextual verb). */
+  private roomMenuRoomId: string | null = null;
+  /** Tool chosen explicitly via key/wheel accelerator: room clicks apply it directly. */
+  private explicitTool = false;
+  private objectiveDismissedId: string | null = null;
+  private lastObjectiveId = '';
+  private prevIntruderCount = 0;
+  private prevReputation: number | null = null;
+  private resonanceToastKey = '';
   private prestigeIndex = 0;
   private wheelGroup: Group | null = null;
   private wheelEntities: Entity[] = [];
@@ -373,6 +399,7 @@ export class InWorldControls {
       this.syncPlates(next);
       this.syncProxies(next);
       this.refreshToolLabel(next);
+      this.noteUxFeedback(next);
       // Core relocated: desktop viewpoint recentres gently (update lerps);
       // in VR the player stays put and only the Core visuals move.
       const coreRoom = coreRoomOf(next.rooms, next.coreRoomId);
@@ -622,6 +649,60 @@ export class InWorldControls {
   /* Construction                                                      */
   /* ---------------------------------------------------------------- */
 
+  /** Plain mode name for the wrist chip: Build / Defend / Speak. */
+  private modeName(): string {
+    if (this.tool === 'trap' || this.tool === 'spawn' || this.tool === 'promote') return 'DEFEND';
+    if (this.tool === 'speak' || this.tool === 'voice') return 'SPEAK';
+    if (this.tool === 'combine') return 'COMBINE';
+    return 'BUILD';
+  }
+
+  /** Arrival warnings, reputation explanations, objective feedback. */
+  private noteUxFeedback(state: GameState): void {
+    const alive = state.intruders.filter((i) => i.alive && !i.isVisitor).length;
+    if (alive > 0 && this.prevIntruderCount === 0) {
+      const warning = arrivalWarning(state);
+      if (warning) this.toast(warning);
+    }
+    this.prevIntruderCount = alive;
+    if (
+      this.prevReputation !== null &&
+      Math.round(state.reputation) !== Math.round(this.prevReputation)
+    ) {
+      const delta = Math.round(state.reputation - this.prevReputation);
+      this.toast(
+        `${delta > 0 ? '+' : ''}${delta} reputation (now ${Math.round(state.reputation)}): ` +
+          (delta > 0
+            ? 'the guild approves — contracts and tourists follow.'
+            : 'the guild disapproves — enforcement risk rises.'),
+      );
+    }
+    this.prevReputation = state.reputation;
+    const objective = objectiveFor(state);
+    if (this.lastObjectiveId && objective.id !== this.lastObjectiveId) {
+      this.objectiveDismissedId = null;
+      this.toast(`◎ Next: ${objective.title}. ${objective.detail}`);
+    }
+    this.lastObjectiveId = objective.id;
+    const near = resonanceNearUnlock(state);
+    if (near && near !== this.resonanceToastKey) {
+      this.resonanceToastKey = near;
+      this.toast(near);
+    }
+  }
+
+  /** Wheel pages currently unlocked (progressive disclosure). */
+  private availableWheelPages(): Array<typeof this.wheelPage> {
+    const state = this.engine.getState();
+    const pages: Array<typeof this.wheelPage> = ['tools'];
+    if (isUnlocked(state, 'combine')) pages.push('elements');
+    if (isUnlocked(state, 'speak')) pages.push('phrases');
+    if (isUnlocked(state, 'guild')) pages.push('guild');
+    if (isUnlocked(state, 'prestige') || isUnlocked(state, 'mercy')) pages.push('prestige');
+    pages.push('comfort');
+    return pages;
+  }
+
   private makeClickable(
     group: Group,
     onClick: () => void,
@@ -707,7 +788,7 @@ export class InWorldControls {
     if (this.wristChip) {
       const pose = show ? controllerGripPose(this.world, this.dominantSide()) : null;
       if (pose) {
-        this.wristChip.setText(wristChipLabel(TOOL_NAMES[this.tool], this.wristSelection));
+        this.wristChip.setText(wristChipLabel(this.modeName(), this.wristSelection));
         this.wristChip.sprite.position.set(pose.origin.x, pose.origin.y + 0.14, pose.origin.z);
         this.wristChip.sprite.visible = true;
       } else {
@@ -715,12 +796,17 @@ export class InWorldControls {
       }
     }
     if (this.contextPrompt) {
+      const state = this.latestState;
+      const objective = state ? objectiveFor(state) : null;
       const prompt =
         show && !this.wheelGroup && !this.arcAiming && !(this.opts.saveChoice?.isPending() ?? false)
-          ? vrContextPrompt({
+          ? (vrContextPrompt({
               ...this.promptFlags,
               secondsInVr: this.vrEnteredAt === null ? 999 : time - this.vrEnteredAt,
-            })
+            }) ??
+            (objective && objective.id !== this.objectiveDismissedId
+              ? `◎ ${objective.title}${objective.progress ? ` · ${objective.progress}` : ''}\n${objective.detail}`
+              : null))
           : null;
       const head = prompt ? headObject(this.world) : null;
       if (prompt && head) {
@@ -837,6 +923,9 @@ export class InWorldControls {
     this.elementCursor = 0;
     this.rerollSeed = 0;
     this.wheelPage = 'tools';
+    this.roomMenuRoomId = null;
+    this.explicitTool = false;
+    this.objectiveDismissedId = null;
     this.lastRoomId = null;
     this.hoveredGhostKey = null;
     this.overviewOn = false;
@@ -1106,7 +1195,7 @@ export class InWorldControls {
     const hovered = this.hoveredGhostKey ? this.ghosts.get(this.hoveredGhostKey) : undefined;
     this.toast(
       hovered
-        ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost}M ${hovered.dpCost ?? this.selectedBuild.dpCost}DP.`
+        ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost} mana · ${hovered.dpCost ?? this.selectedBuild.dpCost} Dread.`
         : 'Shape re-rolled — hover a ghost cell to see its new footprint.',
     );
     this.refreshToolLabel(state);
@@ -1304,6 +1393,22 @@ export class InWorldControls {
   private wheelItems(): WheelItem[] {
     const state = this.engine.getState();
     switch (this.wheelPage) {
+      case 'room': {
+        const room = state.rooms.find((r) => r.id === this.roomMenuRoomId);
+        if (!room) return [{ id: 'inspect', label: 'Room gone', kind: 'action' }];
+        const trapMana = levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel);
+        const trapDread = levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel);
+        const monsterCosts = levelScaledCosts(this.selectedMonster, state.dungeonLevel);
+        return contextualRoomMenu(state, room, {
+          trapCostText: costText(trapMana, trapDread),
+          monsterLabel: this.selectedMonster.name,
+          monsterCostText: costText(monsterCosts.manaCost, monsterCosts.dpCost),
+        }).map((item) => ({
+          id: `room:${item.id}`,
+          label: item.label,
+          kind: 'action' as const,
+        }));
+      }
       case 'elements':
         return elementWheelItems(
           discoveredElementsOf(state).map((id) => ({
@@ -1316,7 +1421,7 @@ export class InWorldControls {
       case 'guild':
         return [
           { id: 'accept_contract', label: 'Accept Contract', kind: 'action' },
-          { id: 'bribe', label: 'Bribe 50 DP', kind: 'action' },
+          { id: 'bribe', label: 'Bribe 50 Dread', kind: 'action' },
           { id: 'impress', label: 'Impress Guild', kind: 'action' },
           { id: 'merchant_buy', label: 'Buy Merchant', kind: 'action' },
           { id: 'save', label: 'Save', kind: 'action' },
@@ -1376,11 +1481,23 @@ export class InWorldControls {
             kind: 'action',
           },
         ];
-      default:
-        return toolWheelItems(
-          (Object.keys(TOOL_NAMES) as ToolId[]).map((id) => ({ id, label: TOOL_NAMES[id] })),
-          VERB_DEFS.map((v) => ({ id: v.id, label: v.name })),
+      default: {
+        // Three plain modes + only unlocked extras. Locked systems are
+        // hidden until relevant; the objective teaches the unlock.
+        const modes: Array<{ id: string; label: string }> = [
+          { id: 'dig', label: 'BUILD — point at ghost/room' },
+        ];
+        if (isUnlocked(state, 'defend'))
+          modes.push({ id: 'trap', label: 'DEFEND — point at room' });
+        if (isUnlocked(state, 'speak'))
+          modes.push({ id: 'speak', label: 'SPEAK — point at party' });
+        if (isUnlocked(state, 'combine')) modes.push({ id: 'combine', label: 'COMBINE elements' });
+        modes.push({ id: 'pause', label: state.paused ? 'Resume time' : 'Pause time' });
+        const verbs = VERB_DEFS.filter((v) => state.resonance.unlockedVerbs.includes(v.id)).map(
+          (v) => ({ id: v.id, label: v.name }),
         );
+        return toolWheelItems(modes, verbs);
+      }
     }
   }
 
@@ -1408,7 +1525,7 @@ export class InWorldControls {
     group.position.copy(origin).addScaledVector(forward, 0.95);
     group.lookAt(origin.x, group.position.y, origin.z);
     const title = makeTextSprite(
-      `✦ ${this.wheelPage.toUpperCase()} · flick = page · point + trigger ✦`,
+      `✦ ${this.wheelPage === 'tools' ? 'WHAT NOW?' : this.wheelPage === 'room' ? 'THIS ROOM' : this.wheelPage.toUpperCase()} · flick = page · point + trigger ✦`,
       { lineHeight: 0.09 * this.settings.labelScale, maxWorldWidth: 1.6 },
     );
     title.sprite.position.set(0, 0.52, 0);
@@ -1441,7 +1558,7 @@ export class InWorldControls {
     this.wheelGroup = group;
     const anchor = this.world.createTransformEntity(group);
     this.wheelEntities.push(anchor);
-    this.toast(`Wheel: ${this.wheelPage}. Flick stick to change page; release grip to close.`);
+    this.toast('Point + trigger to choose. Flick stick for another page; release grip to close.');
   }
 
   private closeWheel(): void {
@@ -1460,12 +1577,16 @@ export class InWorldControls {
   private selectWheelItem(item: WheelItem): void {
     this.cue();
     const state = this.engine.getState();
+    if (this.wheelPage === 'room' && item.id.startsWith('room:')) {
+      this.executeRoomMenuAction(item.id.slice(5));
+      return;
+    }
     if (item.kind === 'tool') {
       const toolId = item.id.replace(/^tool:/, '') as ToolId;
       if (toolId === 'pause') this.togglePause();
       else {
-        // Direct select: re-selecting the active tool must NOT cycle
-        // its selection (that turned DIG Corridor into Mossy Ruins).
+        // Mode select: contextual clicking stays primary.
+        this.explicitTool = false;
         this.setTool(toolId);
         this.toast(this.toolHint(toolId));
       }
@@ -1560,14 +1681,7 @@ export class InWorldControls {
   }
 
   private dispatchVrAction(action: VrAction): void {
-    const pages: Array<typeof this.wheelPage> = [
-      'tools',
-      'elements',
-      'phrases',
-      'guild',
-      'prestige',
-      'comfort',
-    ];
+    const pages = this.availableWheelPages();
     switch (action.type) {
       case 'cycle_tool':
         if (this.wheelGroup) {
@@ -1575,11 +1689,13 @@ export class InWorldControls {
           this.wheelPage = pages[(index + action.dir + pages.length) % pages.length];
           this.openWheel();
         } else {
-          // PAUSE is excluded: flicking through it used to toggle
-          // pause repeatedly and trap the cycle before PROMOTE/DIG.
-          const tools = (Object.keys(TOOL_NAMES) as ToolId[]).filter(
-            (id): id is Exclude<ToolId, 'pause'> => id !== 'pause',
-          );
+          // Flick cycles the plain modes only (Build/Defend/Speak,
+          // plus Combine once unlocked) — never nine tools.
+          const state = this.engine.getState();
+          const tools: ToolId[] = ['dig'];
+          if (isUnlocked(state, 'defend')) tools.push('trap');
+          if (isUnlocked(state, 'speak')) tools.push('speak');
+          if (isUnlocked(state, 'combine')) tools.push('combine');
           const current = tools.findIndex((id) => id === this.tool);
           const next =
             tools[((current < 0 ? 0 : current) + action.dir + tools.length) % tools.length];
@@ -1630,11 +1746,15 @@ export class InWorldControls {
         this.shiftFloor(action.dir === 1 ? -1 : 1);
         break;
       case 'cancel':
-        if (this.ledger.statModel.open) this.toggleStatScreen();
+        if (this.wheelGroup) this.closeWheel();
+        else if (this.ledger.statModel.open) this.toggleStatScreen();
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared.');
           this.refreshToolLabel(this.engine.getState());
+        } else if (this.latestState) {
+          this.objectiveDismissedId = objectiveFor(this.latestState).id;
+          this.toast('Objective hidden — it returns when things change.');
         }
         break;
     }
@@ -2027,7 +2147,20 @@ export class InWorldControls {
             }
           },
           {
-            hoverLabel: () => proxyHoverLabel(kind, this.tool, this.immersive()),
+            hoverLabel: () => {
+              if (kind === 'adventurer') {
+                const id = key.slice('adventurer:'.length);
+                const intruder = this.latestState?.intruders.find((i) => i.id === id);
+                if (intruder) return `${intruder.name} · ${partyIntentLabel(intruder)}`;
+              }
+              if (kind === 'monster') {
+                const id = key.slice('monster:'.length);
+                const monster = this.latestState?.monsters.find((m) => m.id === id);
+                if (monster)
+                  return `${monster.name} the ${monster.species} · HP ${Math.ceil(monster.hp)}/${monster.maxHp} — trigger: command (guard/hunt)`;
+              }
+              return proxyHoverLabel(kind, this.tool, this.immersive());
+            },
             hoverPos: () => {
               const current = this.proxies.get(key);
               const pos = current?.group.position;
@@ -2436,6 +2569,7 @@ export class InWorldControls {
 
   private toast(message: string): void {
     if (!message) return;
+    message = plainText(message);
     if (this.opts.onToast) {
       this.opts.onToast(message);
     } else if (this.toastLabel) {
@@ -2463,6 +2597,20 @@ export class InWorldControls {
   }
 
   private setTool(tool: ToolId): void {
+    const state = this.engine.getState();
+    const gate =
+      tool === 'trap' || tool === 'spawn' || tool === 'promote'
+        ? 'defend'
+        : tool === 'speak' || tool === 'voice'
+          ? 'speak'
+          : tool === 'combine'
+            ? 'combine'
+            : null;
+    if (gate && !isUnlocked(state, gate)) {
+      const info = unlocksFor(state).find((u) => u.id === gate);
+      this.toast(info?.unlockHint ?? 'Not yet — follow the objective.');
+      return;
+    }
     this.tool = tool;
     this.refreshToolLabel(this.engine.getState());
     this.refreshGhostLabels();
@@ -2481,12 +2629,13 @@ export class InWorldControls {
       this.togglePause();
       return;
     }
-    if (tool === this.tool) {
+    if (tool === this.tool && this.explicitTool) {
       if (tool === 'voice') this.toggleVoice();
       else if (tool === 'promote') this.promoteBest(this.engine.getState());
       else this.cycleSelection(1);
       return;
     }
+    this.explicitTool = true;
     this.setTool(tool);
     this.toast(this.toolHint(tool));
   }
@@ -2502,17 +2651,17 @@ export class InWorldControls {
     if (this.immersive()) {
       switch (tool) {
         case 'dig':
-          return `DIG ${this.selectedBuild.name}: point at a glowing green ghost, pull trigger. Flick dominant stick up/down = room type.`;
+          return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: point at a glowing green ghost, pull trigger to dig. Point at a room for its menu. Flick stick ↑↓ = room purpose.`;
         case 'trap':
-          return 'TRAP: point at a room floor, pull trigger. Flick dominant stick up/down = place/remove.';
+          return 'DEFEND: point at a room, pull trigger, choose trap or monster.';
         case 'spawn':
-          return `SPAWN ${this.selectedMonster.name}: point at a room, pull trigger. Flick dominant stick up/down = species.`;
+          return `DEFEND ${this.selectedMonster.name}: point at a room, pull trigger, choose Spawn. Flick ↑↓ = species.`;
         case 'reshape':
-          return `RESHAPE into ${this.selectedBuild.name}: point at an editable room, pull trigger.`;
+          return `Change purpose to ${roomPurpose(this.selectedBuild.kind).plainName}: point at a room, pull trigger.`;
         case 'combine':
           return 'COMBINE: hold off-hand grip, wheel ELEMENTS page picks elements; point at a room + trigger fires.';
         case 'speak':
-          return `SPEAK ${PHRASES[this.phraseIndex].label}: point at adventurers/room, pull trigger. Wheel PHRASES for more.`;
+          return `SPEAK ${PHRASES[this.phraseIndex].label}: point at a party, pull trigger. Fleeing? Trigger spares them.`;
         case 'voice':
           return 'VOICE: point + trigger starts/stops listening (if this browser supports it).';
         case 'promote':
@@ -2524,11 +2673,11 @@ export class InWorldControls {
     const key = toolBinding(tool).display;
     switch (tool) {
       case 'dig':
-        return `[${key}] DIG ${this.selectedBuild.name}: click a ghost footprint to excavate. Q/E room · R shape · [ ] floor.`;
+        return `BUILD ${roomPurpose(this.selectedBuild.kind).plainName}: click a green ghost to dig, click a room for its menu. Q/E purpose · R shape. (Key ${key} shortcut)`;
       case 'trap':
-        return `[${key}] TRAP: click a room floor to ${this.trapMode === 'add' ? 'place' : 'remove'} a trap. Q/E toggles place/remove.`;
+        return `DEFEND: click a room and choose trap or monster. (Key ${key} = trap shortcut)`;
       case 'spawn':
-        return `[${key}] SPAWN ${this.selectedMonster.name}: click a room to spawn it there. Q/E chooses the species.`;
+        return `DEFEND ${this.selectedMonster.name}: click a room to spawn it there. Q/E species. (Key ${key} shortcut)`;
       case 'reshape':
         return `[${key}] RESHAPE into ${this.selectedBuild.name}: click an editable room (not 🔒 adventurers near). Q/E chooses the room.`;
       case 'combine': {
@@ -2555,7 +2704,7 @@ export class InWorldControls {
       case 'reshape':
         this.buildIndex = cycleIndex(this.buildIndex, dir, BUILD_OPTIONS.length);
         this.toast(
-          `${this.selectedBuild.name} · from ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} DP (footprint scales) — ${this.selectedBuild.description}`,
+          `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect} From ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} Dread (bigger footprint costs more).`,
         );
         this.refreshGhostLabels();
         this.syncGhosts(state);
@@ -2563,7 +2712,7 @@ export class InWorldControls {
       case 'spawn':
         this.monsterIndex = cycleIndex(this.monsterIndex, dir, MONSTER_OPTIONS.length);
         this.toast(
-          `${this.selectedMonster.name} · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).dpCost} DP — ${this.selectedMonster.description}`,
+          `${this.selectedMonster.name} · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).dpCost} Dread — ${this.selectedMonster.description}`,
         );
         break;
       case 'speak':
@@ -2581,7 +2730,7 @@ export class InWorldControls {
         const element = COMBINE_ELEMENTS.find((e) => e.id === highlighted);
         if (element) {
           this.toast(
-            `${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} DP — Enter adds it to the combo.`,
+            `${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} Dread — Enter adds it to the combo.`,
           );
         }
         break;
@@ -2949,6 +3098,95 @@ export class InWorldControls {
     }
   }
 
+  /** Execute a contextual room-menu choice (one contextual verb). */
+  private executeRoomMenuAction(actionId: string): void {
+    const state = this.engine.getState();
+    const room = state.rooms.find((r) => r.id === this.roomMenuRoomId);
+    this.closeWheel();
+    this.wheelPage = 'tools';
+    if (!room) return;
+    this.lastRoomId = room.id;
+    const finish = (
+      result: { ok: boolean; message: string },
+      cue: 'build' | 'spawn' | 'ui' = 'ui',
+    ) => {
+      this.resultFeedback(result.ok, cue);
+      this.toast(
+        result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
+      );
+      this.refreshToolLabel(this.engine.getState());
+    };
+    switch (actionId) {
+      case 'place_trap': {
+        const result = this.engine.placeTrap(room.id);
+        if (result.ok) this.markTutorialStation('trap');
+        finish(result, 'build');
+        break;
+      }
+      case 'remove_trap':
+        finish(this.engine.removeTrap(room.id));
+        break;
+      case 'spawn_monster': {
+        const result = this.engine.spawnMonster(this.selectedMonster.species, room.id);
+        if (result.ok)
+          this.noteAction('spawn', ['spawn', this.selectedMonster.species], [room.kind]);
+        finish(result, 'spawn');
+        break;
+      }
+      case 'change_purpose': {
+        if (this.selectedBuild.kind === room.kind) {
+          // Preview the next purpose; choosing again applies it.
+          this.cycleSelection(1);
+          this.roomMenuRoomId = room.id;
+          this.wheelPage = 'room';
+          this.openWheel();
+          this.toast(
+            `Change ${room.name} to ${roomPurpose(this.selectedBuild.kind).plainName}? ` +
+              `${roomPurpose(this.selectedBuild.kind).effect} Choose "Change room purpose" again to apply.`,
+          );
+        } else {
+          const result = this.engine.repurposeRoom(room.id, this.selectedBuild.id);
+          if (result.ok)
+            this.noteAction('reshape', ['reshape', this.selectedBuild.kind], [room.kind]);
+          finish(result, 'build');
+        }
+        break;
+      }
+      case 'make_boss':
+        finish(
+          (
+            this.engine as unknown as {
+              designateBossRoom?: (id: string) => { ok: boolean; message: string };
+            }
+          ).designateBossRoom?.(room.id) ?? {
+            ok: false,
+            message: 'Boss rooms unlock at dungeon level 5.',
+          },
+          'build',
+        );
+        break;
+      case 'stair_down':
+        finish(
+          (
+            this.engine as unknown as {
+              buildStairDown?: (id: string) => { ok: boolean; message: string };
+            }
+          ).buildStairDown?.(room.id) ?? { ok: false, message: 'Designate a boss room first.' },
+          'build',
+        );
+        break;
+      default: {
+        const purpose = roomPurpose(room.kind);
+        const village = villageDecision(state);
+        this.toast(
+          `${purpose.plainName} — ${purpose.effect}` +
+            (room.traps > 0 ? ` ${room.traps} trap(s) armed.` : '') +
+            (village && room.kind === 'entrance' ? ` ${village}` : ''),
+        );
+      }
+    }
+  }
+
   private applyToolToRoom(room: Room): void {
     this.cue();
     this.lastRoomId = room.id;
@@ -2970,12 +3208,19 @@ export class InWorldControls {
         const plate = this.plates.get(room.id);
         if (plate) plate.flashUntil = this.elapsed + 0.7;
         this.resultFeedback(false);
+        const lockers = this.engine
+          .getState()
+          .intruders.filter((i) => i.alive && !i.isVisitor)
+          .map((i) => i.partyName)[0];
         this.toast(
-          editable.reason ||
-            room.lockReason ||
-            (isPermanentLock(room)
-              ? `${room.name} is not editable — dig from a glowing ghost cell instead.`
-              : `🔒 Adventurers near ${room.name} — edit deeper rooms, or wait until they move on.`),
+          explainRefusal(
+            editable.reason ||
+              room.lockReason ||
+              (isPermanentLock(room)
+                ? `${room.name} cannot be edited — dig from a glowing green ghost instead.`
+                : `🔒 ${lockers ?? 'Adventurers'} lock ${room.name} by being shallower than it. It frees when they leave or go deeper.`),
+            this.engine.getState(),
+          ),
         );
         return;
       }
@@ -2983,6 +3228,16 @@ export class InWorldControls {
     if (this.tool === 'speak' || this.tool === 'voice' || this.tool === 'pause') {
       // Plain room click with a non-edit tool: harvest/inspect it.
       this.manipulateClick('room', { roomId: room.id });
+      return;
+    }
+    // ONE CONTEXTUAL VERB: in Build/Defend modes, point+trigger on a
+    // room opens its plain menu (trap / monster / purpose / boss).
+    // Explicit keyboard tools (2/3/4/5/9) remain accelerators that
+    // apply directly below.
+    if (!this.explicitTool && (this.tool === 'dig' || this.tool === 'trap')) {
+      this.roomMenuRoomId = room.id;
+      this.wheelPage = 'room';
+      this.openWheel();
       return;
     }
     switch (this.tool) {
@@ -3139,16 +3394,22 @@ export class InWorldControls {
             hoverLabel: () => {
               const current = this.ghosts.get(key);
               if (!current) return null;
-              return ghostHoverLabel({
-                buildName: this.selectedBuild.name,
-                manaCost: current.manaCost ?? this.selectedBuild.manaCost,
-                dpCost: current.dpCost ?? this.selectedBuild.dpCost,
-                cellCount: current.cellCount,
-                ok: current.ok,
-                message: current.message,
-                hintLabel: current.hint.label,
-                immersive: this.immersive(),
-              });
+              const afford = current.ok
+                ? ''
+                : ` ${affordabilityText(this.engine.getState(), current.manaCost ?? 0, current.dpCost ?? 0) ?? ''}`;
+              return (
+                ghostHoverLabel({
+                  buildName: `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect}`,
+
+                  manaCost: current.manaCost ?? this.selectedBuild.manaCost,
+                  dpCost: current.dpCost ?? this.selectedBuild.dpCost,
+                  cellCount: current.cellCount,
+                  ok: current.ok,
+                  message: current.message,
+                  hintLabel: current.hint.label,
+                  immersive: this.immersive(),
+                }) + afford
+              );
             },
             hoverPos: () => {
               const current = this.ghosts.get(key);
@@ -3312,22 +3573,22 @@ export class InWorldControls {
     let hint: string;
     switch (this.tool) {
       case 'dig':
-        selection = `${build.name} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)}M ${levelScaledDpCost(build.dpCost, state.dungeonLevel)}DP`;
-        hint = 'Click a ghost footprint · Q/E room · R shape';
+        selection = `${roomPurpose(build.kind).plainName} — ${roomPurpose(build.kind).effect} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(build.dpCost, state.dungeonLevel)} Dread`;
+        hint = 'Point at green ghost + click to dig · Q/E room purpose · R shape';
         break;
       case 'trap':
         selection =
           this.trapMode === 'add'
-            ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)}M ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)}DP`
+            ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)} mana · ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)} Dread`
             : 'Remove trap · salvages mana';
-        hint = 'Click a room · Q/E place/remove';
+        hint = 'Point at a room + click for its menu · Q/E place/remove';
         break;
       case 'spawn':
-        selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost}M ${levelScaledCosts(monster, state.dungeonLevel).dpCost}DP`;
-        hint = 'Click a room · Q/E species';
+        selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(monster, state.dungeonLevel).dpCost} Dread`;
+        hint = 'Point at a room + click for its menu · Q/E species';
         break;
       case 'reshape':
-        selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)}M ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)}DP`;
+        selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)} mana · ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)} Dread`;
         hint = 'Click an editable room · Q/E room';
         break;
       case 'combine': {
@@ -3352,11 +3613,11 @@ export class InWorldControls {
             { mana: 0, dp: 0 },
           );
           selection = element
-            ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost}M ${levelScaledCosts(element, state.dungeonLevel).dpCost}DP`
+            ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} Dread`
             : '—';
           hint =
             this.selectedElements.length > 0
-              ? `Pending: ${pendingNames} · ${pendingCost.mana}M ${pendingCost.dp}DP · F fires · undiscovered: ${undiscovered}`
+              ? `Pending: ${pendingNames} · ${pendingCost.mana} mana · ${pendingCost.dp} Dread · F fires · undiscovered: ${undiscovered}`
               : `Q/E element · Enter adds · undiscovered: ${undiscovered}`;
         }
         break;
@@ -3397,23 +3658,34 @@ export class InWorldControls {
       : gate.bossRoomId
         ? ' · 👑 stair down ready'
         : '';
+    const objective = objectiveFor(state);
+    const resources =
+      `Mana ${Math.floor(state.mana)} (dig/build) · Dread ${Math.floor(state.dp)} (traps/monsters) · ` +
+      `Core HP ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`;
+    const objectiveLine =
+      objective.id === this.objectiveDismissedId
+        ? ''
+        : `\n◎ ${objective.title}${objective.progress ? ` · ${objective.progress}` : ''}`;
     if (this.immersive()) {
       const vrHint =
         this.tool === 'dig'
-          ? 'Point at green ghost · trigger digs · stick ↑↓ room'
+          ? 'Point at green ghost · trigger digs · room = menu'
           : this.tool === 'combine'
             ? 'Hold off-hand grip · ELEMENTS page · trigger fires'
-            : 'Point + trigger · dominant stick ↔ tool · ↑↓ selection';
+            : 'Point + trigger · stick ↔ Build/Defend/Speak · ↑↓ choice';
       this.ledger.toolLabel.setText(
-        `${toolName} · ${selection}${paused}\n${vrHint}\nCore ${glow} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
+        `${this.modeName()} · ${selection}${paused}\n${vrHint}\n${resources}${objectiveLine}\n${emissionMeter(state).label} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
           (awake.length > 0 ? ` · verbs: ${awake.join(', ')}` : ''),
       );
     } else {
       this.ledger.toolLabel.setText(
-        `[${key}] ${toolName} · ${selection}${paused}\n${hint}\nCore ${glow} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
+        `${this.modeName()} · ${selection}${paused}\n${hint} · keys 1-9 shortcuts\n${resources}${objectiveLine}\n${emissionMeter(state).label} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
           (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : ''),
       );
     }
+    void toolName;
+    void key;
+    void glow;
   }
 
   /* ---------------------------------------------------------------- */
@@ -3623,6 +3895,9 @@ export class InWorldControls {
           this.selectedElements = [];
           this.toast('Combo cleared. The elements settle back into the dark.');
           this.refreshToolLabel(this.engine.getState());
+        } else if (this.latestState) {
+          this.objectiveDismissedId = objectiveFor(this.latestState).id;
+          this.toast('Objective hidden — it returns when things change.');
         }
         break;
       default:

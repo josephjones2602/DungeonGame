@@ -6,6 +6,19 @@ here is deleted; Joseph decides cuts. Written after the Quest playtest
 that found VR editing undiscoverable, rooms apparently sealed, giant
 key placards, and locomotion fighting the player.
 
+## Intuitive-mechanics rework (2026-12-31, Joseph: "I'm struggling to figure out how things work")
+
+Addressed: one contextual verb (ghost digs, room opens trap/monster/
+purpose menu, fleeing adventurer spares), 9 tools → Build/Defend/Speak
+modes (keys are shortcuts), progressive unlocks derived from progress,
+one persistent ◎ objective, DP renamed **Dread** with purposes shown,
+emission/discovery meter, room purposes in plain words, party
+intent/health/threat labels + arrival warnings, reputation changes
+explained at the moment, refusals carry remedies, plain mode menu
+(Be the Dungeon / Be an Adventurer / Share / Join friend experimental),
+terrain seeded by room kinds/traps, resonance near-unlock callbacks.
+Needs Joseph's headset verdict before calling it intuitive.
+
 ## Fix first (core loop / VR-first)
 
 1. **First five minutes in VR.** This was broken, not merely unfocused:

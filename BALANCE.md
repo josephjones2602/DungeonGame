@@ -347,3 +347,18 @@ ordinary kill/enforcement reputation the legal bot still earns.
 Starved samples rose (competent 31%); the sink works, arguably a
 touch hard for the legal bot (42% starved, end mana 102). Joseph's
 numbers preserved (67 / 200 / 30% / 20 / 3–5 / floors per 5).
+
+## Intuitive-mechanics rework (2026-12-31)
+
+UX only, plus terrain seeding by room kind/trap (fungal→spores,
+mossy→water, alchemy/torchlit/trap→oil; trap sparks ignite/spill oil)
+so terrain physics is plannable. DP renamed **Dread** in all
+player-facing text (save field `dp` unchanged). Quick sim
+(`npm run simulate -- --quick`, 159 runs, 364s): **0 invariant
+violations**; gauntlet death 0% all strategies/levels shown;
+full-run quick subset (4 seeds/strategy, 20 min): combo/monster/
+naive 25% dead, trap 50%, legal 75% (3/4, small sample; legal
+reputation +8.5 mean, end mana 77), idle 0% no progress; discovery
+241–356s, first party 315–430s. No constants tuned; legal quick
+death is small-sample noise to watch in the next full sim.
+Joseph's numbers preserved (67 / 200 / 30% / 20 / 3–5 / floors per 5).

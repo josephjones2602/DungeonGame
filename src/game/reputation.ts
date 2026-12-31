@@ -102,6 +102,38 @@ export const REPUTATION_DELTAS: Record<string, number> = {
   envoy_harmed: -25,
 };
 
+/** Plain-language reason for each reputation event, for player-facing messages. */
+export const REPUTATION_REASONS: Record<string, string> = {
+  toll_fair: 'fair tolls collected',
+  merchant_fair: 'fair dealing with the merchant',
+  tourist_happy: 'tourists left happy',
+  pilgrim_hosted: 'pilgrims hosted safely',
+  lore_shared: 'lore shared with the guild',
+  spared_party: 'spared a fleeing party',
+  festival_hosted: 'hosted a festival',
+  rival_culled: 'culled a rival dungeon',
+  contract_complete: 'contract fulfilled',
+  inspector_impressed: 'impressed the inspector',
+  bribe_refused: 'refused a bribe',
+  enforcement_submitted: 'submitted to enforcement',
+  bribe_accepted: 'bribe accepted',
+  bribe_rejected: 'the guild rejected the bribe',
+  inspector_unimpressed: 'the inspector was unimpressed',
+  toll_extortionate: 'extortionate tolls',
+  contract_failed: 'contract failed',
+  tourist_harmed: 'a tourist was harmed',
+  rule_breach: 'broke a guild rule',
+  fleeing_killed: 'killed someone fleeing',
+  enforcement_repelled: 'repelled guild enforcement',
+  envoy_harmed: 'harmed a guild envoy',
+};
+
+/** "+3 reputation: spared a fleeing party" — the legible form of a change. */
+export function reputationChangeText(delta: number, eventKey: string): string {
+  const reason = REPUTATION_REASONS[eventKey] ?? eventKey.replace(/_/g, ' ');
+  return `${delta >= 0 ? '+' : ''}${delta} reputation: ${reason}`;
+}
+
 /**
  * Apply a named reputation event, clamped to [-100, 100].
  * Unknown event keys are a no-op (the clamped input), so a typo in a
@@ -271,8 +303,8 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
  *
  * Suspect and condemned dungeons get nothing — the Concord does not
  * sign paperwork with a dungeon it may have to bury. Tolerated
- * dungeons see 2 offers; licensed and above see 3. Targets and DP
- * rewards scale with dungeon level, and DP rewards carry a reputation
+ * dungeons see 2 offers; licensed and above see 3. Targets and Dread
+ * rewards scale with dungeon level, and Dread rewards carry a reputation
  * premium (+1% per point of positive reputation), so good standing
  * literally pays better.
  */
@@ -316,7 +348,7 @@ export function offerContracts(
 }
 
 /**
- * Advance a contract by `amount` (deliveries made, toll DP collected,
+ * Advance a contract by `amount` (deliveries made, toll Dread collected,
  * tourists escorted...). Pure: returns a new object, never mutates.
  *
  * - Terminal contracts (complete/failed/expired) are returned unchanged.
@@ -348,12 +380,12 @@ export function progressContract(c: GuildContract, amount: number, now: number):
 /* ------------------------------------------------------------------ */
 
 /**
- * Offer DP to make a guild problem go away. Deterministic in
+ * Offer Dread to make a guild problem go away. Deterministic in
  * (rep, dpOffered, seed).
  *
  * The going rate rises with reputation — officials dealing with a
- * respectable dungeon have careers to lose — from ~25 DP at neutral
- * to ~100 DP near institution, with a seeded ±20% wobble. An offer
+ * respectable dungeon have careers to lose — from ~25 Dread at neutral
+ * to ~100 Dread near institution, with a seeded ±20% wobble. An offer
  * under half the rate is an insult and costs reputation; under the
  * rate is a refused embarrassment; at or over it, the bribe is taken
  * and the grade still drops (bribe_accepted, -8) because the Concord
@@ -384,7 +416,7 @@ export function bribeOutcome(
       repDelta: -6,
       message:
         `The pouch is weighed once, in the palm, and handed back. ` +
-        `"The Concord's dignity costs more than ${Math.max(0, Math.floor(offered))} DP. So does its silence."`,
+        `"The Concord's dignity costs more than ${Math.max(0, Math.floor(offered))} Dread. So does its silence."`,
     };
   }
   if (offered < rate) {
@@ -400,7 +432,7 @@ export function bribeOutcome(
     accepted: true,
     repDelta: REPUTATION_DELTAS.bribe_accepted,
     message:
-      'The DP goes into a sleeve without a sound. The problem goes with it. ' +
+      'The Dread goes into a sleeve without a sound. The problem goes with it. ' +
       'Somewhere, a second ledger records both. Maud keeps the second ledger.',
   };
 }
@@ -409,7 +441,7 @@ export function bribeOutcome(
  * How an inspection lands, given what there is to show off. An
  * imposing boss room (+5), a lore collection worth reading
  * (+1 per 2 fragments, cap +5), and honest toll income on the books
- * (+1 per 20 DP, cap +4) all impress; showing the inspector nothing
+ * (+1 per 20 Dread, cap +4) all impress; showing the inspector nothing
  * at all costs -2. A suspect-or-worse dungeon is distrusted, so any
  * positive gain is halved (rounded down). Total is capped at +12,
  * just above the flat inspector_impressed delta.

@@ -231,7 +231,7 @@ export function mountMinimalOverlay(
     return b;
   };
   const contract = guildButton('Contract', 'Accept first guild contract (H)', 'contract');
-  const bribe = guildButton('Bribe 50', 'Bribe the guild 50 DP (J)', 'bribe');
+  const bribe = guildButton('Bribe 50 Dread', 'Bribe the guild 50 Dread (J)', 'bribe');
   const impress = guildButton('Impress', 'Invite guild inspection (K)', 'impress');
   const merchant = guildButton('Merchant', 'Buy first merchant offer (L)', 'merchant');
 

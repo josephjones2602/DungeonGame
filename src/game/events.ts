@@ -339,7 +339,7 @@ const OFFER_TEMPLATES: OfferTemplate[] = [
   },
   {
     key: 'healing',
-    label: 'Core-suture resin, guaranteed to hold a heart of stone together or your DP back',
+    label: 'Core-suture resin, guaranteed to hold a heart of stone together or your Dread back',
     baseCostDp: 35,
     baseCostMana: 0,
     gain: (tier) => `core_heal:${15 + tier * 10}`,
@@ -353,7 +353,7 @@ const OFFER_TEMPLATES: OfferTemplate[] = [
   },
   {
     key: 'dp_trade',
-    label: 'The merchant buys raw mana and pays in honest DP, weighed twice, in front of you',
+    label: 'The merchant buys raw mana and pays in honest Dread, weighed twice, in front of you',
     baseCostDp: 0,
     baseCostMana: 40,
     gain: (tier) => `dp:${20 + tier * 10}`,
@@ -381,7 +381,7 @@ const OFFER_TEMPLATES: OfferTemplate[] = [
  * Deterministic in (dungeonLevel, seed). Costs scale with the stock
  * tier from eventScale('merchant', level) — +25% per tier above 1 —
  * with a seeded ±15% haggle wobble per offer. Exactly one side of
- * each trade is the price: DP or mana, never both, except the trap
+ * each trade is the price: Dread or mana, never both, except the trap
  * kit, which honestly costs both.
  */
 export function merchantStock(dungeonLevel: number, seed: number): MerchantOffer[] {

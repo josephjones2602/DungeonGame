@@ -69,13 +69,13 @@ export function ghostHoverLabel(opts: {
 }): string {
   const action = opts.immersive ? 'Pull trigger to dig here' : 'Click to dig here';
   if (!opts.ok) return `Cannot dig here — ${opts.message}`;
-  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} DP` : '';
+  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} Dread` : '';
   return `${action} — ${opts.buildName}, ${opts.manaCost} mana${dp} (${opts.cellCount} cells · ${opts.hintLabel})`;
 }
 
 /** Short always-on ghost label (not hovered). */
 export function ghostIdleLabel(opts: { hintLabel: string; ok: boolean; manaCost: number }): string {
-  return opts.ok ? `⛏ dig · ${opts.manaCost}M · ${opts.hintLabel}` : `✕ ${opts.hintLabel}`;
+  return opts.ok ? `⛏ dig · ${opts.manaCost} mana · ${opts.hintLabel}` : `✕ ${opts.hintLabel}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -114,9 +114,8 @@ export function roomHoverLabel(tool: ToolId, info: RoomHoverInfo, immersive: boo
   }
   switch (tool) {
     case 'dig':
-      return `${info.roomName} is editable — dig outward from a glowing ghost cell.`;
     case 'trap':
-      return `${press} to place/remove a trap in ${info.roomName}`;
+      return `${info.roomName} — ${press} for trap / monster / purpose menu. Dig from a glowing green ghost.`;
     case 'spawn':
       return `${press} to spawn here — ${info.roomName}`;
     case 'reshape':
@@ -152,9 +151,7 @@ export function proxyHoverLabel(kind: string, tool: ToolId, immersive: boolean):
     case 'adventurer':
       return tool === 'voice'
         ? `${press} to speak to them`
-        : tool === 'speak'
-          ? `${press} to whisper`
-          : `${press} to whisper / spare the fleeing`;
+        : `${press} — fleeing: spare (+reputation) · else whisper/mark`;
     case 'trap':
       return tool === 'trap' ? `${press} to remove this trap` : `${press} to arm/disarm`;
     case 'gate':
@@ -208,9 +205,9 @@ export interface VrPromptState {
  */
 export function vrContextPrompt(state: VrPromptState): string | null {
   if (state.secondsInVr > 240) return null;
-  if (!state.dug) return 'DIG is on — point at a glowing ghost cell, pull trigger.';
+  if (!state.dug) return 'BUILD: point at a glowing green ghost, pull trigger to dig.';
   if (!state.teleported) return 'Move: push off-hand stick forward, aim arc, release.';
-  if (!state.wheelOpened) return 'Hold off-hand grip for the tool wheel.';
+  if (!state.wheelOpened) return 'Hold off-hand grip for choices. Point at a room for its menu.';
   return null;
 }
 

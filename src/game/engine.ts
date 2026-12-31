@@ -26,7 +26,7 @@
  * The dungeon starts with nothing but an empty core chamber, a starter
  * tunnel, the path up to the surface, and an inert practice alcove
  * (tutorial room at (-1,-1)): no inventory, monsters, traps, treasure,
- * blueprints, combinations, or discovered elements, 0 DP and a 12-mana
+ * blueprints, combinations, or discovered elements, 0 Dread and a 12-mana
  * seed (enough to dig the first corridor immediately). Combinations may
  * only use elements discovered in play (see discovery.ts).
  *
@@ -56,7 +56,7 @@
  * (dominant affinity + top resonance + kill style + combinations);
  * buildStairDown from that room then creates the stair and a
  * landing room below. A slain floor boss reforms after 60s at a
- * cost of 20 mana / 8 DP (when affordable), still guarding the
+ * cost of 20 mana / 8 Dread (when affordable), still guarding the
  * stair. Pathing, depth, and core migration all work cross-floor;
  * the core always seats at maximum depth across floors.
  */
@@ -196,6 +196,7 @@ import {
   impressOutcome,
   offerContracts,
   progressContract,
+  reputationChangeText,
   reputationLabel,
   touristVisit,
 } from './reputation';
@@ -732,12 +733,69 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     kind: TerrainKind,
     intensity = 1,
     cell?: { x: number; z: number },
+    ttl?: number,
   ): void {
     const at = cell ?? { x: room.x, z: room.z };
     setTerrain(state.terrain, room.floor, at.x, at.z, kind, {
       intensity,
       roomId: room.id,
+      ttl,
     });
+  }
+
+  /**
+   * Room kinds reliably seed their signature terrain when excavation
+   * completes or a room is repurposed, so elemental physics is
+   * plannable instead of accidental: fungal caverns breathe spores,
+   * mossy ruins seep water (lightning conducts through it), and
+   * alchemy labs / torchlit halls / trap rooms slick the floor with
+   * oil that fire will catch. Deterministic (no rng), intensity 1,
+   * persistent while the room keeps its kind, and only into empty
+   * cells — a discovery's hazard fire or grotto spores are never
+   * overwritten. Returns a plain note for the log, or null.
+   */
+  function seedRoomKindTerrain(room: Room): string | null {
+    const plan: Record<string, { kind: TerrainKind; cells: number; note: string }> = {
+      fungal_cavern: {
+        kind: 'spores',
+        cells: 2,
+        note: `Spores drift over the floor of ${room.name} — they sting intruders and catch fire.`,
+      },
+      mossy_ruins: {
+        kind: 'water',
+        cells: 2,
+        note: `Water seeps across the floor of ${room.name} — lightning will conduct through it.`,
+      },
+      alchemy_lab: {
+        kind: 'oil',
+        cells: 1,
+        note: `Oil slicks the floor of ${room.name} — fire will catch and spread here.`,
+      },
+      torchlit_hall: {
+        kind: 'oil',
+        cells: 1,
+        note: `Lamp oil slicks the floor of ${room.name} — fire will catch and spread here.`,
+      },
+      trap_room: {
+        kind: 'oil',
+        cells: 1,
+        note: `Oil slicks the floor of ${room.name} — sprung traps may ignite it.`,
+      },
+    };
+    const entry = plan[room.kind];
+    if (!entry) return null;
+    const ordered = [
+      { x: room.x, z: room.z },
+      ...roomCells(room).filter((c) => c.x !== room.x || c.z !== room.z),
+    ];
+    let seeded = 0;
+    for (const cell of ordered) {
+      if (seeded >= entry.cells) break;
+      if (terrainKindAt(state.terrain, room.floor, cell.x, cell.z) !== 'none') continue;
+      seedTerrainInRoom(room, entry.kind, 1, cell, -1);
+      seeded += 1;
+    }
+    return seeded > 0 ? entry.note : null;
   }
 
   /** Worst terrain path cost among a room's cells (1 = clear). */
@@ -1417,13 +1475,20 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       Math.floor(rng() * 5);
     pushEvent('trap_triggered', `Traps bite in ${room.name} for ${dmg}.`, room.id);
     log(state, `Traps in ${room.name} bite for ${dmg}.`, 'combat');
-    if (
-      rng() < 0.3 &&
-      (room.kind === 'fungal_cavern' ||
-        terrainKindAt(state.terrain, room.floor, room.x, room.z) === 'oil')
-    ) {
+    // Traps interact with floor terrain reliably enough to plan
+    // around: sparks usually ignite an oil/spore slick, and a sprung
+    // trap on bare stone often leaves oil behind for the next spark.
+    const anchorTerrain = terrainKindAt(state.terrain, room.floor, room.x, room.z);
+    if ((anchorTerrain === 'oil' || anchorTerrain === 'spores') && rng() < 0.65) {
       seedTerrainInRoom(room, 'fire', 1);
-      log(state, `Sparks catch in ${room.name}; the floor ignites!`, 'combat');
+      log(state, `Sparks catch the ${anchorTerrain} in ${room.name}; the floor ignites!`, 'combat');
+    } else if (anchorTerrain === 'none' && rng() < 0.5) {
+      seedTerrainInRoom(room, 'oil', 1);
+      log(
+        state,
+        `The trap in ${room.name} spills oil across the floor — fire will catch here now.`,
+        'combat',
+      );
     }
     hurt(dmg, 'traps');
   }
@@ -1436,12 +1501,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.reputation = applyReputation(state.reputation, eventKey);
     state.guild.standing = state.reputation;
     if (state.reputation !== before) {
-      pushEvent(
-        'reputation',
-        `Guild reputation ${before} -> ${state.reputation}. ${reputationLabel(state.reputation)}`,
-        ENTRANCE_ROOM_ID,
-        { reputation: state.reputation },
-      );
+      const message =
+        `${reputationChangeText(state.reputation - before, eventKey)} ` +
+        `(now ${state.reputation}). ${reputationLabel(state.reputation)}`;
+      pushEvent('reputation', message, ENTRANCE_ROOM_ID, { reputation: state.reputation });
+      log(state, message, 'event');
     }
   }
 
@@ -1460,8 +1524,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         state.contractsCompleted += 1;
         gainReputation('contract_complete');
         const message =
-          `Contract fulfilled: ${next.title}. The Concord pays ${next.rewardDp} DP, counted twice, ` +
-          'and stamps the ledger. From that office, a stamp is almost respect.';
+          `Contract fulfilled: ${next.title}. The Concord pays ${next.rewardDp} Dread, counted twice, ` +
+          'and stamps the ledger. +10 reputation: contract fulfilled.';
         pushEvent('contract_complete', message, ENTRANCE_ROOM_ID, { contractId: next.id });
         log(state, message, 'system');
         postVillageNotice(
@@ -1920,7 +1984,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
   const TUTORIAL_STATIONS = ['dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate'];
 
-  /** Mark a tutorial station; completion pays 5 DP (no mana/emission). */
+  /** Mark a tutorial station; completion pays 5 Dread (no mana/emission). */
   function markTutorialStation(stationId: string): boolean {
     if (!TUTORIAL_STATIONS.includes(stationId)) return false;
     if (state.tutorial.stations[stationId]) return false;
@@ -1931,10 +1995,10 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.dp += 5;
       pushEvent(
         'tutorial_complete',
-        'Tutorial complete: the practice alcove approves. +5 DP.',
+        'Tutorial complete: the practice alcove approves. +5 Dread.',
         TUTORIAL_ROOM_ID,
       );
-      log(state, 'Tutorial complete: every station practiced. +5 DP.', 'system');
+      log(state, 'Tutorial complete: every station practiced. +5 Dread.', 'system');
       fireStoryBeat(state, 'tutorial_complete');
     }
     return true;
@@ -2018,13 +2082,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     }
   }
 
-  /** Collect toll DP, tracking the per-episode total for toll_limit. */
+  /** Collect toll Dread, tracking the per-episode total for toll_limit. */
   function collectToll(dp: number): void {
     if (dp <= 0) return;
     state.dp += dp;
     state.tollIncomeTotal += dp;
     progressContracts('toll_quota', dp);
-    // Fair tolling earns standing repeatedly: +toll_fair per 50 DP of
+    // Fair tolling earns standing repeatedly: +toll_fair per 50 Dread of
     // lifetime toll income (was once-ever, which starved the legal path).
     if (Math.floor(state.tollIncomeTotal / 50) > Math.floor((state.tollIncomeTotal - dp) / 50)) {
       gainReputation('toll_fair');
@@ -2036,7 +2100,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         tollBreachThisEpisode = true;
         registerBreach(
           'toll_limit',
-          `the threshold collected ${tollDpThisEpisode} DP in one tolling stretch (limit ${GUILD_TUNING.tollIncomeCapDp}).`,
+          `the threshold collected ${tollDpThisEpisode} Dread in one tolling stretch (limit ${GUILD_TUNING.tollIncomeCapDp}).`,
         );
       }
     }
@@ -2497,7 +2561,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     discoverElements(state, KILL_INTRUDER_DISCOVERIES, 'what the dead leave behind');
     log(
       state,
-      `${intruder.name} died (${cause}). The dungeon absorbs what remains: +${scaling.rewardMana} mana, +${scaling.rewardDp} DP.`,
+      `${intruder.name} died (${cause}). The dungeon absorbs what remains: +${scaling.rewardMana} mana, +${scaling.rewardDp} Dread.`,
       'combat',
     );
     pushEvent('kill', `${intruder.name} died (${cause}).`, intruder.roomId);
@@ -2604,7 +2668,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     const message = mercyWithdrawal
       ? "The Concord enforcement team withdraws, alive, under the dungeon's mercy. " +
         'Counted as repelled; no reputation hit. Maud will hear of this. Maud hears of everything; this, she will underline.'
-      : 'The Concord enforcement team is repelled. The stone keeps their gear. Salvage: +40 mana, +25 DP. ' +
+      : 'The Concord enforcement team is repelled. The stone keeps their gear. Salvage: +40 mana, +25 Dread. ' +
         `Guild reputation falls to ${state.reputation}; threat rises. ` +
         `Enforcement cannot return for ${GUILD_TUNING.enforcementCooldownSeconds}s.`;
     pushEvent('guild_enforcement_repelled', message, ENTRANCE_ROOM_ID, {
@@ -2696,14 +2760,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       endPossessionWith('boss_dead');
     }
     if (monster.isFloorBoss) {
-      // Floor bosses reform: after 60s, at a cost of 20 mana / 8 DP
+      // Floor bosses reform: after 60s, at a cost of 20 mana / 8 Dread
       // (deducted when affordable), the guardian stands again in its
       // boss room. The stair is never left unguarded for long.
       bossRespawnAt.set(monster.id, state.time + FLOOR_BOSS_RESPAWN_SECONDS);
       const message =
         `${monster.name}, guardian of the stair, is slain (${cause}). The boss room ` +
         `holds its breath. Stone remembers the shape: the guardian will reform in ${FLOOR_BOSS_RESPAWN_SECONDS}s ` +
-        `at a cost of ${FLOOR_BOSS_RESPAWN_MANA} mana / ${FLOOR_BOSS_RESPAWN_DP} DP.`;
+        `at a cost of ${FLOOR_BOSS_RESPAWN_MANA} mana / ${FLOOR_BOSS_RESPAWN_DP} Dread.`;
       pushEvent('floor_boss_slain', message, monster.roomId, { monsterId: monster.id });
       log(state, message, 'combat');
       storyletDue = true;
@@ -3086,7 +3150,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         ...base,
         error:
           `Not enough resources: ${option.name} (${footprint.cells.length} cells, ` +
-          `${footprint.cells.length * 36} m²) costs ${footprint.manaCost} mana / ${footprint.dpCost} DP. ` +
+          `${footprint.cells.length * 36} m²) costs ${footprint.manaCost} mana / ${footprint.dpCost} Dread. ` +
           'Reroll for a smaller footprint or wait for regen.',
       };
     }
@@ -3175,7 +3239,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         gainAffinity(state, 'Trap_Architecture', 2);
         addMemoryTag(state, 'mineral_vein_found');
         if (!room.tags.includes('mineral')) room.tags.push('mineral');
-        summary = `a mineral vein glitters in the walls: +${mana} mana, +${dp} DP, and a ${depth >= 6 ? 'cut gem' : 'mana crystal'}.`;
+        summary = `a mineral vein glitters in the walls: +${mana} mana, +${dp} Dread, and a ${depth >= 6 ? 'cut gem' : 'mana crystal'}.`;
         break;
       }
       case 'ancient_ruins': {
@@ -3189,7 +3253,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         } else {
           const dp = Math.round(15 * areaMult);
           state.dp += dp;
-          summary = `ancient ruins predate the dungeon; nothing new to learn, but the dust is rich: +${dp} DP and an ancient tome.`;
+          summary = `ancient ruins predate the dungeon; nothing new to learn, but the dust is rich: +${dp} Dread and an ancient tome.`;
         }
         break;
       }
@@ -3228,7 +3292,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         gainAffinity(state, 'Psychological_Deception', 4);
         addMemoryTag(state, 'treasure_cache_found');
         if (!room.tags.includes('treasure')) room.tags.push('treasure');
-        summary = `a forgotten treasure cache: gold coins, a loot sack, and +${dp} DP.`;
+        summary = `a forgotten treasure cache: gold coins, a loot sack, and +${dp} Dread.`;
         break;
       }
       case 'hazard': {
@@ -3265,7 +3329,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         addToInventory('sticks');
         state.dp += Math.round(2 * areaMult);
         summary =
-          'plain, honest rock — scrap iron, kindling sticks, seep-water in the cracks, and +2 DP for the trouble.';
+          'plain, honest rock — scrap iron, kindling sticks, seep-water in the cracks, and +2 Dread for the trouble.';
         break;
       }
     }
@@ -3294,7 +3358,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       state.mana += 15;
       state.dp += 10;
       addMemoryTag(state, 'rival_room_claimed');
-      const message = `${room.name} is claimed from the rival dungeon: +15 mana, +10 DP.`;
+      const message = `${room.name} is claimed from the rival dungeon: +15 mana, +10 Dread.`;
       log(state, message, 'event');
       pushEvent('rival_claimed', message, room.id);
       storyletDue = true;
@@ -3557,10 +3621,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     if (resAtLeast('threshold_entrance', 'attuned') && rng() < 0.5) tollDp += 5;
     if (tollDp > 0) {
       collectToll(tollDp);
-      log(state, `The threshold collects its due, coin by coin: +${tollDp} DP in tolls.`, 'event');
+      log(
+        state,
+        `The threshold collects its due, coin by coin: +${tollDp} Dread in tolls.`,
+        'event',
+      );
       pushEvent(
         'resonance_verb',
-        `The gatekeeper collects +${tollDp} DP in tolls and does not say thank you.`,
+        `The gatekeeper collects +${tollDp} Dread in tolls and does not say thank you.`,
         ENTRANCE_ROOM_ID,
       );
     }
@@ -4140,7 +4208,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         collectToll(4);
         log(
           state,
-          `${intruder.name} pays the gatekeeper's toll to leave, hands shaking: +4 DP.`,
+          `${intruder.name} pays the gatekeeper's toll to leave, hands shaking: +4 Dread.`,
           'event',
         );
       }
@@ -4588,6 +4656,8 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         room.status = 'ready';
         room.builtOrder = ++buildOrderCounter;
         applyDiscovery(room);
+        const terrainNote = seedRoomKindTerrain(room);
+        if (terrainNote) log(state, terrainNote, 'build');
         relocateCore();
       }
     }
@@ -4657,7 +4727,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       boss.pos = { x: home.x + offset.x, z: home.z + offset.z };
       const message =
         `${boss.name} reforms in ${home.name}, stone knitting to stone, patient as debt ` +
-        `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} DP). The stair is guarded again. It always is, eventually.`;
+        `(-${FLOOR_BOSS_RESPAWN_MANA} mana, -${FLOOR_BOSS_RESPAWN_DP} Dread). The stair is guarded again. It always is, eventually.`;
       pushEvent('floor_boss_reformed', message, home.id, { monsterId: boss.id });
       log(state, message, 'event');
       storyletDue = true;
@@ -4715,7 +4785,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     // Emission is recomputed every tick; band crossings whisper.
     updateEmission();
     if (checkEndings(state)) {
-      pushEvent('ending', `Ending reached: ${state.ending}.`);
+      pushEvent(
+        'ending',
+        state.gameOver
+          ? `The Core was destroyed: ${state.ending}. Lesson: attackers reached the Core — ` +
+              'next time spend Dread on traps/monsters between the entrance and the Core, ' +
+              'and keep your Mana glow no louder than your defenses.'
+          : `Ending reached: ${state.ending}.`,
+      );
     }
   }
 
@@ -4762,7 +4839,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     feedAvatarRoom(room, 3);
     const message =
       `Harvested ${room.name}: ${y.what}` +
-      `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} DP` : ''}. It will regrow in 60s.`;
+      `${y.mana ? ` +${y.mana} mana` : ''}${y.dp ? ` +${y.dp} Dread` : ''}. It will regrow in 60s.`;
     log(state, message, 'event');
     pushEvent('harvest', message, room.id);
     return ok(message);
@@ -4828,7 +4905,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     accrueResonanceAction('rusty_hinges', 0.8);
     const message =
       next === 'tolled'
-        ? `The gatekeeper tolls the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: arrivals and the fleeing pay in DP.`
+        ? `The gatekeeper tolls the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: arrivals and the fleeing pay in Dread.`
         : next === 'locked'
           ? `The gatekeeper locks the entrance for ${GUILD_TUNING.gateManipulateSeconds}s: nobody arrives, nobody leaves.`
           : 'The gatekeeper stands aside; the entrance is open.';
@@ -5257,7 +5334,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         discovered.length > 0 ? ` Discovered: ${discovered.join(', ')} — now combinable.` : '';
       log(
         state,
-        `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} DP.${blueprintNote}`,
+        `Absorbed ${item.name}: +${item.manaValue} mana, +${item.dpValue} Dread.${blueprintNote}`,
         'event',
       );
       if (item.id === 'corpse') {
@@ -5271,7 +5348,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       markTutorialStation('absorb');
       notify();
       return ok(
-        `Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} DP).${blueprintNote}${discoveryNote}`,
+        `Absorbed ${item.name} (+${item.manaValue} mana, +${item.dpValue} Dread).${blueprintNote}${discoveryNote}`,
       );
     },
 
@@ -5285,7 +5362,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
             message:
               `You sense ${hint.label} there. Footprint ${footprint?.length ?? 0} cells ` +
               `(${(footprint?.length ?? 0) * 36} m², ${placement.shapeId}) ` +
-              `for ${manaCost} mana / ${dpCost} DP on floor ${placement.floor + 1}.`,
+              `for ${manaCost} mana / ${dpCost} Dread on floor ${placement.floor + 1}.`,
             hint,
             footprint,
             shapeId,
@@ -5355,7 +5432,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
       const message =
         `Excavation begun: ${room.name} at (${x}, ${z}) on floor ${placement.floor + 1} — ` +
-        `${area} cells (${area * 36} m², ${placement.shapeId}) for ${manaCost} mana / ${dpCost} DP; ` +
+        `${area} cells (${area * 36} m², ${placement.shapeId}) for ${manaCost} mana / ${dpCost} Dread; ` +
         `you sense ${hint.label} in the rock.`;
       log(state, message, 'build');
       pushEvent('excavation_started', message, room.id, {
@@ -5448,7 +5525,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const trapMana = levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel);
       const trapDp = levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel);
       if (state.mana < trapMana || state.dp < trapDp) {
-        return fail(`Not enough resources: a trap costs ${trapMana} mana / ${trapDp} DP.`);
+        return fail(`Not enough resources: a trap costs ${trapMana} mana / ${trapDp} Dread.`);
       }
       spendMana(trapMana);
       state.dp -= trapDp;
@@ -5503,7 +5580,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const dpCost = levelScaledDpCost(Math.ceil(option.dpCost / 2), state.dungeonLevel);
       if (state.mana < manaCost || state.dp < dpCost) {
         return fail(
-          `Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} DP.`,
+          `Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} Dread.`,
         );
       }
       spendMana(manaCost);
@@ -5521,7 +5598,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       );
       gainAffinity(state, option.affinity, Math.ceil(option.affinityGain / 2));
       feedAvatarRoom(room, 6);
-      const message = `${oldName} is repurposed into ${room.name}.`;
+      const terrainNote = seedRoomKindTerrain(room);
+      const message =
+        `${oldName} is repurposed into ${room.name}.` + (terrainNote ? ` ${terrainNote}` : '');
       log(state, message, 'build');
       pushEvent('room_repurposed', message, room.id);
       notify();
@@ -5571,7 +5650,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const spawnCosts = levelScaledCosts(option, state.dungeonLevel);
       if (state.mana < spawnCosts.manaCost || state.dp < spawnCosts.dpCost) {
         return fail(
-          `Not enough resources: ${option.name} costs ${spawnCosts.manaCost} mana / ${spawnCosts.dpCost} DP.`,
+          `Not enough resources: ${option.name} costs ${spawnCosts.manaCost} mana / ${spawnCosts.dpCost} Dread.`,
         );
       }
       spendMana(spawnCosts.manaCost);
@@ -5806,7 +5885,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       Object.assign(result, levelScaledCosts(result, state.dungeonLevel));
       if (state.mana < result.manaCost || state.dp < result.dpCost) {
         return fail(
-          `Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} DP.`,
+          `Not enough resources: ${result.name} costs ${result.manaCost} mana / ${result.dpCost} Dread.`,
         );
       }
       spendMana(result.manaCost);
@@ -5973,7 +6052,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         eventRoomId = ENTRANCE_ROOM_ID;
         message =
           gate.mode === 'tolled'
-            ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in DP.`
+            ? `The gatekeeper tolls the entrance for ${tuning.duration}s: arrivals and the fleeing pay in Dread.`
             : gate.mode === 'locked'
               ? `The gatekeeper locks the entrance for ${tuning.duration}s: nobody arrives, nobody leaves.`
               : 'The gatekeeper stands aside; the entrance is open.';
@@ -6525,7 +6604,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     guildAction(kind, amount) {
       if (kind === 'bribe') {
         const offered = Math.max(0, Math.floor(amount ?? 50));
-        if (state.dp < offered) return fail(`A bribe of ${offered} DP needs ${offered} DP.`);
+        if (state.dp < offered) return fail(`A bribe of ${offered} Dread needs ${offered} Dread.`);
         const outcome = bribeOutcome(
           state.reputation,
           offered,
@@ -6545,6 +6624,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           }
         }
         setReputation(state.reputation + outcome.repDelta);
+        outcome.message += ` ${reputationChangeText(outcome.repDelta, outcome.accepted ? 'bribe_accepted' : 'bribe_rejected')} (now ${state.reputation}).`;
         pushEvent('guild_bribe', outcome.message, ENTRANCE_ROOM_ID);
         log(state, outcome.message, 'system');
         notify();
@@ -6573,6 +6653,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         tollIncome: state.tollIncomeTotal,
       });
       setReputation(state.reputation + outcome.repDelta);
+      outcome.message += ` ${reputationChangeText(outcome.repDelta, outcome.repDelta >= 0 ? 'inspector_impressed' : 'inspector_unimpressed')} (now ${state.reputation}).`;
       progressContracts('host_inspection', 1);
       pushEvent('guild_impress', outcome.message, ENTRANCE_ROOM_ID);
       log(state, outcome.message, 'system');
@@ -6591,7 +6672,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         return fail('That contract offer has expired.');
       }
       contract.status = 'active';
-      const message = `Contract accepted: ${contract.title} — ${contract.description} Reward ${contract.rewardDp} DP.`;
+      const message = `Contract accepted: ${contract.title} — ${contract.description} Reward ${contract.rewardDp} Dread.`;
       pushEvent('contract_accepted', message, ENTRANCE_ROOM_ID, { contractId });
       postVillageNotice(
         `Contract accepted: ${contract.title}. The dungeon signed. In ink. Maud's clerk filed it without blinking.`,
@@ -6608,7 +6689,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const offer = state.merchantOffers.find((o) => o.id === offerId);
       if (!offer) return fail('The merchant does not carry that.');
       if (state.dp < offer.costDp || state.mana < offer.costMana) {
-        return fail(`That costs ${offer.costDp} DP / ${offer.costMana} mana.`);
+        return fail(`That costs ${offer.costDp} Dread / ${offer.costMana} mana.`);
       }
       state.dp -= offer.costDp;
       if (offer.costMana > 0) spendMana(offer.costMana);
@@ -6640,7 +6721,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           gained = `Blueprint unlocked: ${id.replace(/_/g, ' ')}.`;
         } else {
           state.dp += 40;
-          gained = 'Every blueprint known; the merchant refunds in DP. +40 DP.';
+          gained = 'Every blueprint known; the merchant refunds in Dread. +40 Dread.';
         }
       } else if (gainKind === 'core_heal') {
         const heal = Number(gainArg) || 25;
@@ -6651,7 +6732,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         gained = `+${gainArg} mana.`;
       } else if (gainKind === 'dp') {
         state.dp += Number(gainArg) || 0;
-        gained = `+${gainArg} DP.`;
+        gained = `+${gainArg} Dread.`;
       } else if (gainKind === 'trap_kit') {
         const kits = Number(gainArg) || 1;
         let placed = 0;

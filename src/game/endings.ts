@@ -71,7 +71,8 @@ export const ENDINGS: Record<EndingId, EndingDef> = {
     id: 'condemned',
     title: 'Condemned by the Concord',
     epilogue:
-      'The order was signed, dated, and carried out in silence, the way Captain Brandt does everything. Grass is doing its slow paperwork over the entrance, and the village is learning to live off a quieter hill. In a sunlit office a ledger closes on a dungeon that was warned. Under the stone, a few embers of mana refuse to go out.',
+      'The order was signed, dated, and carried out in silence, the way Captain Brandt does everything. Grass is doing its slow paperwork over the entrance, and in a sunlit office a ledger closes on a dungeon that was warned. Under the stone, a few embers of mana refuse to go out. ' +
+      'Lesson: the Core died because attackers reached it, so next time put traps and monsters (bought with Dread) in rooms between the entrance and the Core, and do not let spending Mana make your glow louder than your defenses are strong.',
   },
   core_ascension: {
     id: 'core_ascension',
@@ -139,7 +140,7 @@ export interface LegacyTrait {
   description: string;
   /** Added to the next run's starting mana (base seed is 12). */
   startingManaBonus: number;
-  /** Added to the next run's starting DP (base is 0). */
+  /** Added to the next run's starting Dread (base is 0). */
   startingDpBonus: number;
   /** Affinity values seeded into the next run, by AffinityKey. */
   affinitySeed: Record<string, number>;

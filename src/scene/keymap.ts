@@ -89,10 +89,10 @@ const verb = (digit: number, id: VerbId, label: string, detail: string): KeyBind
  * must never move.
  */
 export const KEYMAP: readonly KeyBinding[] = [
-  tool(1, 'dig', 'Dig', 'click a ghost cell to excavate'),
-  tool(2, 'trap', 'Trap', 'click a room · Q/E place/remove'),
-  tool(3, 'spawn', 'Spawn', 'click a room to spawn there'),
-  tool(4, 'reshape', 'Reshape', 'click an editable room'),
+  tool(1, 'dig', 'Build', 'click green ghost to dig · click room for menu'),
+  tool(2, 'trap', 'Defend (trap)', 'click a room · Q/E place/remove'),
+  tool(3, 'spawn', 'Defend (monster)', 'click a room to spawn there'),
+  tool(4, 'reshape', 'Change purpose', 'click an editable room'),
   tool(5, 'combine', 'Combine', 'Q/E + Enter pick · F fire'),
   tool(6, 'speak', 'Speak', 'Q/E phrase · Enter/F whisper it'),
   tool(7, 'voice', 'Voice', 'F start/stop listening'),
@@ -253,7 +253,7 @@ export const KEYMAP: readonly KeyBinding[] = [
     codes: ['KeyJ'],
     display: 'J',
     label: 'Bribe guild',
-    detail: 'offer 50 DP to make a problem vanish',
+    detail: 'offer 50 Dread to make a problem vanish',
     kind: 'action',
   },
   {
@@ -436,7 +436,8 @@ export function bindingForKey(code: string, shiftKey: boolean): KeyBinding | und
 
 /** One-line hint for the flat-page bar, composed from KEYMAP displays. */
 export const KEY_HINT: string = [
-  'Keys 1–9 tools',
+  'Point + click does the obvious thing (ghost digs, room opens menu, fleeing = spare)',
+  'Keys 1–9 shortcuts only',
   `${bindingById('cycle-prev')?.display}/${bindingById('cycle-next')?.display} cycle`,
   `${bindingById('fire')?.display} fire`,
   `${bindingById('confirm')?.display} confirm`,
