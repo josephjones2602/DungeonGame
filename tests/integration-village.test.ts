@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createGameEngine } from '../src/game/engine';
 import { parseSave, SAVE_VERSION, serializeSave } from '../src/game/save';
 import { buildStatScreen } from '../src/game/statScreen';
-import type { GameEngine, GameState, Intruder, Monster, Room } from '../src/game/types';
-import {
-  CORE_ROOM_ID,
-  ENTRANCE_ROOM_ID,
-  TUNNEL_ROOM_ID,
-  TUTORIAL_ROOM_ID,
-} from '../src/game/types';
+import type { GameEngine, GameState, Intruder } from '../src/game/types';
+import { CORE_ROOM_ID, ENTRANCE_ROOM_ID } from '../src/game/types';
 import { arrivalProfile, calendarAt } from '../src/game/village';
 import { createChainFixtures, tickSeconds, tickUntil as tickUntilBase } from './helpers';
 

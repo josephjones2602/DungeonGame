@@ -2,17 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   conductLightning,
   emptyTerrain,
-  floodCell,
-  freezeCell,
   getCell,
   getKind,
-  igniteCell,
-  isWalkable,
-  lavaCell,
-  oilCell,
   pathCost,
   setCell,
-  sporeCell,
+  setTerrain,
   type TerrainCoord,
   type TerrainState,
   type TerrainTickContext,
@@ -68,23 +62,20 @@ describe('terrain cells', () => {
 
   it('seeding helpers resolve elemental interactions', () => {
     const state = emptyTerrain();
-    oilCell(state, 0, 0, 0, { intensity: 2 });
-    expect(igniteCell(state, 0, 0, 0)?.kind).toBe('fire');
+    setTerrain(state, 0, 0, 0, 'oil', { intensity: 2 });
+    expect(setTerrain(state, 0, 0, 0, 'fire')?.kind).toBe('fire');
     expect(getCell(state, 0, 0, 0)?.intensity).toBe(3); // oil feeds it
-    floodCell(state, 0, 1, 0, { intensity: 2 });
-    expect(igniteCell(state, 0, 1, 0)?.kind).toBe('steam');
-    lavaCell(state, 0, 2, 0);
-    expect(floodCell(state, 0, 2, 0)?.kind).toBe('rubble');
-    floodCell(state, 0, 3, 0);
-    expect(freezeCell(state, 0, 3, 0)?.kind).toBe('ice');
-    igniteCell(state, 0, 4, 0);
-    expect(oilCell(state, 0, 4, 0)?.kind).toBe('fire'); // oil on fire ignites
+    setTerrain(state, 0, 1, 0, 'water', { intensity: 2 });
+    expect(setTerrain(state, 0, 1, 0, 'fire')?.kind).toBe('steam');
+    setTerrain(state, 0, 2, 0, 'lava');
+    expect(setTerrain(state, 0, 2, 0, 'water')?.kind).toBe('rubble');
+    setTerrain(state, 0, 3, 0, 'water');
+    expect(setTerrain(state, 0, 3, 0, 'ice')?.kind).toBe('ice');
+    setTerrain(state, 0, 4, 0, 'fire');
+    expect(setTerrain(state, 0, 4, 0, 'oil')?.kind).toBe('fire'); // oil on fire ignites
   });
 
-  it('walkability, path cost and damage tables', () => {
-    expect(isWalkable('ice')).toBe(true); // the bridge
-    expect(isWalkable('fire')).toBe(true); // walkable, but burning
-    expect(isWalkable('lava')).toBe(false);
+  it('path cost and damage tables', () => {
     expect(pathCost('none')).toBe(1);
     expect(pathCost('fire')).toBeGreaterThan(pathCost('rubble'));
     expect(pathCost('lava')).toBeGreaterThan(pathCost('fire'));
@@ -98,8 +89,8 @@ describe('terrain cells', () => {
 describe('tickTerrain', () => {
   it('fire spreads through oil and fungal rooms, then burns out', () => {
     const state = emptyTerrain();
-    igniteCell(state, 0, 0, 0);
-    oilCell(state, 0, 1, 0, { intensity: 2 });
+    setTerrain(state, 0, 0, 0, 'fire');
+    setTerrain(state, 0, 1, 0, 'oil', { intensity: 2 });
     const rooms = { '0,0': 'chamber', '1,0': 'chamber', '2,0': 'fungal_cavern' };
     const events = tickTerrain(state, 1, ctx(rooms));
     expect(events.some((e) => e.type === 'ignite' && e.x === 1)).toBe(true);
@@ -118,8 +109,8 @@ describe('tickTerrain', () => {
 
   it('fire ignites spores easily and damaging cells report damage', () => {
     const state = emptyTerrain();
-    igniteCell(state, 0, 0, 0);
-    sporeCell(state, 0, 1, 0);
+    setTerrain(state, 0, 0, 0, 'fire');
+    setTerrain(state, 0, 1, 0, 'spores');
     const events = tickTerrain(state, 1, ctx(stoneRow));
     expect(getKind(state, 0, 1, 0)).toBe('fire');
     expect(events.some((e) => e.type === 'damage' && (e.amount ?? 0) > 0)).toBe(true);
@@ -127,15 +118,15 @@ describe('tickTerrain', () => {
 
   it('water extinguishes fire into steam and flows, splitting intensity', () => {
     const state = emptyTerrain();
-    igniteCell(state, 0, 0, 0);
-    floodCell(state, 0, 1, 0, { intensity: 2 });
+    setTerrain(state, 0, 0, 0, 'fire');
+    setTerrain(state, 0, 1, 0, 'water', { intensity: 2 });
     const events = tickTerrain(state, 1, ctx(stoneRow));
     expect(events.some((e) => e.type === 'steam')).toBe(true);
     expect(getKind(state, 0, 0, 0)).toBe('steam');
     expect(getCell(state, 0, 1, 0)?.intensity).toBe(1); // spent dousing
 
     const flowing = emptyTerrain();
-    floodCell(flowing, 0, 0, 0, { intensity: 3 });
+    setTerrain(flowing, 0, 0, 0, 'water', { intensity: 3 });
     tickTerrain(flowing, 1, ctx(stoneRow));
     const water = flowing.cells.filter((c) => c.kind === 'water');
     expect(water.length).toBeGreaterThan(1); // it flowed somewhere
@@ -145,27 +136,26 @@ describe('tickTerrain', () => {
 
   it('lava plus water makes steam and rubble; lava ignites oil', () => {
     const state = emptyTerrain();
-    lavaCell(state, 0, 0, 0);
-    floodCell(state, 0, 1, 0, { intensity: 2 });
+    setTerrain(state, 0, 0, 0, 'lava');
+    setTerrain(state, 0, 1, 0, 'water', { intensity: 2 });
     const events = tickTerrain(state, 1, ctx(stoneRow));
     expect(events.some((e) => e.type === 'steam')).toBe(true);
     expect(getKind(state, 0, 0, 0)).toBe('rubble'); // cooled stone
     expect(getKind(state, 0, 1, 0)).toBe('steam');
 
     const oily = emptyTerrain();
-    lavaCell(oily, 0, 0, 0);
-    oilCell(oily, 0, 1, 0);
+    setTerrain(oily, 0, 0, 0, 'lava');
+    setTerrain(oily, 0, 1, 0, 'oil');
     tickTerrain(oily, 1, ctx(stoneRow));
     expect(getKind(oily, 0, 1, 0)).toBe('fire');
   });
 
   it('ice bridges lava, is walkable, and melts near fire', () => {
     const state = emptyTerrain();
-    lavaCell(state, 0, 0, 0);
-    freezeCell(state, 0, 0, 0);
+    setTerrain(state, 0, 0, 0, 'lava');
+    setTerrain(state, 0, 0, 0, 'ice');
     expect(getKind(state, 0, 0, 0)).toBe('ice');
-    expect(isWalkable(getKind(state, 0, 0, 0))).toBe(true);
-    igniteCell(state, 0, 1, 0);
+    setTerrain(state, 0, 1, 0, 'fire');
     const events = tickTerrain(state, 1, ctx(stoneRow));
     expect(events.some((e) => e.type === 'melt' && e.x === 0)).toBe(true);
     expect(getKind(state, 0, 0, 0)).toBe('water');
@@ -173,7 +163,7 @@ describe('tickTerrain', () => {
 
   it('spores drift into damp rooms but not dry stone', () => {
     const state = emptyTerrain();
-    sporeCell(state, 0, 0, 0);
+    setTerrain(state, 0, 0, 0, 'spores');
     const rooms = { '0,0': 'fungal_cavern', '1,0': 'fungal_cavern', '0,1': 'chamber' };
     tickTerrain(state, 1, ctx(rooms));
     expect(getKind(state, 0, 1, 0)).toBe('spores');
@@ -183,10 +173,10 @@ describe('tickTerrain', () => {
   it('is deterministic given a seeded rng', () => {
     const run = (): TerrainState => {
       const state = emptyTerrain();
-      igniteCell(state, 0, 0, 0);
-      oilCell(state, 0, 1, 0, { intensity: 3 });
-      floodCell(state, 0, 3, 0, { intensity: 3 });
-      sporeCell(state, 0, 2, 1);
+      setTerrain(state, 0, 0, 0, 'fire');
+      setTerrain(state, 0, 1, 0, 'oil', { intensity: 3 });
+      setTerrain(state, 0, 3, 0, 'water', { intensity: 3 });
+      setTerrain(state, 0, 2, 1, 'spores');
       const rooms = { ...stoneRow, '2,1': 'fungal_cavern', '1,1': 'fungal_cavern' };
       const rng = mulberry32(42);
       for (let i = 0; i < 6; i++) tickTerrain(state, 0.5, ctx(rooms, rng));
@@ -199,12 +189,12 @@ describe('tickTerrain', () => {
 describe('conductLightning', () => {
   it('chains through connected water only', () => {
     const state = emptyTerrain();
-    floodCell(state, 0, 0, 0);
-    floodCell(state, 0, 1, 0);
-    floodCell(state, 0, 2, 0);
-    floodCell(state, 0, 2, 1);
-    floodCell(state, 0, 5, 5); // separate puddle
-    oilCell(state, 0, 3, 0); // oil does not conduct
+    setTerrain(state, 0, 0, 0, 'water');
+    setTerrain(state, 0, 1, 0, 'water');
+    setTerrain(state, 0, 2, 0, 'water');
+    setTerrain(state, 0, 2, 1, 'water');
+    setTerrain(state, 0, 5, 5, 'water'); // separate puddle
+    setTerrain(state, 0, 3, 0, 'oil'); // oil does not conduct
     const hit = conductLightning(state, 0, 0, 0);
     expect(hit).toHaveLength(4);
     expect(hit).toContainEqual({ floor: 0, x: 2, z: 1 });

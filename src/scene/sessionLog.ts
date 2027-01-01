@@ -119,7 +119,7 @@ export class SessionLog {
       `build: ${env.buildId} · save v${SAVE_VERSION} · ${env.immersive ? 'VR (immersive)' : 'desktop/flat'}`,
       `ua: ${env.userAgent.slice(0, 180)}`,
       `fps: avg ${fps.avg ?? 'n/a'} · min ${fps.min ?? 'n/a'} · ${fps.frames} frames sampled`,
-      `state: level ${state.dungeonLevel} · mana ${Math.floor(state.mana)} · dread ${Math.floor(state.dp)}` +
+      `state: level ${state.dungeonLevel} · mana ${Math.floor(state.mana)}` +
         ` · spent ${Math.floor(state.manaSpentTotal)} · discovered ${state.dungeonDiscovered}` +
         ` · rooms ${state.rooms.length} · floors ${state.floorsUnlocked + 1}` +
         ` · core ${Math.ceil(state.coreHp)}/${state.coreMaxHp} in ${state.coreRoomId}` +

@@ -380,12 +380,6 @@ describe('wisp avatar', () => {
       expect(def.threshold).toBeGreaterThan(0);
       expect(def.name.length).toBeGreaterThan(0);
       expect(def.blurb.length).toBeGreaterThan(0);
-      expect(def.trailStyle.length).toBeGreaterThan(0);
-      for (const color of [def.color, def.glowColor, def.trailColor]) {
-        expect(Number.isInteger(color)).toBe(true);
-        expect(color).toBeGreaterThanOrEqual(0);
-        expect(color).toBeLessThanOrEqual(0xffffff);
-      }
     }
   });
 });

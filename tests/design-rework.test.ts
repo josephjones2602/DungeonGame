@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loopPhase, ORGAN_PURPOSES, personalityFor } from '../src/game/design';
+import { loopPhase, personalityFor } from '../src/game/design';
 import { createGameEngine } from '../src/game/engine';
 import { parseSave, SAVE_VERSION, serializeSave } from '../src/game/save';
 import { contextualRoomMenu, costText, objectiveFor } from '../src/game/ux';
@@ -20,7 +20,6 @@ describe('ground-up design spine', () => {
   });
 
   it('rooms are organs with at most three plain choices', () => {
-    expect(ORGAN_PURPOSES.map((o) => o.name)).toContain('Den');
     const engine = createGameEngine({ seed: 7, initialOverrides: { mana: 500 } });
     for (const c of engine.candidateCells(0)) {
       if (engine.canBuildAt('build_corridor', c.x, c.z).ok) {

@@ -14,7 +14,7 @@ key placards, and locomotion fighting the player.
 Addressed: one contextual verb (ghost digs, room opens trap/monster/
 purpose menu, fleeing adventurer spares), 9 tools → Build/Defend/Speak
 modes (keys are shortcuts), progressive unlocks derived from progress,
-one persistent ◎ objective, DP renamed **Dread** with purposes shown,
+one persistent ◎ objective, one resource (mana; Dread later merged),
 emission/discovery meter, room purposes in plain words, party
 intent/health/threat labels + arrival warnings, reputation changes
 explained at the moment, refusals carry remedies, plain mode menu
@@ -42,9 +42,8 @@ Headset verdict: edge text size/readability over bright rooms, periphery placeme
 
 ## Comfort pass (2027-01-01, Joseph: "things float right in front of my eyes")
 
-Applied: nothing persistent in central vision — objective/mode/
-resources/toasts on a Rec Room-style wrist watch (raise/rotate the
-off-hand wrist to read), hover boxes stay at the ray touch point,
+Applied: nothing persistent in central vision (descriptions later
+moved to the edge HUD above; wrist keeps mode chip + wheel),
 ledger/save-choice/test-report open once at a low-periphery anchor
 and stay world-anchored, scene status/toast/tool labels are
 desktop-only, narrative is depth-tested at the speaker, vignette

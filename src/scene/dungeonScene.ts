@@ -35,8 +35,7 @@
  * (setOverview, M key in controls) clips ceiling beams, thins the fog,
  * and lights through-wall beacons: red/orange attackers, teal
  * defenders, gold Core, cyan entrance. Editing controls live in
- * inWorldControls.ts; status/narrative/toast are floating labels here —
- * there is no screen outside the dungeon.
+ * inWorldControls.ts; descriptions are edge-HUD text (hud.ts).
  *
  * Performance (Quest 2): instanced room shells, shared geometry/materials,
  * MeshLambert/Basic only, no shadow maps, <= 6 point lights; update()
@@ -101,7 +100,7 @@ import {
 } from '@iwsdk/core';
 import { CLASSES } from '../game/adventurer.js';
 import { type ComfortSettings, DEFAULT_SETTINGS, normalizeSettings } from '../game/settings.js';
-import type { GameEngine, GameState, ResonanceState, ResonanceVectorState } from '../game/types.js';
+import type { GameEngine, GameState } from '../game/types.js';
 import type { SnapshotMessage } from '../net/protocol.js';
 import { ambienceParams, DungeonAmbience, type StingerKind } from './ambience.js';
 import { DungeonAudio } from './audio.js';
@@ -160,6 +159,14 @@ import {
   PEOPLE_SCALE,
   ROOM_SCALE,
 } from './scale.js';
+import {
+  bandFactor,
+  groundHeightAt,
+  lateralOffset,
+  lerpAngle,
+  vectorColor,
+  vectorFactor,
+} from './sceneMath.js';
 import { TerrainVisuals } from './terrainVisuals.js';
 import { VillageVisuals } from './villageScene.js';
 import {
@@ -175,68 +182,6 @@ import {
 } from './voxel.js';
 
 const MAX_ITEM_PROPS = 8;
-
-/** Band -> 0..1 diegetic intensity (latent 0 … obsessed 1). */
-function bandFactor(v: ResonanceVectorState | undefined): number {
-  if (!v) return 0;
-  switch ((v.band ?? '').toLowerCase()) {
-    case 'obsessed':
-      return 1;
-    case 'resonant':
-      return 0.75;
-    case 'attuned':
-      return 0.5;
-    case 'noticed':
-      return 0.25;
-    case 'latent':
-      return 0;
-    default: {
-      const n = v.value > 1 ? v.value / 100 : v.value;
-      return Math.min(1, Math.max(0, n));
-    }
-  }
-}
-function vectorFactor(r: ResonanceState, aliases: string[]): number {
-  let best = 0;
-  for (const id of aliases) best = Math.max(best, bandFactor(r.vectors[id]));
-  if (best === 0) {
-    // Fallback: substring match so engine id wording can evolve.
-    for (const id of Object.keys(r.vectors)) {
-      if (aliases.some((a) => id.includes(a) || a.includes(id)))
-        best = Math.max(best, bandFactor(r.vectors[id]));
-    }
-  }
-  return best;
-}
-const VECTOR_COLORS: Array<[string, string]> = [
-  ['ceiling', '#7fe7ff'],
-  ['fungal', '#59ffc0'],
-  ['mushroom', '#59ffc0'],
-  ['spore', '#59ffc0'],
-  ['rock', '#c9b896'],
-  ['threshold', '#ffd94d'],
-  ['entrance', '#ffd94d'],
-  ['jump', '#ff9a3d'],
-  ['bounc', '#ff9a3d'],
-  ['kinetic', '#ff9a3d'],
-  ['torch', '#ffb347'],
-  ['flame', '#ffb347'],
-  ['crouch', '#9aa3b2'],
-  ['linger', '#c44dff'],
-  ['dialogue', '#ff7ad9'],
-  ['interrupt', '#ff5566'],
-  ['spare', '#57d977'],
-  ['slaughter', '#a63d40'],
-  ['gold', '#ffd94d'],
-  ['book', '#4dd2ff'],
-  ['bone', '#e8e0cc'],
-  ['water', '#2fd8c8'],
-  ['core', '#7fe7ff'],
-];
-function vectorColor(id: string): string {
-  for (const [key, color] of VECTOR_COLORS) if (id.includes(key)) return color;
-  return '#c44dff';
-}
 
 interface CreatureVisual {
   entity: Entity;
@@ -289,41 +234,6 @@ interface ItemVisual {
   phase: number;
   wasPressed: boolean;
   lastAbsorbAt: number;
-}
-
-/**
- * Tiny deterministic per-creature offset (<= 0.53m at the new scale) so
- * creatures sharing a
- * position do not perfectly overlap, while intruders still visibly walk
- * their true pos from the entrance through the rooms.
- */
-function lateralOffset(key: string): readonly [number, number] {
-  const h = hashString(key);
-  const angle = ((h % 6283) / 1000) % (Math.PI * 2);
-  const radius = (0.12 + (((h >> 8) % 100) / 100) * 0.23) * ROOM_SCALE;
-  return [Math.cos(angle) * radius, Math.sin(angle) * radius];
-}
-
-/**
- * Ground height for creature feet. Flat 0 everywhere except the entrance
- * stair cut (entrance centre world z = -2 cells * CELL_SIZE; authored
- * local z un-scales by ROOM_SCALE), where intruders spawn above the
- * stairs and walk down into the dungeon.
- */
-function groundHeightAt(worldX: number, worldZ: number): number {
-  if (Math.abs(worldX) > 1.25 * ROOM_SCALE) return 0;
-  // Entrance centre z = -2 cells * 6m; authored local z un-scales by 1.5.
-  const localZ = (worldZ + 2 * CELL_SIZE) / ROOM_SCALE;
-  if (localZ > -1.7 || localZ < -5.6) return 0;
-  return ROOM_SCALE * Math.min(1.76, Math.max(0, (-1.7 - localZ) * (0.22 / 0.42)));
-}
-
-/** Shortest-arc angle lerp factor application, allocation-free. */
-function lerpAngle(current: number, target: number, t: number): number {
-  let diff = (target - current) % (Math.PI * 2);
-  if (diff > Math.PI) diff -= Math.PI * 2;
-  if (diff < -Math.PI) diff += Math.PI * 2;
-  return current + diff * t;
 }
 
 export class DungeonScene {
@@ -1214,7 +1124,7 @@ export class DungeonScene {
     this.syncItems(state);
     this.syncDrops(state);
     if (this.overviewOn) this.syncMarkers(state);
-    this.syncNarrativeLabel(state);
+    this.syncNarrativeDialogue(state);
     this.syncResonance(state);
     this.emissionTarget = emissionFactor(state.manaEmission, state.mana);
     this.coreGlowBaseScale = 0.85 + Math.min(0.4, (state.coreLevel - 1) * 0.1);
@@ -1370,7 +1280,7 @@ export class DungeonScene {
   }
 
   /** Latest narrative beat as HUD dialogue on the player screen. */
-  private syncNarrativeLabel(state: GameState): void {
+  private syncNarrativeDialogue(state: GameState): void {
     const entry = state.narrativeFeed[state.narrativeFeed.length - 1];
     if (!entry) {
       this.lastNarrativeKey = '';
@@ -1665,7 +1575,7 @@ export class DungeonScene {
     this.flames = this.flames.filter((f) => f.roomId !== id);
     this.spinners = this.spinners.filter((s) => s.roomId !== id);
     this.bubbles = this.bubbles.filter((b) => b.roomId !== id);
-    void id; // Core assembly is separate from rooms; it migrates, never dies with a room.
+    // Core assembly is separate from rooms; it migrates, never dies with a room.
     this.destroyVisual(visual.entity, visual.group);
   }
 

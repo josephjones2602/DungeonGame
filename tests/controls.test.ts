@@ -18,7 +18,6 @@ import {
   engineFootprint,
   FLOOR_DROP,
   floorYOffset,
-  lockLabelFor,
   roomCells,
 } from '../src/scene/contract';
 import { bossThemeColor, threatAppearance } from '../src/scene/creatures';
@@ -30,7 +29,6 @@ import {
   desktopHelpLines,
   discoveredOnly,
   emissionFactor,
-  emissionWord,
   highlightedDiscovered,
   KEYMAP,
   prunePending,
@@ -292,8 +290,6 @@ describe('mana emission diegetics', () => {
     // Already-normalised values pass through; missing field falls back.
     expect(emissionFactor(0.5)).toBe(0.5);
     expect(emissionFactor(undefined, 50)).toBeCloseTo(0.5);
-    expect(emissionWord(emissionFactor(5.6))).toMatch(/faint|barely/);
-    expect(emissionWord(emissionFactor(180))).toBe('radiant');
   });
 });
 
@@ -631,12 +627,6 @@ describe('floor/shape contract helpers', () => {
       { x: 1, z: 1 },
     ]);
     expect(roomCells(room({ x: 3, z: -2, cells: [] }))).toEqual([{ x: 3, z: -2 }]);
-  });
-
-  it('lock label is derived wording except entrance/tutorial', () => {
-    expect(lockLabelFor(room({ kind: 'chamber' }))).toContain('adventurers near');
-    expect(lockLabelFor(room({ kind: 'entrance' }))).toContain('not editable');
-    expect(lockLabelFor(room({ kind: 'tutorial' }))).toContain('practice alcove');
   });
 
   it('engineFootprint precedence + fallback', () => {

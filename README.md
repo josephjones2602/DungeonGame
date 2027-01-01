@@ -178,7 +178,7 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    for the watch chip (mode/selection). **Hold off-hand grip** (≥250 ms) for the
    watch wheel, anchored at that wrist; flick dominant stick
    left/right to change page — only unlocked pages exist (modes,
-   elements, phrases, guild, prestige/mercy, comfort, ledger,
+   elements, phrases, guild, organ-growth/mercy, comfort, ledger,
    overview). Point + trigger selects, release grip closes. Tap grip
    / Esc hides the objective until it changes.
 6. Grip combos: grip+B/Y designate boss room, grip+A/X build stair down,
@@ -187,7 +187,7 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    up/down pages it; it opens low in your periphery and stays put),
    **B/Y** toggles overview, double-click thumbstick
    pauses, tap off-hand grip cancels. Save is on the wheel guild page;
-   mercy/prestige are on the prestige page. Pointing/poke manipulates
+   mercy/organ growth are on the organ-growth page. Pointing/poke manipulates
    everything in the matrix below; item props can be grabbed and dragged
    into the Core to absorb. Save-file export/import is desktop-only.
 
@@ -286,7 +286,7 @@ gate on clicking. Locked systems stay hidden until unlocked.
 | `P` | Save now ("the dungeon remembers"; autosave also runs every ~20s) |
 | `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume → **VR locomotion (teleport/walk/both)** → **seated height** |
 | `H` | Accept the first guild contract offered |
-| `J` | Bribe the guild 50 Dread |
+| `J` | Bribe the guild 50 mana |
 | `K` | Impress the guild (invite inspection) |
 | `L` | Buy the first merchant offer |
 | `Y` | Dig on: continue past the epilogue after an ending |
@@ -296,8 +296,8 @@ gate on clicking. Locked systems stay hidden until unlocked.
 | `X` | Decline a possession offer / release a running possession |
 
 Pressing the current shortcut key again cycles its selection.
-**Mana** digs/builds and refills; **Dread** (formerly DP; save field
-unchanged) pays for traps/monsters. Costs preview everywhere;
+**Mana** is the one resource: it digs, grows organs, and pays for
+traps/monsters (legacy Dread folded into mana in save v4). Costs preview everywhere;
 unaffordable shows need + refill time. Every refusal states a remedy. Locked or resting resonant
 verbs answer with a whispered rejection. In VR the whole table has a
 controller equivalent (see the VR scheme above): tool cycling, the wrist
@@ -345,8 +345,8 @@ gate), and **Guild & Standing** (reputation and band, toll income,
 tourists hosted, contracts offered/active/fulfilled, what survivors
 reported to the guild, merchant offers, world-event omens, monster
 memorials, legacy, ending/epilogue, comfort settings), **Village &
-Seasons** (stage, buildings, calendar, graveyard), **Wisp Avatar**
-(form and biome interactions), **Titles & Achievements** (earned
+Seasons** (stage, buildings, calendar, graveyard), **Biome Attunement**
+(form and biome interactions), **Organ Growth & Mercy**, **Titles & Achievements** (earned
 epithets in casual adventurer voice), **Nemesis** (your returning
 rival), and **Terrain** (active fire/water/ice/lava cells). Monster lines
 carry level, evolution title, and hunger; adventurer lines carry party
@@ -517,11 +517,11 @@ persisted).
      allowed to leave; killing a fleeing intruder is murder, not defense.
   3. **Envoys Are Sacred** — never harm a Concord inspector or envoy.
   4. **Fair Tolls Only** — no more than 180 seconds of continuous tolling,
-     and no more than 60 Dread collected in one tolling stretch.
+     and no more than 60 mana collected in one tolling stretch.
   5. **No Desecration** — do not absorb corpses, and do not weave undeath
      into your combinations.
 - **Spare the fleeing (mercy)**: press `Z` — or click a fleeing
-  adventurer, or use the VR wheel's prestige page — and every defense
+  adventurer, or use the VR wheel's organ-growth page — and every defense
   spares the fleeing: monsters (boss included; a possessed boss refuses
   fleeing-only targets and the lock-in releases) break off and retarget
   anyone still fighting, placed traps stay silent and armed, and the
@@ -535,28 +535,30 @@ persisted).
   the inspector is never a target. Already-burning terrain and rival
   monsters take no orders. Host mercy covers fleeing multiplayer guests,
   who see the order in their feed. Spared adventurers wear a 🕊 badge.
-- **Level-scaled costs + prestige (the mana sink)**: excavation,
+- **Level-scaled costs + organ growth (the mana sink)**: excavation,
   spawning, traps, combinations, and reshaping cost
-  `ceil(base × (1 + 0.08 × (dungeon level − 1)))` mana and
-  `ceil(base × (1 + 0.04 × (level − 1)))` Dread. Level 1 is exactly catalog
+  `ceil(base × (1 + 0.08 × (dungeon level − 1)))` mana (a small
+  uncounted portion of some prices scales at 4%/level and does not
+  feed mana-spent/level). Level 1 is exactly catalog
   price (first corridor still 10 mana from the 12-mana bare start);
   level 5 mana is ×1.32, level 10 ×1.72. Ghost preview, tool
   label, and stat screen all show the scaled price you will be charged.
-  Banked mana also buys repeatable **prestige** (`,`/`.` select, `;`
-  buys, `Shift+;` cycles the Emission Lens; VR prestige wheel page):
+  Banked mana also buys repeatable **organ growth** (`,`/`.` select, `;`
+  buys, `Shift+;` cycles the Emission Lens; VR organ-growth wheel page):
   Core Sanctum (+regen, +Core HP, gilded rings), Village Monument &
   Festival Endowment (+reputation, bigger tourist groups, an obelisk by
   the entrance), Monster Lair Masterwork (+spawn HP), Trap Masterwork
-  (+trap damage), Wisp Regalia (cosmetic halo/trail), and Emission Lens
-  (amplify/dampen arrivals). Each tier costs 1.65× the last; prestige spend deliberately does **not** count toward mana spent/dungeon level (sim evidence: counting it fed a spend→level→threat→cost loop), so it is a pure sink for banked mana. Tiers, stance, and bias persist in the save (v3; v1/v2
-  saves migrate) and report in the stat screen's Prestige & Mercy section.
+  (+trap damage), Core Regalia (cosmetic Core dressing), and Emission Lens
+  (amplify/dampen arrivals). Each tier costs 1.65× the last; organ-growth spend deliberately does **not** count toward mana spent/dungeon level (sim evidence: counting it fed a spend→level→threat→cost loop), so it is a pure sink for banked mana. Tiers, stance, and bias persist in the save (v4; older saves
+  migrate, legacy Dread folding into mana) and report in the stat
+  screen's Organ Growth & Mercy section.
 - **Story chapters**: Chapter I — Bare Stone; II — The Hill Notices
   (discovery); III — The Concord Calls (inspector); IV — Enforcement;
   V — What the Concord Decides. Beats whisper in-world as they fire and
   are summarised on the stat screen.
 
 - **Absorb** items (sticks, scrap, mushrooms, gold, corpses, relics…) for
-  Mana and Dread; absorbing, delving, and meeting intruders
+  mana; absorbing, delving, and meeting intruders
   also teach you combine elements (see Combine below).
 - **Excavate where you choose**: press `1` (Dig), `Q`/`E` to pick a room
   type, then click a wall of your dungeon (or the translucent ghost cell beyond it). Ghosts show
@@ -622,7 +624,7 @@ persisted).
   match. Only then does `N` cut the stair down from the boss room to a
   fresh landing below, where delving begins again and the Core migrates
   to the new back of the dungeon. Parties must fight through the boss to
-  descend; a slain boss reforms after a minute at a mana/Dread price.
+  descend; a slain boss reforms after a minute at a mana price.
 - **Zoom out**: `M` (VR: B/Y) glides you up to see
   the whole dungeon at once, floors stacked below, ceilings clipped,
   attackers lit red-orange and defenders teal through the walls, Core
@@ -671,7 +673,7 @@ persisted).
   but the dungeon remembers who you were. On desktop, your pan position,
   mouse gaze, crouch (`C`), and jump (`V`) feed the same watching.
 
-- **Save, continue, export**: saves are **version 2** (village, avatar,
+- **Save, continue, export**: saves are **version 4** (village, attunement,
   terrain, titles, nemesis, possession, adventurer meta included; older
   saves migrate with defaults). The full dungeon autosaves to
   `localStorage` every ~20s and when the tab hides/closes (versioned
@@ -696,7 +698,7 @@ persisted).
   monster moment, mana surge, guild rumor) lands at least every ~90
   quiet seconds, and an emission floor rises the longer no party comes.
   If you near discovery defenseless and too poor for a trap (8 mana /
-  3 Dread), the dungeon grants exactly the shortfall, once.
+  3 mana uncounted), the dungeon grants exactly the shortfall, once.
 - **Smarter parties**: every party has roles — **leader** (morale aura),
   **tank** (armor, taunt), **rogue** (detects/disarms traps), **healer**
   (heals allies), **mage** (ranged, anti-fungal/anti-undead), **fighter**
@@ -721,7 +723,7 @@ persisted).
   Reputation gates **contracts** (deliver, host inspection, cull a rival,
   escort tourists, toll quota — `H` accepts), tourist visits and toll
   income, and how hard enforcement hits when it comes. `J` bribes Maud's
-  office (50 Dread; insulting offers cost standing, institutions are
+  office (50 mana; insulting offers cost standing, institutions are
   refused with horror), `K` invites inspection to impress. The five
   rules, warning, and enforcement are unchanged — reputation interacts,
   it does not replace them.
@@ -758,7 +760,7 @@ persisted).
   vectors), Ascension of the Core (2+ floors, level 12+), and Condemned
   (core shattered). Non-fatal endings show an epilogue and let you
   **dig on** (`Y`) or start **New Game+**: resonance scars plus a legacy
-  trait (starting mana/Dread, affinity seed, scar-floor bonus) carry into
+  trait (starting mana, affinity seed, scar-floor bonus) carry into
   the next dungeon and show in the ledger.
 
 ## Architecture: storylet skeleton, narration skin
@@ -767,7 +769,7 @@ The narrator never mutates game state directly. Narration is deterministic
 mock narration generated locally — there is no external AI service, no API
 key, and no network call.
 
-- **Deterministic engine** (`src/game/engine.ts`) owns all state: Mana/Dread,
+- **Deterministic engine** (`src/game/engine.ts`) owns all state: mana,
   rooms, monsters, intruders, affinities, threat, memory tags. Seeded RNG;
   identical start every run.
 - **Storylet engine** (`src/game/storyletEngine.ts`) checks conditions,
@@ -812,8 +814,9 @@ key, and no network call.
   the Core (duplicated in the tutorial alcove, both clickable), ghost
   excavation cells with delving hints, invisible generous click proxies
   for every entity class, a read-only pull-up stat panel rendering the
-  engine's `buildStatScreen(state)`, tool/selection label, and in-world
-  status/narrative/toast labels — all anchored to the migrating Core room.
+  engine's `buildStatScreen(state)`, and the edge HUD (`src/scene/hud.ts`):
+  descriptions are bare transparent text pinned to the screen edges,
+  centre clear; the wrist keeps only the mode/selection chip + wheel.
   Mana emission drives the Core glow, motes, and entrance light spill
   diegetically. No external screen and no clickable tool widgets;
   `src/ui/minimalOverlay.ts` is only a tiny flat-page bar (Enter VR,

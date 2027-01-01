@@ -721,7 +721,7 @@ export class RoomBuilder {
    * and walk down through here. Local -z is out of the dungeon.
    */
   private addEntranceProps(
-    room: Room,
+    _room: Room,
     group: Group,
     rng: () => number,
     torch: (x: number, y: number, z: number, color?: string) => void,
@@ -821,7 +821,6 @@ export class RoomBuilder {
     // Rubble + old bones of previous visitors.
     group.add(voxelBox(mats.bone, 0.42, 0.12, 0.16, -1.25, 0.08, 0.9, 0.6));
     group.add(voxelBox(mats.bone, 0.3, 0.26, 0.28, 1.3, 0.15, 1.15, -0.4));
-    void room;
 
     const label = makeTextSprite('☀ ENTRANCE', {
       lineHeight: 0.24,
@@ -1229,7 +1228,6 @@ export class RoomBuilder {
       label.sprite.position.set(x, 1.55, z);
       group.add(label.sprite);
     });
-    void room;
   }
 
   /** Kind-specific dressing. Returns extra point lights used. */

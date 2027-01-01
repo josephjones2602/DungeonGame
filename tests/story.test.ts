@@ -733,7 +733,6 @@ describe('tutorial alcove', () => {
     expect(Object.values(before.tutorial.stations).every((v) => v === false)).toBe(true);
     const emissionBefore = computeManaEmission(before);
     const manaBefore = before.mana;
-    const dpBefore = before.dp;
 
     expect(engine.tutorialAction('dance').ok).toBe(false);
     for (const station of ['dig', 'absorb', 'trap', 'speak', 'stat_screen', 'manipulate']) {

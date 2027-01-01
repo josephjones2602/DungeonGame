@@ -15,9 +15,9 @@
  * - Comfort locomotion, Rec Room scheme (2027-01-01): hold A/X to
  *   cast the teleport arc, release to blink; off-hand stick walks
  *   (teleport / walk / both comfort setting); dominant stick
- *   sideways snap-turns, flick down = 180° quick turn. Nothing
- *   persistent floats in front of the eyes — objective, resources
- *   and toasts live on the wrist watch (comfortUi.ts).
+ *   sideways snap-turns, flick down = 180° quick turn. Descriptions
+ *   are bare text on the screen edges (hud.ts); the wrist keeps
+ *   only the mode/selection chip and wheel.
  * - The village sits on the surface plateau north of the entrance
  *   (entrance cell 0,-2; stair top at world z ~-20.4, y 2.64).
  */

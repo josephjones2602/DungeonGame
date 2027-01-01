@@ -25,7 +25,6 @@ import {
 import {
   chooseGhostReroll,
   ghostHoverLabel,
-  ghostIdleLabel,
   ghostVisualState,
   proxyHoverLabel,
   roomHoverLabel,
@@ -197,8 +196,6 @@ describe('hover affordances + wrist chip + prompts', () => {
     });
     expect(label).toMatch(/trigger to dig/i);
     expect(label).toContain('10 mana');
-    expect(ghostIdleLabel({ ok: true, manaCost: 10, hintLabel: 'quiet earth' })).toContain('dig');
-    expect(ghostIdleLabel({ ok: false, hintLabel: 'rich vein' })).toContain('✕');
     expect(
       roomHoverLabel(
         'dig',

@@ -12,7 +12,7 @@ import {
   threatScaling,
 } from '../src/game/engine';
 import { buildStatScreen } from '../src/game/statScreen';
-import type { GameEngine, GameState, Intruder, Monster, Room } from '../src/game/types';
+import type { GameEngine, Room } from '../src/game/types';
 import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
@@ -25,7 +25,7 @@ import { createChainFixtures, tickSeconds, tickUntil } from './helpers';
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
-const { room, chainRooms, intruder, monster, engineWith } = createChainFixtures({
+const { room, intruder, monster, engineWith } = createChainFixtures({
   monsterBoss: true,
   includeBigRoomPos: true,
   defaultOverrides: {

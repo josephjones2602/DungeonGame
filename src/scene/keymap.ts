@@ -612,12 +612,3 @@ export function emissionFactor(raw: unknown, fallbackMana = 0): number {
   if (value <= 1.5) return Math.min(1, value);
   return 1 - Math.exp(-value / 40);
 }
-
-/** Diegetic word for a glow factor — never a number on screen. */
-export function emissionWord(factor: number): string {
-  if (factor < 0.18) return 'barely glowing';
-  if (factor < 0.42) return 'glowing faintly';
-  if (factor < 0.68) return 'glowing steadily';
-  if (factor < 0.88) return 'glowing brightly';
-  return 'radiant';
-}

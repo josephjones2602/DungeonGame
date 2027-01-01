@@ -18,7 +18,6 @@ import {
 } from '../src/game/engine';
 import { RESONANCE_VECTORS } from '../src/game/resonance';
 import type {
-  BehaviorSample,
   CharacterDef,
   DiscoveryKind,
   GameEngine,
@@ -32,7 +31,6 @@ import {
   fixtureCharacter as baseFixtureCharacter,
   feed,
   fixtureStorylet,
-  sample,
   tickSeconds,
   tickUntil,
 } from './helpers';

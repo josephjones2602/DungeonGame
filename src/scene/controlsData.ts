@@ -1,25 +1,12 @@
 /**
- * Static data + visual record types for InWorldControls: tool names,
- * speak phrases, dig-hint colours, verb hints, resonance near-tags,
+ * Static data + visual record types for InWorldControls: speak phrases, dig-hint colours, verb hints, resonance near-tags,
  * and the clickable/ghost/plate/proxy visual shapes. Extracted
  * mechanically from inWorldControls.ts during cleanup.
  */
 import type { Entity, Group, Mesh, MeshBasicMaterial } from '@iwsdk/core';
 import { COMBINE_ELEMENTS } from '../game/catalog.js';
 import type { DigHint, GameState, Room } from '../game/types.js';
-import { discoveredOnly, type ToolId, VERB_BINDINGS, type VerbId } from './keymap.js';
-
-export const TOOL_NAMES: Record<ToolId, string> = {
-  dig: 'DIG',
-  trap: 'TRAP',
-  spawn: 'SPAWN',
-  reshape: 'RESHAPE',
-  combine: 'COMBINE',
-  speak: 'SPEAK',
-  voice: 'VOICE',
-  pause: 'PAUSE',
-  promote: 'PROMOTE',
-};
+import { discoveredOnly, VERB_BINDINGS, type VerbId } from './keymap.js';
 
 export const PHRASES: Array<{ id: string; label: string; text: string }> = [
   {
@@ -114,8 +101,6 @@ export interface Clickable {
   onHover?: (hovered: boolean) => void;
   /** One-line "what trigger will do" label while hovered. */
   hoverLabel?: () => string | null;
-  /** World position for the hover label. */
-  hoverPos?: () => { x: number; y: number; z: number };
 }
 
 export interface GhostVisual {

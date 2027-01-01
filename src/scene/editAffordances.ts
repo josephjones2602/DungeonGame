@@ -73,11 +73,6 @@ export function ghostHoverLabel(opts: {
   return `${action} — ${opts.buildName}, ${opts.manaCost} mana${dp} (${opts.cellCount} cells · ${opts.hintLabel})`;
 }
 
-/** Short always-on ghost label (not hovered). */
-export function ghostIdleLabel(opts: { hintLabel: string; ok: boolean; manaCost: number }): string {
-  return opts.ok ? `⛏ dig · ${opts.manaCost} mana · ${opts.hintLabel}` : `✕ ${opts.hintLabel}`;
-}
-
 /* ------------------------------------------------------------------ */
 /* Room hover: what the trigger will do, or why it will not            */
 /* ------------------------------------------------------------------ */

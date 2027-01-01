@@ -176,15 +176,6 @@ export function terrainDamage(kind: TerrainKind, intensity: number): number {
   }
 }
 
-/**
- * Can a creature path through this cell at all? Ice is a walkable
- * bridge (even frozen over lava), fire is walkable-but-burning, and
- * lava is simply not a floor.
- */
-export function isWalkable(kind: TerrainKind): boolean {
-  return kind !== 'lava';
-}
-
 /** Relative pathing cost; 1 is clear floor. Lava is effectively barred. */
 export function pathCost(kind: TerrainKind): number {
   switch (kind) {
@@ -275,66 +266,6 @@ export function setTerrain(
     return place('fire', Math.max(existing.intensity, intensity + 1));
   }
   return place(kind, intensity);
-}
-
-export function igniteCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'fire', options);
-}
-
-export function floodCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'water', options);
-}
-
-export function freezeCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'ice', options);
-}
-
-export function oilCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'oil', options);
-}
-
-export function sporeCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'spores', options);
-}
-
-export function lavaCell(
-  state: TerrainState,
-  floor: number,
-  x: number,
-  z: number,
-  options: SeedOptions = {},
-): TerrainCell | null {
-  return setTerrain(state, floor, x, z, 'lava', options);
 }
 
 /* ------------------------------------------------------------------ */

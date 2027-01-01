@@ -1,9 +1,8 @@
 /**
  * Procedural canvas-texture text sprites for in-world labels.
  *
- * The redesign has no external screen: tool names, room locks, dig hints,
- * core status, narrative speech, and toasts are all floating sprites inside
- * the dungeon. Each TextSprite owns one canvas + CanvasTexture + Sprite;
+ * Descriptions live on the edge HUD (hud.ts); these sprites serve the
+ * HUD zones plus remaining world signage and on-demand panels. Each TextSprite owns one canvas + CanvasTexture + Sprite;
  * setText() redraws only when the text actually changes, so callers may
  * push state at notify rate (~10Hz) without repainting every time.
  *
@@ -17,7 +16,11 @@ import {
   SpriteMaterial,
   SRGBColorSpace,
 } from '@iwsdk/core';
-import { DESCRIPTION_BOX_LINEAR_SCALE } from './descriptionBox.js';
+/**
+ * Every text sprite shrinks by this linear factor (~46% of the
+ * pre-2027-01-01 area); comfort label-scale multiplies on top.
+ */
+export const LABEL_LINEAR_SCALE = 0.68;
 
 export interface TextSpriteOptions {
   /** World height of one text line, in metres. Default 0.22. */
@@ -108,8 +111,8 @@ export class TextSprite {
     // Every description box shrinks by the same linear factor
     // (~46% area); comfort label-scale multiplies on top.
     this.opts = {
-      lineHeight: (options.lineHeight ?? 0.22) * DESCRIPTION_BOX_LINEAR_SCALE,
-      maxWorldWidth: (options.maxWorldWidth ?? 3.4) * DESCRIPTION_BOX_LINEAR_SCALE,
+      lineHeight: (options.lineHeight ?? 0.22) * LABEL_LINEAR_SCALE,
+      maxWorldWidth: (options.maxWorldWidth ?? 3.4) * LABEL_LINEAR_SCALE,
       wrapWidthPx: options.wrapWidthPx ?? 720,
       ...options,
     };

@@ -1061,7 +1061,7 @@ export class Session {
       this.updateBody(dt, state, pads, immersive, plan.snapTurnDegrees);
     } else {
       this.cancelBodyArc();
-      this.enforceLocomotion(immersive);
+      this.enforceLocomotion();
     }
 
     /* HUD. */
@@ -1506,7 +1506,7 @@ export class Session {
    * there is no slide-revert hack fighting the rig. Overview eye may
    * sit outside the barrier; normal play may not.
    */
-  private enforceLocomotion(immersive: boolean): void {
+  private enforceLocomotion(): void {
     const { scene, world } = this.opts;
     const rig = world.player.position;
     const bounds = scene.worldBounds;
@@ -1514,7 +1514,6 @@ export class Session {
     const clamped = clampToBounds({ x: rig.x, y: rig.y, z: rig.z }, bounds, overview ? -35 : 0.4);
     rig.x = clamped.x;
     rig.z = clamped.z;
-    void immersive;
   }
 
   dispose(): void {

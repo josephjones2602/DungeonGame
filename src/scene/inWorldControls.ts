@@ -29,7 +29,7 @@
  *
  * Total Behavioral Resonance: this module also runs the behavior
  * sampler and calls engine.observeBehavior() ~4x/sec. Feedback is
- * diegetic plus small wrist/hover/contextual prompts; no numeric
+ * diegetic plus edge-HUD text and the wrist chip; no numeric
  * resonance/emission readout and no giant instruction signs.
  */
 import {
@@ -131,12 +131,10 @@ import {
   PHRASES,
   type PlateVisual,
   type ProxyVisual,
-  TOOL_NAMES,
   VERB_DEFS,
   type WallVisual,
 } from './controlsData.js';
 import { CORE_CRYSTAL_HEIGHT, CORE_WALL_STANDOFF, computeCoreMount } from './coreMount.js';
-import { anchorAtHitPoint, rayBoxHit } from './descriptionBox.js';
 import {
   chooseGhostReroll,
   ghostHoverLabel,
@@ -166,8 +164,6 @@ import {
   bindingForKey,
   cycleDiscoveredCursor,
   cycleIndex,
-  emissionFactor,
-  emissionWord,
   highlightedDiscovered,
   prunePending,
   type ToolId,
@@ -175,7 +171,7 @@ import {
   toolBinding,
   type VerbId,
 } from './keymap.js';
-import { disposeLabelsIn, makeTextSprite, type TextSprite } from './labels.js';
+import { disposeLabelsIn, LABEL_LINEAR_SCALE, makeTextSprite, type TextSprite } from './labels.js';
 import { LedgerVisuals } from './ledgerVisuals.js';
 import {
   type ClickKind,
@@ -204,6 +200,7 @@ import {
 } from './scale.js';
 import { copyReportText, currentBuildId, type SessionLog } from './sessionLog.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
+import { anchorAtHitPoint, rayBoxHit } from './touchPoint.js';
 import {
   initialQuickTurnState,
   initialTurnState,
@@ -239,7 +236,7 @@ export interface InWorldControlsOptions {
   settings?: ComfortSettings;
   onSettingsChange?: (settings: ComfortSettings) => void;
   /** Manual save request (P key / VR wheel). Returns a toast line. */
-  onSaveRequest?: () => string | void;
+  onSaveRequest?: () => string | undefined;
   /** Arc teleport committed (session barrier/locomotion bookkeeping). */
   onTeleport?: () => void;
   /** Saved-dungeon choice, offered in-world in VR (DOM is invisible). */
@@ -412,10 +409,6 @@ export class InWorldControls {
       makeClickable: (group, onClick) =>
         this.makeClickable(group, onClick, undefined, {
           hoverLabel: () => 'Pull trigger / click to put the ledger away',
-          hoverPos: () => {
-            const pos = this.ledger.statGroup?.position;
-            return pos ? { x: pos.x, y: pos.y + 0.65, z: pos.z } : { x: 0, y: 2, z: 0 };
-          },
         }),
       toggleStatScreen: () => this.toggleStatScreen(),
     });
@@ -439,7 +432,7 @@ export class InWorldControls {
     this.syncGhosts(state);
     this.syncPlates(state);
     this.syncProxies(state);
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
 
     this.prevStats = { ...state.stats };
     this.unsubscribe = engine.subscribe((next) => {
@@ -460,7 +453,7 @@ export class InWorldControls {
       this.syncGhosts(next);
       this.syncPlates(next);
       this.syncProxies(next);
-      this.refreshToolLabel(next);
+      this.refreshHudStatus(next);
       this.noteUxFeedback(next);
       // Core relocated: desktop viewpoint recentres gently (update lerps);
       // in VR the player stays put and only the Core visuals move.
@@ -516,7 +509,6 @@ export class InWorldControls {
     // editing clicks stand down so nothing double-fires.
     const clicksLive = !this.bodyMode && !this.vrPromptMode && !this.arcAiming;
     let hoverText: string | null = null;
-    let hoverAt: { x: number; y: number; z: number } | null = null;
     let hoveredClickable: Clickable | null = null;
     for (const clickable of clicksLive ? this.clickables : []) {
       const pressed = clickable.entity.hasComponent(Pressed);
@@ -529,7 +521,6 @@ export class InWorldControls {
       }
       if (hovered && clickable.hoverLabel && !hoverText) {
         hoverText = clickable.hoverLabel();
-        hoverAt = clickable.hoverPos?.() ?? null;
         hoveredClickable = clickable;
       }
     }
@@ -537,7 +528,6 @@ export class InWorldControls {
     // point is still tracked for room-menu placement only.
     const hoverHit = hoveredClickable ? this.rayHitPoint(hoveredClickable) : null;
     if (hoverHit) this.lastHoverHit = hoverHit.clone();
-    void hoverAt;
     this.updateHoverHud(hoverText);
 
     // Ghost cells glow through walls while DIG/RESHAPE is selected,
@@ -813,7 +803,6 @@ export class InWorldControls {
     onHover?: (hovered: boolean) => void,
     opts?: {
       hoverLabel?: () => string | null;
-      hoverPos?: () => { x: number; y: number; z: number };
     },
   ): Entity {
     const entity = this.world.createTransformEntity(group);
@@ -827,7 +816,6 @@ export class InWorldControls {
       onClick,
       onHover,
       hoverLabel: opts?.hoverLabel,
-      hoverPos: opts?.hoverPos,
     });
     return entity;
   }
@@ -892,7 +880,7 @@ export class InWorldControls {
       result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
       result.ok ? 'toast' : 'refusal',
     );
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /**
@@ -964,13 +952,13 @@ export class InWorldControls {
 
   private buildHudAndWristLabels(): void {
     // VR edge HUD: one bare-text sprite per screen edge, see-through
-    // background (shadow only). Authored sizes undo the 0.68
-    // description shrink so effective size matches hud.ts constants.
+    // background (shadow only). Authored sizes undo the label
+    // shrink so effective size matches hud.ts constants.
     for (const zone of HUD_ZONES) {
       const layout = HUD_ZONE_LAYOUT[zone];
       const label = makeTextSprite('', {
-        lineHeight: HUD_LINE_HEIGHT_M / 0.68,
-        maxWorldWidth: layout.maxWidthM / 0.68,
+        lineHeight: HUD_LINE_HEIGHT_M / LABEL_LINEAR_SCALE,
+        maxWorldWidth: layout.maxWidthM / LABEL_LINEAR_SCALE,
         wrapWidthPx: zone === 'bottomCenter' ? 640 : 460,
         depthTest: false,
         background: HUD_BACKGROUND,
@@ -1207,11 +1195,6 @@ export class InWorldControls {
         undefined,
         {
           hoverLabel: () => `Pull trigger: ${label}`,
-          hoverPos: () => ({
-            x: group.position.x + x,
-            y: group.position.y + 0.18,
-            z: group.position.z,
-          }),
         },
       );
     };
@@ -1286,7 +1269,7 @@ export class InWorldControls {
     this.syncGhosts(state);
     this.syncPlates(state);
     this.syncProxies(state);
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   private cancelArc(feedback = false): void {
@@ -1524,7 +1507,7 @@ export class InWorldControls {
       }
       this.toast('Back inside the dungeon.');
     }
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   /** [ ] / PgUp PgDn: shift focus floor (ghosts + digging + rig). */
@@ -1552,7 +1535,7 @@ export class InWorldControls {
     this.toast(
       `Focus floor ${next + 1} — ${roomsHere} room${roomsHere === 1 ? '' : 's'} here. Ghosts and digging target this floor.`,
     );
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   /** R: re-roll the dig shape preview (reroll seed for footprintFor). */
@@ -1567,7 +1550,7 @@ export class InWorldControls {
         ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost} mana · ${hovered.dpCost ?? this.selectedBuild.dpCost} mana.`
         : 'Shape re-rolled — hover a ghost cell to see its new footprint.',
     );
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   /** B: designate the pointed room as the boss room. */
@@ -1582,7 +1565,7 @@ export class InWorldControls {
     const result = engineDesignateBoss(this.engine, room.id);
     if (result.ok) this.noteAction('designate_boss', ['boss'], [room.kind]);
     this.toast(result.message);
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /** N: build the stair down from the pointed boss room. */
@@ -1603,7 +1586,7 @@ export class InWorldControls {
       this.syncGhosts(next);
     }
     this.toast(result.message);
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /* ---------------------------------------------------------------- */
@@ -1617,7 +1600,7 @@ export class InWorldControls {
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
@@ -1625,7 +1608,7 @@ export class InWorldControls {
     this.settings = next;
     for (const label of this.hudLabels.values()) label.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /**
@@ -1920,11 +1903,6 @@ export class InWorldControls {
       group.add(holder);
       const entity = this.makeClickable(holder, () => this.selectWheelItem(item), undefined, {
         hoverLabel: () => `Pull trigger: ${item.label}`,
-        hoverPos: () => {
-          const wp = new Vector3();
-          holder.getWorldPosition(wp);
-          return { x: wp.x, y: wp.y + 0.16, z: wp.z };
-        },
       });
       this.wheelEntities.push(entity);
     });
@@ -2072,9 +2050,8 @@ export class InWorldControls {
           if (isUnlocked(state, 'defend')) tools.push('trap');
           if (isUnlocked(state, 'speak')) tools.push('speak');
           if (isUnlocked(state, 'combine')) tools.push('combine');
-          const current = tools.findIndex((id) => id === this.tool);
-          const next =
-            tools[((current < 0 ? 0 : current) + action.dir + tools.length) % tools.length];
+          const current = tools.indexOf(this.tool);
+          const next = tools[(Math.max(current, 0) + action.dir + tools.length) % tools.length];
           this.setTool(next);
           this.toast(this.toolHint(next));
         }
@@ -2127,7 +2104,7 @@ export class InWorldControls {
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared.');
-          this.refreshToolLabel(this.engine.getState());
+          this.refreshHudStatus(this.engine.getState());
         } else if (this.latestState) {
           this.objectiveDismissedId = objectiveFor(this.latestState).id;
           this.toast('Objective hidden — it returns when things change.');
@@ -2435,7 +2412,7 @@ export class InWorldControls {
     this.resultFeedback(true);
     this.toast(`Blink — ${landing.surface.label}.`);
     this.syncGhosts(state);
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
     this.opts.onTeleport?.();
   }
 
@@ -2571,11 +2548,6 @@ export class InWorldControls {
                   return `${monster.name} the ${monster.species} · HP ${Math.ceil(monster.hp)}/${monster.maxHp} — trigger: command (guard/hunt)`;
               }
               return proxyHoverLabel(kind, this.tool, this.immersive());
-            },
-            hoverPos: () => {
-              const current = this.proxies.get(key);
-              const pos = current?.group.position;
-              return pos ? { x: pos.x, y: pos.y + 0.85, z: pos.z } : { x, y: y + 0.85, z };
             },
           },
         );
@@ -2782,7 +2754,7 @@ export class InWorldControls {
       const result = this.engine.promoteBoss(target.id);
       this.resultFeedback(result.ok, 'combo');
       this.toast(result.message);
-      this.refreshToolLabel(this.engine.getState());
+      this.refreshHudStatus(this.engine.getState());
       return;
     }
     if (action === 'speak-phrase') {
@@ -2818,7 +2790,7 @@ export class InWorldControls {
       this.resultFeedback(result.ok);
       this.toast(result.message);
       this.noteAction('read_drop', ['drop', 'lore'], ['drop']);
-      this.refreshToolLabel(this.engine.getState());
+      this.refreshHudStatus(this.engine.getState());
       return;
     }
 
@@ -2838,7 +2810,7 @@ export class InWorldControls {
       if (!result.ok) this.sessionLog?.refusal(`manipulate:${kind}`, result.message);
       this.resultFeedback(result.ok);
       this.toast(result.message);
-      this.refreshToolLabel(this.engine.getState());
+      this.refreshHudStatus(this.engine.getState());
       return;
     }
 
@@ -2909,7 +2881,7 @@ export class InWorldControls {
         this.toast('You touch it. The dungeon notices what you linger on.');
         break;
     }
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /** Tutorial station click: practice the verb, check the station off. */
@@ -2954,7 +2926,7 @@ export class InWorldControls {
         this.manipulateClick('decoration', { roomId: room.id });
         break;
     }
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /** Record a discrete resonance action (see BehaviorSampler). */
@@ -2967,11 +2939,6 @@ export class InWorldControls {
   private toast(message: string, category: HudCategory = 'toast'): void {
     if (!message) return;
     this.hud.set(category, plainText(message), this.elapsed);
-  }
-
-  /** Scene/session toasts land on the HUD (was wrist watch). */
-  showWristToast(message: string): void {
-    this.toast(message);
   }
 
   private cue(): void {
@@ -3007,7 +2974,7 @@ export class InWorldControls {
       return;
     }
     this.tool = tool;
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /**
@@ -3038,7 +3005,7 @@ export class InWorldControls {
     const state = this.engine.getState();
     this.engine.setPaused(!state.paused);
     this.toast(state.paused ? 'The dungeon stirs again.' : 'Time holds its breath. (Paused)');
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   private toolHint(tool: ToolId): string {
@@ -3145,7 +3112,7 @@ export class InWorldControls {
       default:
         break;
     }
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   /** Enter while COMBINE is selected: pick/unpick, or fire when full. */
@@ -3175,7 +3142,7 @@ export class InWorldControls {
         ? 'COMBINE: Q/E chooses a discovered element, Enter adds it.'
         : `Combining: ${names}. Enter adds more (up to 3), F fires, click a room to place it there.`,
     );
-    this.refreshToolLabel(state);
+    this.refreshHudStatus(state);
   }
 
   /** Combine/verb target: last pointed room, else the Core chamber. */
@@ -3198,7 +3165,7 @@ export class InWorldControls {
           : 'COMBINE: Enter adds the highlighted element first (Q/E chooses).',
       );
       this.resultFeedback(false);
-      this.refreshToolLabel(state);
+      this.refreshHudStatus(state);
       return false;
     }
     const elements = [...this.selectedElements];
@@ -3217,7 +3184,7 @@ export class InWorldControls {
     this.toast(
       result.ok && result.result ? `${result.result.name}! ${result.message}` : result.message,
     );
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
     return result.ok;
   }
 
@@ -3301,7 +3268,7 @@ export class InWorldControls {
     );
     if (result.ok) this.noteAction(`verb_${verbId}`, [verbId, 'resonance_verb'], []);
     this.toast(result.message || (def ? `${def.name}: ${def.hint}` : 'It stirs.'));
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   private speakPhrase(index: number): void {
@@ -3343,7 +3310,7 @@ export class InWorldControls {
     const result = this.engine.promoteBoss(best.id);
     if (result.ok) this.noteAction('promote', ['promote', best.species], [best.species]);
     this.toast(result.message);
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   private toggleVoice(): void {
@@ -3390,7 +3357,7 @@ export class InWorldControls {
     else if (result.error.kind === 'unsupported') {
       this.toast('Voice is not supported in this browser — use the whisper box.');
     }
-    this.refreshToolLabel(this.engine.getState());
+    this.refreshHudStatus(this.engine.getState());
   }
 
   /* ---------------------------------------------------------------- */
@@ -3442,13 +3409,6 @@ export class InWorldControls {
                 },
                 this.immersive(),
               );
-            },
-            hoverPos: () => {
-              const current = this.plates.get(room.id);
-              const pos = current?.group.position;
-              return pos
-                ? { x: pos.x, y: pos.y + 2.15, z: pos.z }
-                : { x: room.x * CELL_SIZE, y: 2.15, z: room.z * CELL_SIZE };
             },
           },
         );
@@ -3512,7 +3472,7 @@ export class InWorldControls {
         result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
         result.ok ? 'toast' : 'refusal',
       );
-      this.refreshToolLabel(this.engine.getState());
+      this.refreshHudStatus(this.engine.getState());
     };
     switch (actionId) {
       case 'place_trap': {
@@ -3806,13 +3766,6 @@ export class InWorldControls {
                 }) + afford
               );
             },
-            hoverPos: () => {
-              const current = this.ghosts.get(key);
-              const pos = current?.group.position;
-              return pos
-                ? { x: pos.x, y: pos.y + 3.45, z: pos.z }
-                : { x: candidate.x * CELL_SIZE, y: 3.45, z: candidate.z * CELL_SIZE };
-            },
           },
         );
         ghost = {
@@ -3945,11 +3898,6 @@ export class InWorldControls {
               if (!current) return null;
               return this.wallHoverText(current.target);
             },
-            hoverPos: () => {
-              const current = this.walls.get(key);
-              const t = current?.target ?? target;
-              return { x: t.world.x, y: t.world.y + 1.6, z: t.world.z };
-            },
           },
         );
         wall = { entity, group, material, target };
@@ -4062,7 +4010,7 @@ export class InWorldControls {
    * ones, the cursor is clamped, and a resonance-suggested combo is
    * preselected once — discovered elements only, never named otherwise.
    */
-  private refreshToolLabel(state: GameState): void {
+  private refreshHudStatus(state: GameState): void {
     const discovered = discoveredElementsOf(state);
     this.selectedElements = prunePending(this.selectedElements, discovered);
     if (discovered.length > 0) {
@@ -4097,81 +4045,51 @@ export class InWorldControls {
       }
     }
 
-    const toolName = TOOL_NAMES[this.tool];
-    const key = toolBinding(this.tool).display;
     const build = this.selectedBuild;
     const monster = this.selectedMonster;
     let selection: string;
-    let hint: string;
     switch (this.tool) {
       case 'dig':
         selection = `${roomPurpose(build.kind).plainName} — ${roomPurpose(build.kind).effect} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(build.dpCost, state.dungeonLevel)} mana`;
-        hint = 'Point at green ghost + click to dig · Q/E room purpose · R shape';
         break;
       case 'trap':
         selection =
           this.trapMode === 'add'
             ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)} mana · ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)} mana`
             : 'Remove trap · salvages mana';
-        hint = 'Point at a room + click for its menu · Q/E place/remove';
         break;
       case 'spawn':
         selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(monster, state.dungeonLevel).dpCost} mana`;
-        hint = 'Point at a room + click for its menu · Q/E species';
         break;
       case 'reshape':
         selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)} mana · ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)} mana`;
-        hint = 'Click an editable room · Q/E room';
         break;
       case 'combine': {
-        const undiscovered = COMBINE_ELEMENTS.length - discovered.length;
         if (discovered.length === 0) {
           selection = 'No elements discovered yet';
-          hint = `The dungeon has shown you nothing · undiscovered: ${undiscovered}`;
         } else {
           const highlighted = highlightedDiscovered(discovered, this.elementCursor);
           const element = COMBINE_ELEMENTS.find((e) => e.id === highlighted);
-          const pendingNames = this.selectedElements
-            .map((id) => COMBINE_ELEMENTS.find((e) => e.id === id)?.name ?? id)
-            .join(' + ');
-          const pendingCost = this.selectedElements.reduce(
-            (sum, id) => {
-              const el = COMBINE_ELEMENTS.find((e) => e.id === id);
-              const scaled = el
-                ? levelScaledCosts(el, state.dungeonLevel)
-                : { manaCost: 0, dpCost: 0 };
-              return { mana: sum.mana + scaled.manaCost, dp: sum.dp + scaled.dpCost };
-            },
-            { mana: 0, dp: 0 },
-          );
           selection = element
             ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} mana`
             : '—';
-          hint =
-            this.selectedElements.length > 0
-              ? `Pending: ${pendingNames} · ${pendingCost.mana} mana · ${pendingCost.dp} mana · F fires · undiscovered: ${undiscovered}`
-              : `Q/E element · Enter adds · undiscovered: ${undiscovered}`;
         }
         break;
       }
       case 'speak':
         selection = `${PHRASES[this.phraseIndex].label} phrase`;
-        hint = 'Q/E phrase · Enter/F whisper';
         break;
       case 'voice':
         selection = this.voice?.isListening ? 'Listening…' : 'Silent';
-        hint = 'hold T push-to-talk · F toggles';
         break;
       case 'pause':
         selection = state.paused ? 'Time held' : 'Time flowing';
-        hint = '8 or Space pauses';
         break;
       case 'promote': {
         const best = state.monsters
           .filter((m) => m.alive && m.faction === 'dungeon' && !m.boss)
           .sort((a, b) => b.deeds - a.deeds)[0];
         selection = best ? `${best.name} · ${best.deeds} deeds` : 'No candidate yet';
-        hint = 'Click a room · F best overall';
         break;
       }
     }
@@ -4180,7 +4098,6 @@ export class InWorldControls {
     const awake = VERB_DEFS.filter((d) => resonance.unlockedVerbs.includes(d.id)).map((d) =>
       d.name.toLowerCase(),
     );
-    const glow = emissionWord(emissionFactor(state.manaEmission, state.mana));
     const paused = state.paused ? ' · ⏸ PAUSED' : '';
     const level = dungeonLevelOf(state);
     const gate = bossGateOf(state);
@@ -4205,10 +4122,6 @@ export class InWorldControls {
         (awake.length > 0 ? ` · verbs: ${awake.join(', ')}` : ''),
       this.elapsed,
     );
-    void toolName;
-    void key;
-    void glow;
-    void hint;
   }
 
   /* ---------------------------------------------------------------- */
@@ -4415,7 +4328,7 @@ export class InWorldControls {
         if (this.tool === 'combine' && this.selectedElements.length > 0) {
           this.cue();
           this.selectedElements = this.selectedElements.slice(0, -1);
-          this.refreshToolLabel(this.engine.getState());
+          this.refreshHudStatus(this.engine.getState());
         }
         break;
       }
@@ -4426,7 +4339,7 @@ export class InWorldControls {
         else if (this.selectedElements.length > 0) {
           this.selectedElements = [];
           this.toast('Combo cleared. The elements settle back into the dark.');
-          this.refreshToolLabel(this.engine.getState());
+          this.refreshHudStatus(this.engine.getState());
         } else if (this.latestState) {
           this.objectiveDismissedId = objectiveFor(this.latestState).id;
           this.toast('Objective hidden — it returns when things change.');

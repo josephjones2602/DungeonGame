@@ -15,9 +15,9 @@
  *   start with dig only; everything else appears when it becomes
  *   relevant. Derived, never stored, so existing saves lose nothing.
  * - One guided objective at a time ({@link objectiveFor}).
- * - Resources in plain words: Mana digs/builds, "Dread" (the old DP;
- *   save field `dp` unchanged) pays for traps/monsters. Emission is
- *   a visible meter: louder glow = more parties.
+ * - One resource in plain words: mana digs, grows organs, and pays
+ *   for everything (legacy Dread folded into mana in save v4).
+ *   Emission is a visible meter: louder glow = more parties.
  * - Every refusal explains itself with a remedy
  *   ({@link explainRefusal}).
  *
@@ -33,12 +33,6 @@ import type { GameState, Intruder, Room } from './types.js';
 /* Resources in plain words                                            */
 /* ------------------------------------------------------------------ */
 
-/** Player-facing name for the old "DP". Save field stays `dp`. */
-export const DREAD_NAME = 'mana'; // legacy alias; one-resource design
-export const MANA_PURPOSE =
-  'Mana — the one resource: dig, grow organs, feed. Refills; parties refund more.';
-export const DREAD_PURPOSE = MANA_PURPOSE;
-
 /** One resource: legacy split costs display as a single mana total. */
 export function costText(manaCost: number, dreadCost: number): string {
   const total = Math.ceil(manaCost) + Math.ceil(dreadCost);
@@ -51,7 +45,7 @@ export function plainText(message: string): string {
     .replace(/\bDP\b/g, 'mana')
     .replace(/\bDread\b/g, 'mana')
     .replace(/(\d+)M\b/g, '$1 mana')
-    .replace(/Dungeon Points/g, DREAD_NAME);
+    .replace(/Dungeon Points/g, 'mana');
 }
 
 /**
@@ -261,7 +255,7 @@ export function objectiveFor(state: GameState): Objective {
     return {
       id: 'contract',
       title: `Guild contract: ${activeContract.title}`,
-      detail: `${activeContract.description} Reward ${activeContract.rewardDp} ${DREAD_NAME} and standing.`,
+      detail: `${activeContract.description} Reward ${activeContract.rewardDp} mana and standing.`,
       progress: `${activeContract.progress}/${activeContract.target}`,
     };
   }
@@ -555,17 +549,6 @@ export function explainRefusal(message: string, state?: GameState): string {
     return `${plain} Parties only come after discovery at ${DISCOVERY_MANA_GATE} mana spent (${Math.floor(state.manaSpentTotal)}/${DISCOVERY_MANA_GATE}).`;
   }
   return plain;
-}
-
-/** Death/ending: cause + one lesson, plainly. */
-export function endingLesson(state: GameState): string | null {
-  if (state.gameOver) {
-    return 'Your Core fell because a party reached it. Lesson: defend the path in — traps and monsters between entrance and Core, and dig the Core deeper.';
-  }
-  if (state.endingId) {
-    return 'An ending is a chapter, not a wall: Dig On to keep this dungeon, or New Game+ to carry its scars into a new one.';
-  }
-  return null;
 }
 
 /* ------------------------------------------------------------------ */

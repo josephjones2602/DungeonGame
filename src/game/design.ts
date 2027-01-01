@@ -34,16 +34,6 @@ export const LOOP_LABEL: Record<LoopPhase, string> = {
   react: 'React — village and guild answer',
 };
 
-/** Plain organ purposes offered at dig time (mapped from catalog kinds). */
-export const ORGAN_PURPOSES = [
-  { kind: 'corridor', name: 'Corridor', role: 'Vein — connects organs' },
-  { kind: 'spawner_den', name: 'Den', role: 'Womb — monsters live and heal' },
-  { kind: 'trap_room', name: 'Trap', role: 'Teeth — hurts intruders' },
-  { kind: 'treasure_vault', name: 'Vault', role: 'Lure — draws parties deeper' },
-  { kind: 'fungal_cavern', name: 'Fungal', role: 'Lung — spores, mana, terrain' },
-  { kind: 'library', name: 'Shrine/Library', role: 'Memory — draws the curious' },
-] as const;
-
 export type PersonalityTrait = 'cruel' | 'merciful' | 'greedy' | 'strange';
 
 export interface Personality {

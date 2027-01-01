@@ -199,11 +199,6 @@ export class HudModel {
     this.entries.delete(category);
   }
 
-  has(category: HudCategory, now: number): boolean {
-    const entry = this.entries.get(category);
-    return !!entry && now < entry.expiresAt;
-  }
-
   compose(now: number, opts: { reducedFlashing?: boolean } = {}): HudFrame {
     const zones = Object.fromEntries(HUD_ZONES.map((z) => [z, emptyZone()])) as Record<
       HudZone,

@@ -11,7 +11,6 @@ import { merchantStock } from '../src/game/events';
 import { offerContracts } from '../src/game/reputation';
 import { parseSave, serializeSave } from '../src/game/save';
 import { DEFAULT_SETTINGS } from '../src/game/settings';
-import type { GameEngine } from '../src/game/types';
 import { tickSeconds } from './helpers';
 
 describe('save / continue wiring', () => {

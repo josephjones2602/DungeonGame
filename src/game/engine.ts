@@ -334,30 +334,21 @@ import {
 } from './engineSetup';
 
 export {
-  AFFINITY_VERBS,
   applyValidatedDeltas,
   BOSS_ROOM_MIN_CELLS,
-  BUILD_BOUNDS,
   checkEndings,
   createRng,
   dungeonLevelForManaSpent,
   earnedLegacy,
   gainAffinity,
-  IMPRESS_COOLDOWN_SECONDS,
   initialState,
-  LEVELS_PER_FLOOR,
   levelRequiredForFloor,
-  MANA_PER_DUNGEON_LEVEL,
-  MAX_TRAPS_PER_ROOM,
   OPENING_MESSAGE,
-  OPPOSITION_PAIRS,
   partyStrengthFor,
   quickReplyPhrase,
   STARTING_MANA,
-  type ThreatScaling,
   TRAP_DP_COST,
   TRAP_MANA_COST,
-  TRAP_REMOVE_REFUND,
   threatScaling,
 } from './engineSetup';
 

@@ -84,13 +84,6 @@ export function isPermanentLock(room: Room): boolean {
   return room.kind === 'entrance' || room.kind === 'tutorial';
 }
 
-/** Live lock label: derived locks clear when adventurers move on. */
-export function lockLabelFor(room: Room): string {
-  if (room.kind === 'entrance') return 'entrance — not editable';
-  if (room.kind === 'tutorial') return 'practice alcove';
-  return '🔒 adventurers near';
-}
-
 /** Floor a creature stands on. */
 export function creatureFloor(creature: { floor: number }): number {
   return Math.round(creature.floor);
@@ -115,11 +108,6 @@ export function dungeonLevelOf(state: GameState): number {
 
 export function bossGateOf(state: GameState): BossGate {
   return state.bossGate;
-}
-
-/** Collected plot lore count, for the tool/status labels. */
-export function loreCountOf(state: GameState): number {
-  return state.loreCollection.length;
 }
 
 /**
