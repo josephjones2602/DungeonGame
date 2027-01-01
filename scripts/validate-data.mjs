@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Validates src/data/characters.json and src/data/storylets/*.json against
-// the contracts in src/game/types.ts. Plain Node, no dependencies.
+// Validates src/data/characters.json and src/data/storylets/*.json
+// (Choice-card content). Plain Node, no dependencies.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,16 +9,37 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
 const fail = (msg) => errors.push(msg);
 
-// Affinities and room kinds are read from src/game/types.ts (the source of
-// truth) so this validator cannot drift from the game's contracts.
-function stringArrayFromTypes(name) {
-  const src = readFileSync(join(root, 'src/game/types.ts'), 'utf8');
-  const match = src.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const;`));
-  if (!match) throw new Error(`validate-data: could not find ${name} in src/game/types.ts`);
-  return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-}
-const AFFINITIES = stringArrayFromTypes('AFFINITIES');
-const ROOM_KINDS = stringArrayFromTypes('ROOM_KINDS');
+// Affinities and room kinds are the content vocabulary of the
+// storylet/character data (reused as Choice cards by the diorama).
+const AFFINITIES = [
+  'Trap_Architecture',
+  'Alchemy_Spores',
+  'Blood_Slaughter',
+  'Psychological_Deception',
+  'Arcane_Engineering',
+  'Chaos_Synthesis',
+  'Dungeon_Ecology',
+];
+const ROOM_KINDS = [
+  'entrance',
+  'core_chamber',
+  'chamber',
+  'tutorial',
+  'starter_tunnel',
+  'corridor',
+  'mossy_ruins',
+  'library',
+  'prison',
+  'fungal_cavern',
+  'torchlit_hall',
+  'treasure_vault',
+  'trap_room',
+  'spawner_den',
+  'locked_gate',
+  'alchemy_lab',
+  'runic_chamber',
+  'stairwell',
+];
 const MODIFIER_TYPES = ['affinity', 'tag', 'room', 'threat', 'kills', 'infamy', 'monsters'];
 const EXPECTED = {
   intrusion_exploration: 15,

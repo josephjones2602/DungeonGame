@@ -24,13 +24,21 @@
       "near": 0.001,
       "far": 260,
       "camera": {
-        "position": [0, 1.35, 5.4],
-        "lookAt": [0, 1.0, -2.1]
+        "position": [
+          0,
+          1.7,
+          2.3
+        ],
+        "lookAt": [
+          0,
+          0.75,
+          -0.4
+        ]
       }
     },
     "features": {
       "locomotion": false,
-      "grabbing": true,
+      "grabbing": false,
       "physics": false,
       "sceneUnderstanding": false,
       "environmentRaycast": false,

@@ -1,21 +1,16 @@
 /**
- * ECS mirror of the headline game state, so the IWSDK CLI/editor tooling
- * (`ecs query`, `ecs set-component`) can read the dungeon's vitals live.
- * The deterministic engine in src/game/engine.ts remains authoritative;
- * src/index.ts syncs this component from engine snapshots.
+ * ECS mirror of headline diorama state for IWSDK tooling.
+ * The deterministic engine in src/game/diorama.ts is authoritative;
+ * src/index.ts syncs this component from state snapshots.
  */
 import { createComponent, Types } from '@iwsdk/core';
 
 export const DungeonCoreState = createComponent('DungeonCoreState', {
-  mana: { type: Types.Float32, default: 12 },
-  dp: { type: Types.Float32, default: 0 },
-  threat: { type: Types.Float32, default: 0 },
-  coreHp: { type: Types.Float32, default: 100 },
-  /** Continual simulation clock, in seconds (there are no turns). */
-  time: { type: Types.Float32, default: 0 },
-  paused: { type: Types.Boolean, default: false },
-  infamy: { type: Types.Float32, default: 0 },
+  mana: { type: Types.Float32, default: 26 },
+  coreHp: { type: Types.Float32, default: 30 },
+  raidNumber: { type: Types.Int32, default: 1 },
+  depth: { type: Types.Int32, default: 0 },
+  reputation: { type: Types.Float32, default: 0 },
   rooms: { type: Types.Int32, default: 4 },
-  /** Rooms currently locked against editing (occupied, or between a party and the entrance). */
-  lockedRooms: { type: Types.Int32, default: 2 },
+  phase: { type: Types.String, default: 'build' },
 });

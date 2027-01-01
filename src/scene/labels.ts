@@ -1,8 +1,8 @@
 /**
  * Procedural canvas-texture text sprites for in-world labels.
  *
- * Descriptions live on the edge HUD (hud.ts); these sprites serve the
- * HUD zones plus remaining world signage and on-demand panels. Each TextSprite owns one canvas + CanvasTexture + Sprite;
+ * These sprites serve the diorama's table-edge text, cards, and
+ * signage. Each TextSprite owns one canvas + CanvasTexture + Sprite;
  * setText() redraws only when the text actually changes, so callers may
  * push state at notify rate (~10Hz) without repainting every time.
  *
@@ -16,11 +16,8 @@ import {
   SpriteMaterial,
   SRGBColorSpace,
 } from '@iwsdk/core';
-/**
- * Every text sprite shrinks by this linear factor (~46% of the
- * pre-2027-01-01 area); comfort label-scale multiplies on top.
- */
-export const LABEL_LINEAR_SCALE = 0.68;
+/** Global label scale; callers size text for the tabletop. */
+export const LABEL_LINEAR_SCALE = 1;
 
 export interface TextSpriteOptions {
   /** World height of one text line, in metres. Default 0.22. */
@@ -35,12 +32,9 @@ export interface TextSpriteOptions {
   borderColor?: string;
   bold?: boolean;
   align?: 'center' | 'left' | 'right';
-  /** Faint shadow/outline behind bare text (edge HUD readability). */
+  /** Faint shadow/outline behind bare text. */
   textShadow?: boolean;
-  /**
-   * false renders through walls (core status / narrative / toast stay
-   * readable from anywhere in the dungeon). Default true.
-   */
+  /** false renders through geometry. Default true. */
   depthTest?: boolean;
   opacity?: number;
   /** Explicit render order (stable sorting for through-wall labels). */
@@ -108,8 +102,6 @@ export class TextSprite {
   private disposed = false;
 
   constructor(text: string, options: TextSpriteOptions = {}) {
-    // Every description box shrinks by the same linear factor
-    // (~46% area); comfort label-scale multiplies on top.
     this.opts = {
       lineHeight: (options.lineHeight ?? 0.22) * LABEL_LINEAR_SCALE,
       maxWorldWidth: (options.maxWorldWidth ?? 3.4) * LABEL_LINEAR_SCALE,

@@ -1,75 +1,88 @@
-# Design — the living dungeon
+# The Diorama Dungeon — design
 
-## Fantasy
-You are an ancient living dungeon. Rooms are organs, parties are
-food and danger, the village is your uneasy symbiont, the guild is
-the immune system.
+Joseph dropped all previous DungeonGame preferences on 2027-01-01
+("some things aren't working well together") and directed a free
+redesign. This is that redesign. Nothing from the old design was a
+constraint; what survived did so because it earns its place here.
+
+## The idea
+
+You are the ancient Core spirit looking down at your dungeon as a
+living cutaway diorama on a stone table. You never walk inside it.
+There is no locomotion, no HUD, no menu in your face. The friction
+that kept recurring — editing legibility, comfort, movement, UI
+placement — becomes a tabletop problem with tabletop solutions:
+cards in your hand, a bell to ring, a village around the table.
 
 ## One loop
-**Dig → Glow → Feed/Spare → Grow deeper → Village/guild react → repeat**
-with new organs and mutations. Every system serves one step:
-digging grows the body; emission (glow) draws parties; killing,
-tolls, mercy and contracts feed you; levels, floors and the boss
-grow you deeper; reputation, Maud, the nemesis and the village are
-the reaction. Storylets fire as consequences of loop events.
 
-## One resource: mana
-Dread/DP was merged into mana (save v4 folds legacy Dread into
-mana; the `dp` field remains at 0 for compatibility). Everything
-costs mana; parties, tolls, contracts and loot refund mana.
-Prestige is no longer a separate shop: it is permanent organ/Core
-growth bought with the same currency at escalating cost, and its
-spend still does not raise dungeon level (sim-proven spiral).
+1. **BUILD** — play cards from your hand onto the 5×4 grid. Rooms
+   must touch the dungeon you have. The party's route (least
+   expected pain, then shortest) is previewed as glowing dots, so
+   placement is a readable puzzle: make the cheap path hurt, or make
+   the vault bait them off it. Delve (5 mana) draws a card.
+2. **RING THE BELL** — a party of 3–5 walks the previewed path, one
+   room per turn. Rooms act: dens bite, traps spring once, fungal
+   lungs poison, gates stall, vaults toll, shrines quiet, libraries
+   draw. You intervene with three powers on cooldown: **Slam Door**
+   (stall), **Whisper** (morale), **Surge** (next room doubles).
+   Parties flee when morale or health breaks; bosses (every 5th
+   raid) mostly don't.
+3. **CHOICE** — a storylet card drawn from the original 100, spoken
+   by one of the original 10 characters, framed by the outcome.
+   Answer **Feed** (mana, reputation falls), **Spare** (reputation
+   rises, Core mends), or **Bargain** (tolls and tribute). Then
+   build again with new mana and two fresh cards.
 
-## Rooms as organs
-A room has one purpose chosen at dig time from a short plain list
-(Corridor/Vein, Den, Trap/Teeth, Vault/Lure, Fungal/Lung,
-Shrine/Library/Memory, mapped from the catalog). Pointing at a
-room offers **three plain choices max**: grow teeth (trap), grow a
-guardian (monster), change organ purpose — boss/stair replace
-lower choices when the gate demands. Combinations are mutations
-discovered by delving and feeding, applied to rooms; terrain is
-mutation physics seeded by organs.
+Escalation: raids strengthen, boss every 5th (Inspector Maud in
+person if your reputation is foul), surviving a boss lights a new
+depth layer under the table, raises Core capacity, and feeds
+stronger cards into the deck. The village grows around the table
+with reputation and time; the graveyard keeps the names of the dead.
 
-## Progression: depth + personality
-Depth: dungeon level every 200 mana spent, party threat matches,
-floors every 5 levels behind a boss room, discovery at 67 mana,
-inspector at 20 kills, parties of 3–5, 30% plot drops.
-Personality: one readable axis set — cruel / merciful / greedy /
-strange — derived from kills, sparing, reputation, tolls, vaults,
-affinities, resonance habits and discoveries (`src/game/design.ts`).
-It is shown in the ledger with a diegetic line and feeds titles
-and endings. Resonance vectors remain under the hood as habit
-sensing; the player reads traits, not a spreadsheet.
+## Systems (minimal, interlocking)
 
-## Parties, village, guild
-Parties are people: roles, intent, flee/spare/speak, nemesis,
-letters. Reputation is one number with plain consequences —
-tourists, contracts, enforcement, village growth, graveyard.
-Maud's rules are the guild immune response.
+- **Mana** — one resource. Earned from raids, tolls, mercy, bargains,
+  tourist tolls at high reputation; spent on cards and delving.
+  Guild fines bite at very low reputation.
+- **Cards** — rooms (corridor/den/trap/vault/fungal/shrine/library/
+  gate), upgrades (guardian/teeth/fortify), mutations
+  (fire/frost/spore/storm — the old terrain sim, folded into cards),
+  delve. Deck/hand/discard, reshuffled when empty.
+- **Reputation** — one number, village and guild both read it:
+  vault tolls, tourist income, guild fines, Maud.
+- **Personality** — cruel/merciful/greedy/strange, counted from what
+  you actually choose and play. Shown, not spreadsheeted.
 
-## Modes
-Be the Dungeon is primary. Adventurer and share-raid are secondary
-and plainly experimental; multiplayer is frozen as-is; voice is
-optional. Rec Room movement, wrist watch for mode/menu, no wisp
-avatar, wall-click digging, Core on the furthest wall, contextual
-point+trigger — all preserved. Descriptions are a real edge HUD
-(Joseph, 2027-01-01, superseding wall-touch/wrist/low-panel
-placement): bare text on the screen edges over a see-through
-background, centre clear — objective top-left, toasts top-right,
-status bottom-left, hover/dialogue bottom-centre (priority
-dialogue > refusal > hover within that zone), mode bottom-right.
+## Controls
 
-## First ten minutes
-Objectives script the loop: dig a corridor → grow teeth or a
-guardian → spend 67 mana and glow → first party → feed or spare →
-grow deeper. Each system unlocks when the loop needs it.
+- **VR**: point + trigger selects cards, cells, bell, powers, choices.
+  Grip held + thumbstick rotates/scales the diorama. Seated,
+  stationary, comfort by construction.
+- **Desktop/mobile**: click/tap the same things (3D table or DOM
+  mirror), Shift-drag rotates, wheel zooms. Enter VR button on page.
 
-## Cut / merged
-- Dread currency → merged into mana.
-- Separate trap/spawn/combine tools → room organ upgrades/mutations.
-- Prestige shop → organ/Core growth.
-- Resonance spreadsheet surface → personality traits.
-- Wheel pages beyond watch essentials → hidden until unlocked.
-Kept: voxel experimental look, gritty writing, casual titles,
-terrain, village, nemesis, Maud, storylets, endings, share seeds.
+## Cut, and why
+
+In-dungeon locomotion and everything it dragged with it: modes,
+tools, wheel, wrist watch, edge HUD, arc teleport, turning schemes,
+comfort settings. Resonance vectors, affinities, prestige shop,
+emission, discovery gates, floors-as-maps, terrain simulation as a
+separate system, multiplayer/adventurer mode, boss possession,
+voice input, share-raid links, endings/NG+. Each was a system the
+player had to learn before the loop could speak; together they were
+the thing not working. ~46k lines became ~3k.
+
+## Kept, because it earns it
+
+The 100 storylets and 10 characters verbatim as Choice cards (the
+gritty voice fits a table where names go in a graveyard), voxel
+cutaway look at table scale, village + graveyard + Maud as
+raid/choice actors, procedural audio cues, the copyable test
+report, deterministic seeds (`#seed=1234` replays decks/parties).
+
+## Save
+
+Save v5, autosaved. A legacy in-dungeon save is detected, left
+untouched, announced plainly, and exportable from the page; the
+diorama starts fresh. A mid-raid save reloads as build phase.

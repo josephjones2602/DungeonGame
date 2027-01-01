@@ -1,8 +1,7 @@
 /**
- * Bedrock floor prototype registered in src/assets.ts. The visible voxel
- * floor tiles are built by DungeonScene on top of this; this plane is
- * only the dark bedrock beneath. Locomotion is custom arc teleport
- * (arcTeleport.ts), so no LocomotionEnvironment is authored.
+ * Bedrock floor prototype registered in src/assets.ts. The stone
+ * table and diorama are built by DioramaScene above this; this plane
+ * is only the dark floor beneath. There is no locomotion.
  */
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from '@iwsdk/core';
 

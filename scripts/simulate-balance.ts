@@ -1,231 +1,166 @@
 /**
- * Balance simulation CLI. Run via `npm run simulate` (vite-node).
- *
- *   npm run simulate                     full suite (default seeds)
- *   npm run simulate -- --quick          fewer seeds / shorter runs
- *   npm run simulate -- --seeds 20 --duration 2400
- *   npm run simulate -- --only full|gauntlet|enforcement
- *   npm run simulate -- --jobs 4         parallel worker processes
- *   npm run simulate -- --json balance-results.json
- *
- * Raw per-run JSON is written to balance-results.json (gitignored);
- * BALANCE.md carries the committed before/after summary. Work is
- * split into (scenario, strategy, level) units and fanned out over
- * worker processes; each unit is deterministic regardless of jobs.
+ * Raid-outcome balance sim for the diorama. Three bot temperaments
+ * play full runs (build greedily along the previewed path, ring,
+ * choose by temperament) and report outcome rates. Run:
+ *   npm run simulate
  */
-import { execFile } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { choiceForRaid } from '../src/game/content.js';
 import {
-  aggregate,
-  formatAggregateTable,
-  formatMilestoneTable,
-  gauntletEngine,
-  type RunResult,
-  runEnforcementScenario,
-  runSimulation,
-  STRATEGIES,
-  type StrategyId,
-} from './balance/harness';
+  attachChoice,
+  CARD_DEFS,
+  type ChoiceId,
+  createDiorama,
+  type DioramaState,
+  delve,
+  legalTargets,
+  playCard,
+  previewPath,
+  raidStep,
+  resolveChoice,
+  ringBell,
+  usePower,
+} from '../src/game/diorama.js';
 
-interface Args {
-  seeds: number;
-  duration: number;
-  gauntletSeeds: number;
-  gauntletDuration: number;
-  only: string;
-  json: string;
-  seedBase: number;
-  jobs: number;
-}
+type Temperament = 'cruel' | 'merciful' | 'greedy';
+const CHOICE: Record<Temperament, ChoiceId> = {
+  cruel: 'feed',
+  merciful: 'spare',
+  greedy: 'bargain',
+};
 
-interface WorkUnit {
-  kind: 'full' | 'gauntlet' | 'enforcement';
-  strategy: StrategyId;
-  level: number;
-  seeds: number[];
-  duration: number;
-  bare?: boolean;
-}
-
-function parseArgs(argv: string[]): Args {
-  const args: Args = {
-    seeds: 12,
-    duration: 2400,
-    gauntletSeeds: 6,
-    gauntletDuration: 600,
-    only: 'all',
-    json: 'balance-results.json',
-    seedBase: 1000,
-    jobs: 4,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    const next = () => Number(argv[++i]);
-    if (arg === '--quick') {
-      args.seeds = 4;
-      args.duration = 1200;
-      args.gauntletSeeds = 3;
-      args.gauntletDuration = 450;
-    } else if (arg === '--seeds') args.seeds = next();
-    else if (arg === '--duration') args.duration = next();
-    else if (arg === '--gauntlet-seeds') args.gauntletSeeds = next();
-    else if (arg === '--gauntlet-duration') args.gauntletDuration = next();
-    else if (arg === '--seed-base') args.seedBase = next();
-    else if (arg === '--jobs') args.jobs = next();
-    else if (arg === '--only') args.only = argv[++i];
-    else if (arg === '--json') args.json = argv[++i];
-  }
-  return args;
-}
-
-function runUnit(unit: WorkUnit): RunResult[] {
-  return unit.seeds.map((seed) => {
-    if (unit.kind === 'full') {
-      return runSimulation({
-        strategy: unit.strategy,
-        seed,
-        durationSeconds: unit.duration,
-        scenario: 'full-run',
-      });
-    }
-    if (unit.kind === 'gauntlet') {
-      return runSimulation({
-        strategy: unit.strategy,
-        seed,
-        durationSeconds: unit.duration,
-        scenario: `gauntlet-L${unit.level}`,
-        engine: gauntletEngine(unit.strategy, unit.level, seed),
-        allowDigging: false,
-      });
-    }
-    return runEnforcementScenario(unit.strategy, unit.level, seed, unit.bare ?? false);
-  });
-}
-
-// Worker mode: run one unit, print results JSON, exit.
-const workerIndex = process.argv.indexOf('--worker');
-if (workerIndex >= 0) {
-  const unit = JSON.parse(process.argv[workerIndex + 1]) as WorkUnit;
-  process.stdout.write(JSON.stringify(runUnit(unit)));
-  process.exit(0);
-}
-
-const args = parseArgs(process.argv.slice(2));
-const competent: StrategyId[] = ['trap', 'monster', 'legal', 'combo'];
-const units: WorkUnit[] = [];
-const seedList = (base: number, count: number) =>
-  Array.from({ length: count }, (_, i) => base + i * 37);
-
-if (args.only === 'all' || args.only === 'full') {
-  for (const strategy of STRATEGIES) {
-    units.push({
-      kind: 'full',
-      strategy,
-      level: 0,
-      seeds: seedList(args.seedBase, args.seeds),
-      duration: args.duration,
-    });
-  }
-}
-if (args.only === 'all' || args.only === 'gauntlet') {
-  for (const level of [1, 2, 3, 5, 7, 10]) {
-    for (const strategy of [...competent, 'idle' as StrategyId]) {
-      units.push({
-        kind: 'gauntlet',
-        strategy,
-        level,
-        seeds: seedList(args.seedBase + 5000 + level * 101, args.gauntletSeeds),
-        duration: args.gauntletDuration,
-      });
-    }
-  }
-}
-if (args.only === 'all' || args.only === 'enforcement') {
-  for (const level of [1, 3, 5]) {
-    for (const strategy of competent) {
-      units.push({
-        kind: 'enforcement',
-        strategy,
-        level,
-        seeds: seedList(args.seedBase + 9000 + level * 101, args.gauntletSeeds),
-        duration: 600,
-      });
-    }
-    units.push({
-      kind: 'enforcement',
-      strategy: 'idle',
-      level,
-      seeds: seedList(args.seedBase + 9500 + level * 101, args.gauntletSeeds),
-      duration: 600,
-      bare: true,
-    });
-  }
-}
-
-// Split seed lists into small chunks so lanes stay balanced.
-const chunked: WorkUnit[] = [];
-for (const unit of units) {
-  for (let i = 0; i < unit.seeds.length; i += 2) {
-    chunked.push({ ...unit, seeds: unit.seeds.slice(i, i + 2) });
-  }
-}
-units.length = 0;
-units.push(...chunked);
-
-const started = Date.now();
-const results: RunResult[] = [];
-let nextUnit = 0;
-let finishedUnits = 0;
-
-function runWorker(unit: WorkUnit): Promise<RunResult[]> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      process.execPath,
-      [
-        'node_modules/vite-node/vite-node.mjs',
-        'scripts/simulate-balance.ts',
-        '--worker',
-        JSON.stringify(unit),
-      ],
-      { maxBuffer: 64 * 1024 * 1024 },
-      (error, stdout) => {
-        if (error) reject(error);
-        else {
-          try {
-            resolve(JSON.parse(stdout) as RunResult[]);
-          } catch (parseError) {
-            reject(parseError);
-          }
+function botBuild(state: DioramaState): void {
+  let guard = 0;
+  while (guard++ < 24) {
+    const path = previewPath(state);
+    const pathKeys = new Set(path.map((c) => `${c.x},${c.y}`));
+    let best: { index: number; target: { x: number; y: number }; score: number } | null = null;
+    state.hand.forEach((cardId, index) => {
+      const def = CARD_DEFS[cardId];
+      if (!def || def.cost > state.mana) return;
+      if (path.length === 0 && def.kind !== 'room' && def.kind !== 'delve') return;
+      if (def.kind === 'delve') {
+        const score = path.length === 0 ? 5 : 1;
+        if (state.hand.length < 6 && (!best || best.score < score)) {
+          best = { index, target: { x: -1, y: -1 }, score };
         }
-      },
-    );
-  });
-}
-
-async function lane(): Promise<void> {
-  while (nextUnit < units.length) {
-    const unit = units[nextUnit++];
-    const unitResults = args.jobs <= 1 ? runUnit(unit) : await runWorker(unit);
-    results.push(...unitResults);
-    finishedUnits += 1;
-    console.log(
-      `[${finishedUnits}/${units.length}] ${unit.kind} ${unit.strategy}` +
-        `${unit.level ? ` L${unit.level}` : ''} (${Math.round((Date.now() - started) / 1000)}s)`,
-    );
+        return;
+      }
+      for (const target of legalTargets(state, cardId)) {
+        if (path.length === 0 && def.kind === 'room') {
+          // Only extend the entrance-connected component toward the Core.
+          const seen = new Set(['0,1']);
+          const queue = [{ x: 0, y: 1 }];
+          while (queue.length > 0) {
+            const cur = queue.pop() as { x: number; y: number };
+            for (const [dx, dy] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ] as const) {
+              const nx = cur.x + dx;
+              const ny = cur.y + dy;
+              const key = `${nx},${ny}`;
+              if (!seen.has(key) && state.rooms.some((r) => r.x === nx && r.y === ny)) {
+                seen.add(key);
+                queue.push({ x: nx, y: ny });
+              }
+            }
+          }
+          const touches = [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ].some(([dx, dy]) =>
+            seen.has(`${target.x + (dx as number)},${target.y + (dy as number)}`),
+          );
+          if (!touches) continue;
+        }
+        const onPath = pathKeys.has(`${target.x},${target.y}`);
+        // While disconnected, build toward the Core (4,2); once
+        // connected, strengthen rooms the party will actually walk.
+        const towardCore = 20 - (Math.abs(4 - target.x) + Math.abs(2 - target.y)) * 4;
+        const score =
+          path.length === 0
+            ? towardCore + def.cost
+            : def.cost + (onPath ? 20 : 0) + (def.kind === 'room' ? -6 : 0);
+        if (!best || score > best.score) best = { index, target, score };
+      }
+    });
+    if (!best) break;
+    const chosen = best as { index: number; target: { x: number; y: number } };
+    const result =
+      chosen.target.x < 0
+        ? playCard(state, chosen.index)
+        : playCard(state, chosen.index, chosen.target);
+    if (!result.ok) break;
+    if (previewPath(state).length > 0 && state.mana < 14) break;
   }
+  if (state.hand.length < 4 && state.mana >= 10) delve(state);
 }
 
-await Promise.all(Array.from({ length: Math.max(1, args.jobs) }, () => lane()));
+interface RunResult {
+  raidsSurvived: number;
+  outcomes: Record<string, number>;
+  finalMana: number;
+  reputation: number;
+  kills: number;
+  depth: number;
+}
 
-const aggregates = aggregate(results);
-console.log('\n=== Aggregate ===');
-console.log(formatAggregateTable(aggregates));
-console.log('\n=== Milestones (full runs) ===');
-console.log(formatMilestoneTable(aggregates.filter((a) => a.scenario === 'full-run')));
-const violations = results.flatMap((r) => r.invariantViolations);
+function botRun(seed: number, temperament: Temperament, maxRaids: number): RunResult {
+  const state = createDiorama(seed);
+  const outcomes: Record<string, number> = {};
+  let raids = 0;
+  while ((state.phase as string) !== 'gameover' && raids < maxRaids) {
+    botBuild(state);
+    if (!ringBell(state).ok) break;
+    let guard = 0;
+    while (state.phase === 'raid' && guard++ < 80) {
+      if (guard === 3) usePower(state, temperament === 'merciful' ? 'whisper' : 'surge');
+      raidStep(state);
+    }
+    if (state.phase === 'choice' && state.lastOutcome) {
+      outcomes[state.lastOutcome] = (outcomes[state.lastOutcome] ?? 0) + 1;
+      attachChoice(state, choiceForRaid(state, state.lastOutcome));
+      resolveChoice(state, CHOICE[temperament]);
+      raids += 1;
+    } else if ((state.phase as string) === 'gameover') {
+      outcomes.core = (outcomes.core ?? 0) + 1;
+      break;
+    } else break;
+  }
+  return {
+    raidsSurvived: raids,
+    outcomes,
+    finalMana: state.mana,
+    reputation: state.reputation,
+    kills: state.kills,
+    depth: state.depth,
+  };
+}
+
+const temperaments: Temperament[] = ['cruel', 'merciful', 'greedy'];
+const runsPer = 40;
+const maxRaids = 20;
 console.log(
-  `\n${results.length} runs in ${Math.round((Date.now() - started) / 1000)}s; invariant violations: ${violations.length}`,
+  `Diorama balance sim: ${runsPer} runs × ${temperaments.length} temperaments, up to ${maxRaids} raids`,
 );
-if (violations.length > 0) console.log(violations.slice(0, 10).join('\n'));
-writeFileSync(args.json, JSON.stringify({ args, aggregates, results }, null, 2));
-console.log(`raw results -> ${args.json}`);
+for (const temperament of temperaments) {
+  const results: RunResult[] = [];
+  for (let i = 0; i < runsPer; i++) results.push(botRun(1000 + i * 37, temperament, maxRaids));
+  const avg = (pick: (r: RunResult) => number) =>
+    (results.reduce((s, r) => s + pick(r), 0) / results.length).toFixed(1);
+  const outcomes: Record<string, number> = {};
+  for (const r of results) {
+    for (const [k, v] of Object.entries(r.outcomes)) outcomes[k] = (outcomes[k] ?? 0) + v;
+  }
+  const deaths = results.filter((r) => r.raidsSurvived < maxRaids).length;
+  console.log(
+    `${temperament}: raids survived avg ${avg((r) => r.raidsSurvived)}/${maxRaids}, ` +
+      `core deaths ${deaths}/${runsPer}, outcomes ${JSON.stringify(outcomes)}, ` +
+      `mana avg ${avg((r) => r.finalMana)}, rep avg ${avg((r) => r.reputation)}, ` +
+      `kills avg ${avg((r) => r.kills)}, depth avg ${avg((r) => r.depth)}`,
+  );
+}

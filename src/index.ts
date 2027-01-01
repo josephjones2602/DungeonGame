@@ -1,74 +1,44 @@
 /**
- * Dungeon Core — entry point.
+ * The Diorama Dungeon — entry point.
  *
- * Creates the IWSDK World (WebXR + IWER desktop emulation; stock
- * locomotion disabled, grabbing kept), the deterministic real-time
- * game engine, the procedural voxel dungeon scene, and the in-dungeon
- * controls. No giant placards: desktop help lives in the overlay /
- * README; descriptions are a real edge HUD — bare text pinned to
- * the screen edges over a see-through background, centre clear
- * (head-locked edge sprites in VR, fixed DOM edge text on desktop).
- * Editing happens inside the dungeon: DIG ghosts glow through
- * walls, HUD hover text says what trigger will do, hold off-hand
- * grip for the watch wheel,
- * and movement is Rec Room style (hold A/X arc teleport, off-hand
- * stick walk, dominant stick turn / flick-down 180°).
+ * You are the ancient Core spirit looking down at your dungeon as a
+ * living cutaway diorama on a stone table. No walking inside it, no
+ * locomotion, no HUD: BUILD with physical cards, RING THE BELL and
+ * watch the party walk the previewed path, then CHOICE — feed,
+ * spare, or bargain. Stationary and seated-friendly in VR; identical
+ * logic with mouse/touch on desktop and mobile.
  *
- * Persistence (save.ts): settings + legacy load immediately; a saved
- * dungeon waits paused behind a Continue / New Dungeon choice so an
- * autosave can never overwrite it before the player decides. Autosave
- * runs every ~20s and on hide/unload once a choice is made; manual save
- * is P / wheel / overlay. Export/import JSON is desktop-only (file
- * download/upload); in VR the autosave + wheel Save cover persistence.
- * Corrupt saves fall back to a fresh dungeon with a notice, and the raw
- * corrupt payload is backed up under a separate key, never silently lost.
- *
- * The simulation is continual: the ECS system feeds each frame's delta
- * into engine.tick(). Total Behavioral Resonance sampling lives in
- * InWorldControls; procedural ambience (ambience.ts) starts only after a
- * user gesture (pointer down / Enter VR).
- *
- * Expansion: the surface village grows north of the entrance, the
- * player has no avatar body (controllers/ray only), and session.ts
- * owns play modes (Dungeon / Adventurer / Raid / Host / Join), boss
- * possession, push-to-talk voice (hold T), share links (#raid= /
- * #result=), P2P multiplayer, Rec Room movement, and barrier
- * clamping. Entering VR spawns you inside the Core chamber, facing
- * the Core. A pending save
- * choice appears as a small in-world Continue / New panel in VR.
+ * Save v5 (localStorage). A legacy in-dungeon save is detected and
+ * left untouched with a plain notice + export button; the diorama
+ * starts fresh. Seed links (#seed=1234) replay the same decks.
  */
-
 import projectOptions from 'virtual:iwsdk-project';
 import { createSystem, VisibilityState, World } from '@iwsdk/core';
-import { ENDINGS, type EndingId, legacyForEnding } from './game/endings.js';
-import { createGameEngine, earnedLegacy } from './game/engine.js';
+import { choiceForRaid } from './game/content.js';
 import {
-  clearLegacy,
-  clearSave,
-  exportSaveJson,
-  importSaveJson,
-  type LegacyRecord,
-  readLegacy,
-  readSave,
-  readSettings,
-  SAVE_KEY,
+  attachChoice,
+  createDiorama,
+  type DioramaState,
+  delve,
+  detectLegacySave,
+  parseSave,
+  personalityLabel,
+  playCard,
+  raidStep,
+  resolveChoice,
+  ringBell,
+  SAVE_KEY_V5,
   type StorageLike,
-  saveSummary,
-  writeLegacy,
-  writeSave,
-  writeSettings,
-} from './game/save.js';
-import { type ComfortSettings, normalizeSettings } from './game/settings.js';
+  selectCard,
+  serializeSave,
+  usePower,
+} from './game/diorama.js';
 import { DungeonCoreState } from './game-state-component.js';
 import { DungeonAudio } from './scene/audio.js';
-import { DungeonScene } from './scene/dungeonScene.js';
-import { InWorldControls } from './scene/inWorldControls.js';
-import { Session } from './scene/session.js';
+import { DioramaScene, type SceneAction } from './scene/dioramaScene.js';
 import { captureWindowErrors, SessionLog } from './scene/sessionLog.js';
-import { mountMinimalOverlay } from './ui/minimalOverlay.js';
-import { ModeOverlay } from './ui/modeOverlay.js';
+import { DioramaOverlay } from './ui/dioramaOverlay.js';
 
-/** localStorage behind a guard: private mode / quota must never crash boot. */
 const storage: StorageLike = {
   getItem: (k) => {
     try {
@@ -78,7 +48,11 @@ const storage: StorageLike = {
     }
   },
   setItem: (k, v) => {
-    window.localStorage.setItem(k, v);
+    try {
+      window.localStorage.setItem(k, v);
+    } catch {
+      // private mode / quota: play on without persistence
+    }
   },
   removeItem: (k) => {
     try {
@@ -89,369 +63,197 @@ const storage: StorageLike = {
   },
 };
 
-let settings: ComfortSettings = readSettings(storage);
-let legacyRecord: LegacyRecord | null = readLegacy(storage);
-const saveResult = readSave(storage);
-let choicePending = saveResult.ok;
-let corruptNotice: string | null = null;
-if (!saveResult.ok && saveResult.reason !== 'empty') {
-  corruptNotice = `The saved dungeon could not be read (${saveResult.message}) A fresh dungeon begins; the unreadable save was backed up, not deleted.`;
-  try {
-    const raw = storage.getItem(SAVE_KEY);
-    if (raw) storage.setItem(`${SAVE_KEY}.corrupt-backup`, raw);
-  } catch {
-    // backup is best-effort
-  }
+function seedFromHash(): number | null {
+  const match = window.location.hash.match(/seed=(\d+)/);
+  return match ? Number(match[1]) : null;
 }
 
-function legacyFromRecord(record: LegacyRecord | null) {
-  if (!record || !(record.endingId in ENDINGS)) return null;
-  return {
-    trait: legacyForEnding(record.endingId as EndingId, null),
-    scars: record.scars,
-  };
+const legacyRaw = detectLegacySave(storage);
+const legacyNotice = legacyRaw
+  ? 'Your old in-dungeon save was found and left untouched. The diorama starts fresh — export the old save below if you want it.'
+  : null;
+
+let state: DioramaState;
+const hashSeed = seedFromHash();
+const saved = hashSeed === null ? parseSave(storage.getItem(SAVE_KEY_V5)) : null;
+if (saved) {
+  state = saved;
+} else {
+  state = createDiorama(hashSeed ?? (Date.now() & 0xffff || 1337));
+}
+if (state.phase === 'choice' && state.lastOutcome && !state.choice) {
+  attachChoice(state, choiceForRaid(state, state.lastOutcome));
 }
 
-/** Resonance scars carried to New Game+: stored scar, or half of a deep habit. */
-function scarsFromState(): Record<string, number> {
-  const scars: Record<string, number> = {};
-  for (const [id, vector] of Object.entries(engine.getState().resonance.vectors)) {
-    const carried = Math.max(vector.scar, vector.value >= 50 ? Math.floor(vector.value / 2) : 0);
-    if (carried > 0) scars[id] = carried;
-  }
-  return scars;
-}
-
-const seed = () => Date.now() & 0xffff || 1337;
-const bootLegacy = saveResult.ok ? null : legacyFromRecord(legacyRecord);
-const engine = createGameEngine({
-  seed: seed(),
-  ...(bootLegacy ? { legacy: bootLegacy } : {}),
-});
-if (bootLegacy) {
-  // Consumed: the trait now lives in this dungeon's state (and its save).
-  clearLegacy(storage);
-  legacyRecord = null;
-}
-if (choicePending) engine.setPaused(true);
+let subtitle = legacyNotice ?? 'Place rooms until the glowing path joins entrance to Core.';
+const log = new SessionLog();
+captureWindowErrors(log, window);
+log.info(`session start seed=${state.seed} phase=${state.phase}`);
 const audio = new DungeonAudio();
-audio.setMuted(settings.muted);
-audio.setVolume(settings.masterVolume);
+window.addEventListener('pointerdown', () => audio.resume(), { once: true });
 
 const sceneContainer = document.getElementById('scene-container');
 if (!sceneContainer) throw new Error('Missing #scene-container element');
+
 World.create(sceneContainer, projectOptions).then((world) => {
-  const scene = new DungeonScene(world, engine, audio, settings);
-  let lastAutosaveAt = Date.now();
-  let capturedEndingId: string | null = engine.getState().endingId;
+  const overlayRoot = document.getElementById('hud-root');
+  let scene: DioramaScene;
+  let overlay: DioramaOverlay | null = null;
+  let raidTimer = 0;
 
-  const applySettings = (next: ComfortSettings): void => {
-    settings = normalizeSettings(next);
-    writeSettings(storage, settings);
-    audio.setMuted(settings.muted);
-    audio.setVolume(settings.masterVolume);
-    scene.applySettings(settings);
-    controls.setSettings(settings);
-  };
-
-  const saveNow = (manual: boolean, announce = true): string => {
-    if (session && session.mode !== 'dungeon' && session.mode !== 'host') {
-      const message = 'Saving is for your home dungeon — return to the Core first.';
-      if (manual && announce) scene.showToast(message);
-      return message;
-    }
-    if (choicePending) {
-      const message = 'Choose Continue or New Dungeon first — the old save waits.';
-      if (manual && announce) scene.showToast(message);
-      return message;
-    }
-    const result = writeSave(storage, engine.getState(), settings);
-    lastAutosaveAt = Date.now();
-    const message = result.ok ? 'The dungeon remembers. (Saved)' : result.message;
-    if (manual && announce) scene.showToast(message);
-    if (manual && result.ok) scene.playStinger('save');
-    return message;
-  };
-
-  let session: Session | null = null;
-  const continueSave = (): void => {
-    if (!saveResult.ok || !choicePending) return;
-    choicePending = false;
-    engine.loadState(saveResult.envelope.state);
-    applySettings(saveResult.envelope.settings);
-    engine.setPaused(false);
-    capturedEndingId = engine.getState().endingId;
-    controls.resetEditingState();
-    scene.showToast(`The dungeon remembers. ${saveSummary(saveResult.envelope)}`);
-    scene.playStinger('save');
-  };
-  const newDungeon = (): void => {
-    if (!choicePending) return;
-    choicePending = false;
-    clearSave(storage);
-    capturedEndingId = null;
-    engine.reset(seed());
-    engine.setPaused(false);
-    controls.resetEditingState();
-    scene.showToast('A bare chamber, a tunnel, a seed of mana. Begin again.');
-    saveNow(false);
-  };
-  // Session test-report log: local only until Joseph copies it.
-  const sessionLog = new SessionLog();
-  sessionLog.info('session start');
-  captureWindowErrors(sessionLog, window);
-  const reportFallbackRef: { show?: (text: string) => void } = {};
-  const controls = new InWorldControls(world, engine, {
-    sessionLog,
-    onReportFallback: (text) => reportFallbackRef.show?.(text),
-    onObjectiveComplete: () => scene.burstObjective(),
-    audio,
-    settings,
-    getCoreAnchor: () => scene.coreRoomAnchor,
-    onOverviewChange: (on) => scene.setOverview(on),
-    onSettingsChange: (next) => applySettings(next),
-    onSaveRequest: () => saveNow(true, false),
-    saveChoice: saveResult.ok
-      ? {
-          summary: saveSummary(saveResult.envelope),
-          isPending: () => choicePending,
-          onContinue: continueSave,
-          onNew: newDungeon,
-        }
-      : undefined,
-    getBounds: () => scene.worldBounds,
-    onVoiceToggle: () => session?.voiceToggle(),
-    onSessionKey: (id) => {
-      if (!session) return;
-      if (id === 'mode-menu') modeOverlay.togglePanel();
-      else if (id === 'voice-ptt-down') session.voiceDown();
-      else if (id === 'voice-ptt-up') session.voiceUp();
-      else if (id === 'possess-accept') session.possessAccept();
-      else if (id === 'possess-decline') session.possessDecline();
-    },
-  });
-  // Scene descriptions (dialogue/toasts) go to the player-screen HUD.
-  scene.setDescriptionSink((category, text) => controls.showDescription(category, text));
-
-  const modeOverlay = new ModeOverlay({
-    onMode: (mode) => session?.setMode(mode),
-    onClass: (classId) => session?.setClass(classId),
-    onHostCreate: () => void session?.hostCreate(),
-    onHostAccept: (code) => void session?.hostAccept(code),
-    onJoinOffer: (code) => void session?.joinOffer(code),
-    onShareExport: () => session?.exportShare(),
-    onChallenge: (seed, level) => session?.raidChallenge(seed, level),
-    onPossessAccept: () => session?.possessAccept(),
-    onPossessDecline: () => session?.possessDecline(),
-    onPossessRelease: () => session?.possessRelease(),
-    onVoiceDown: () => session?.voiceDown(),
-    onVoiceUp: () => session?.voiceUp(),
-    onChat: (text) => session?.sendChat(text),
-    onExitBody: () => session?.exitBody(),
-    onRespawn: () => session?.respawn(),
-  });
-  session = new Session({
-    world,
-    engine,
-    scene,
-    controls,
-    overlay: modeOverlay,
-    getSettings: () => settings,
-    toast: (message) => scene.showToast(message),
-    sessionLog,
-  });
-  // Share/result links: a raid link takes over from the save choice
-  // (the home save is left untouched on disk).
-  if (session.applyHashRoute(window.location.hash)) {
-    choicePending = false;
-    engine.setPaused(false);
-    controls.resetEditingState();
-  }
-
-  // Ending capture: write the legacy record once per ending reached.
-  engine.subscribe((state) => {
-    if (state.endingId && state.endingId !== capturedEndingId) {
-      capturedEndingId = state.endingId;
-      const trait = earnedLegacy(state);
-      if (trait) {
-        legacyRecord = {
-          scars: scarsFromState(),
-          trait: trait.id,
-          traitLabel: trait.label,
-          endingId: state.endingId,
-          completedAt: new Date().toISOString(),
-        };
-        writeLegacy(storage, legacyRecord);
-      }
-      saveNow(false);
-    }
-    if (!choicePending && Date.now() - lastAutosaveAt > 20_000 && state.time > 5) {
-      saveNow(false);
-    }
-  });
-  window.addEventListener('beforeunload', () => saveNow(false));
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveNow(false);
-  });
-
-  if (saveResult.ok) {
-    scene.showToast(
-      `A saved dungeon waits, paused: ${saveSummary(saveResult.envelope)}. ` +
-        'Choose Continue or New Dungeon below — or on the small panel in VR.',
-    );
-  } else if (corruptNotice) {
-    scene.showToast(corruptNotice);
-  } else if (bootLegacy) {
-    scene.showToast(`New Game+: ${bootLegacy.trait.label} — the deep remembers.`);
-  }
-
-  // ECS mirror of headline state for IWSDK tooling (ecs query / set-component).
   const stateEntity = world.createEntity();
   stateEntity.addComponent(DungeonCoreState);
-  const syncState = () => {
-    const s = engine.getState();
-    stateEntity.setValue(DungeonCoreState, 'mana', s.mana);
-    stateEntity.setValue(DungeonCoreState, 'dp', s.dp);
-    stateEntity.setValue(DungeonCoreState, 'threat', s.threat);
-    stateEntity.setValue(DungeonCoreState, 'coreHp', s.coreHp);
-    stateEntity.setValue(DungeonCoreState, 'time', s.time);
-    stateEntity.setValue(DungeonCoreState, 'paused', s.paused);
-    stateEntity.setValue(DungeonCoreState, 'infamy', s.infamy);
-    stateEntity.setValue(DungeonCoreState, 'rooms', s.rooms.length);
-    stateEntity.setValue(DungeonCoreState, 'lockedRooms', s.rooms.filter((r) => r.locked).length);
-  };
-  syncState();
-  engine.subscribe(syncState);
 
-  let wasImmersive = false;
-  class DungeonSceneSystem extends createSystem({}) {
-    update(delta: number, time: number): void {
-      engine.tick(Math.min(delta, 0.1));
-      scene.update(delta, time);
-      controls.update(delta, time);
-      session?.update(delta, time);
-      const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
-      if (immersive && !wasImmersive) session?.onEnterVr();
-      wasImmersive = immersive;
-    }
-  }
-  world.registerSystem(DungeonSceneSystem);
-
-  const enterXR = () => {
-    scene.startAmbience();
-    // onEnterVr fires once on the immersive transition (system update).
-    if (world.xrEnabled) {
-      world.launchXR();
-    }
+  const save = (): void => storage.setItem(SAVE_KEY_V5, serializeSave(state));
+  const refresh = (): void => {
+    scene.refresh(state, subtitle);
+    overlay?.render(state, subtitle, legacyNotice);
+    stateEntity.setValue(DungeonCoreState, 'mana', state.mana);
+    stateEntity.setValue(DungeonCoreState, 'coreHp', state.coreHp);
+    stateEntity.setValue(DungeonCoreState, 'raidNumber', state.raidNumber);
+    stateEntity.setValue(DungeonCoreState, 'depth', state.depth);
+    stateEntity.setValue(DungeonCoreState, 'reputation', state.reputation);
+    stateEntity.setValue(DungeonCoreState, 'rooms', state.rooms.length);
+    stateEntity.setValue(DungeonCoreState, 'phase', state.phase);
   };
 
-  const hudRoot = document.getElementById('hud-root');
-  if (hudRoot) {
-    mountMinimalOverlay(hudRoot, engine, {
-      onEnterXR: enterXR,
-      onUndoDig: () => controls.undoDig(),
-      onTestReport: () => controls.copyTestReport(),
-      reportFallbackRef,
-      hasSave: saveResult.ok,
-      saveSummary: saveResult.ok ? saveSummary(saveResult.envelope) : undefined,
-      initialMuted: settings.muted,
-      isMuted: () => settings.muted,
-      onSpeak: () => controls.noteAction('speak', ['speak', 'whisper_box'], ['intruder']),
-      onCue: (cue) => {
-        scene.startAmbience();
-        if (cue === 'mute') applySettings({ ...settings, muted: true });
-        else if (cue === 'unmute') applySettings({ ...settings, muted: false });
-        else if (cue === 'ui') audio.playCue('ui');
-      },
-      onContinueSave: continueSave,
-      onNewDungeon: newDungeon,
-      onSave: () => saveNow(true),
-      onExport: () => {
-        const blob = new Blob([exportSaveJson(engine.getState(), settings)], {
-          type: 'application/json',
-        });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'dungeon-core-save.json';
-        link.click();
-        URL.revokeObjectURL(url);
-        scene.showToast('Save exported as dungeon-core-save.json.');
-      },
-      onImport: (file) => {
-        void file.text().then((text) => {
-          const result = importSaveJson(text);
-          if (!result.ok) {
-            scene.showToast(`Import failed: ${result.message}`);
-            return;
-          }
-          if (
-            !window.confirm(
-              `Import this dungeon (${saveSummary(result.envelope)})? It replaces the current one.`,
-            )
-          ) {
-            return;
-          }
-          choicePending = false;
-          engine.loadState(result.envelope.state);
-          applySettings(result.envelope.settings);
-          engine.setPaused(false);
-          capturedEndingId = engine.getState().endingId;
-          controls.resetEditingState();
-          saveNow(false);
-          scene.showToast(
-            result.migrated
-              ? 'Imported and migrated. The dungeon remembers.'
-              : 'Imported. The dungeon remembers.',
-          );
-        });
-      },
-      onComfort: () => controls.cycleComfort(),
-      onVoiceToggle: () => session?.voiceToggle(),
-      onGuild: (action) => {
-        const state = engine.getState();
-        if (action === 'contract') {
-          const offered = state.contracts.find((c) => c.status === 'offered');
-          scene.showToast(
-            offered
-              ? engine.acceptContract(offered.id).message
-              : 'No contract on the board. Standing and discovery bring offers.',
-          );
-        } else if (action === 'bribe') {
-          scene.showToast(engine.guildAction('bribe', 50).message);
-        } else if (action === 'impress') {
-          scene.showToast(engine.guildAction('impress').message);
-        } else {
-          const offer = state.merchantOffers[0];
-          scene.showToast(
-            offer
-              ? engine.merchantBuy(offer.id).message
-              : 'No merchant at the entrance. Omens warn of visits.',
-          );
+  const afterAction = (
+    ok: boolean,
+    message: string,
+    cue?: Parameters<DungeonAudio['playCue']>[0],
+  ): void => {
+    subtitle = message;
+    if (state.phase === 'choice' && state.lastOutcome && !state.choice) {
+      attachChoice(state, choiceForRaid(state, state.lastOutcome));
+    }
+    audio.resume();
+    audio.playCue(ok ? (cue ?? 'ui') : 'refuse');
+    if (!ok) log.refusal('action', message);
+    save();
+    refresh();
+  };
+
+  const onAction = (action: SceneAction): void => {
+    log.input(action.type, JSON.stringify(action).slice(0, 80));
+    if (action.type === 'card') {
+      if (state.selectedCard === action.index) {
+        const result = selectCard(state, null);
+        afterAction(result.ok, result.message);
+      } else {
+        const result = selectCard(state, action.index);
+        afterAction(result.ok, `${result.message} Now click a glowing cell.`);
+      }
+    } else if (action.type === 'cell') {
+      if (state.selectedCard === null) {
+        subtitle = 'Pick a card from the table edge first.';
+        refresh();
+        return;
+      }
+      const result = playCard(state, state.selectedCard, { x: action.x, y: action.y });
+      afterAction(result.ok, result.message, 'build');
+    } else if (action.type === 'bell') {
+      const result = ringBell(state);
+      raidTimer = 0;
+      afterAction(
+        result.ok,
+        result.ok ? (state.log[state.log.length - 1] ?? result.message) : result.message,
+        'horn',
+      );
+    } else if (action.type === 'delve') {
+      const result = delve(state);
+      afterAction(result.ok, result.message, 'absorb');
+    } else if (action.type === 'power') {
+      const result = usePower(state, action.power);
+      afterAction(result.ok, state.log[state.log.length - 1] ?? result.message, 'shockwave');
+    } else if (action.type === 'choice') {
+      const result = resolveChoice(state, action.choice);
+      afterAction(result.ok, state.log[state.log.length - 1] ?? result.message, 'objective');
+    }
+  };
+
+  scene = new DioramaScene(world, onAction);
+  if (overlayRoot) {
+    overlay = new DioramaOverlay(overlayRoot, {
+      onAction,
+      onEnterXR: () => {
+        audio.resume();
+        if (world.xrEnabled) world.launchXR();
+        else {
+          subtitle = 'XR is not available in this browser — the table still works here.';
+          refresh();
         }
       },
-      onContinueEnding: () => {
-        scene.showToast(engine.continueAfterEnding().message);
-        saveNow(false);
+      onNewGame: () => {
+        state = createDiorama(Date.now() & 0xffff || 1337);
+        subtitle = 'A fresh table. Place rooms until the path glows.';
+        log.info(`new game seed=${state.seed}`);
+        save();
+        refresh();
       },
-      onNewGamePlus: () => {
-        const trait = earnedLegacy(engine.getState()) ?? legacyFromRecord(legacyRecord)?.trait;
-        if (!trait) {
-          scene.showToast('No legacy earned yet. Finish a story first.');
-          return;
-        }
-        const scars = scarsFromState();
-        choicePending = false;
-        clearSave(storage);
-        clearLegacy(storage);
-        legacyRecord = null;
-        capturedEndingId = null;
-        engine.reset(seed(), { trait, scars });
-        engine.setPaused(false);
-        controls.resetEditingState();
-        scene.showToast(`New Game+: ${trait.label}. The deep remembers.`);
-        saveNow(false);
+      onShareSeed: () => {
+        const url = `${window.location.origin}${window.location.pathname}#seed=${state.seed}`;
+        void navigator.clipboard?.writeText(url).catch(() => undefined);
+        subtitle = `Seed link copied: ${url}`;
+        refresh();
       },
+      onTestReport: () => {
+        const summary =
+          `phase=${state.phase} raid=${state.raidNumber} depth=${state.depth} mana=${state.mana} ` +
+          `core=${state.coreHp}/${state.coreMaxHp} rep=${state.reputation} rooms=${state.rooms.length} ` +
+          `personality=${personalityLabel(state)} seed=${state.seed}`;
+        const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
+        const text = log.formatReport(summary, immersive);
+        void navigator.clipboard
+          ?.writeText(text)
+          .then(() => {
+            subtitle = 'Test report copied — paste it to Boblin.';
+            refresh();
+          })
+          .catch(() => {
+            subtitle = 'Clipboard blocked. Report is in the console.';
+            console.log(text);
+            refresh();
+          });
+      },
+      onExportLegacy: legacyRaw
+        ? () => {
+            const blob = new Blob([legacyRaw], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'dungeon-core-legacy-save.json';
+            link.click();
+            URL.revokeObjectURL(url);
+          }
+        : null,
     });
   }
+
+  class DioramaSystem extends createSystem({}) {
+    update(delta: number): void {
+      const dt = Math.min(delta, 0.1);
+      log.sampleFrame(dt);
+      scene.update(dt);
+      if (state.phase === 'raid') {
+        raidTimer += dt;
+        if (raidTimer >= 1.15) {
+          raidTimer = 0;
+          const before = state.log.length;
+          raidStep(state);
+          const fresh = state.log.slice(before);
+          subtitle = fresh[fresh.length - 1] ?? subtitle;
+          if ((state.phase as string) === 'choice' && state.lastOutcome && !state.choice) {
+            attachChoice(state, choiceForRaid(state, state.lastOutcome));
+            audio.playCue('party');
+          }
+          if ((state.phase as string) === 'gameover') audio.playCue('ending');
+          save();
+          refresh();
+        }
+      }
+    }
+  }
+  world.registerSystem(DioramaSystem);
+  refresh();
+  save();
 });

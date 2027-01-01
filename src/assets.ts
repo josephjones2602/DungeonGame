@@ -1,9 +1,8 @@
 /**
  * Asset manifest shared by the app runtime and the IWSDK editor.
- * Deterministic and side-effect free: the dungeon itself is built
- * procedurally by DungeonScene and edited through keyboard-first
- * in-world controls, so the only registered asset is the bedrock floor.
- * (The old UIKitML control panel is gone — no screen outside the dungeon.)
+ * Deterministic and side-effect free: the diorama is built
+ * procedurally by DioramaScene, so the only registered asset is
+ * the bedrock floor beneath the table.
  */
 import { defineAssets } from '@iwsdk/core';
 import { createDungeonFloor } from './scene-assets/dungeon-floor.scene-asset.js';

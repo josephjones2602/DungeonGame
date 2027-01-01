@@ -53,7 +53,7 @@
     "shadows": false,
     "fog": {
       "type": "linear",
-      "color": "#0b0814",
+      "color": "#14101f",
       "near": 16,
       "far": 64
     }
@@ -64,7 +64,7 @@
       "position": [
         0,
         0,
-        2.8
+        1.55
       ],
       "rotationDeg": [
         0,
