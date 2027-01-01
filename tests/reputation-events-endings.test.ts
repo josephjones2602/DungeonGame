@@ -805,6 +805,6 @@ describe('player-facing legibility', () => {
 
   it('core-death ending carries a plain lesson', () => {
     expect(ENDINGS.condemned.epilogue).toContain('Lesson:');
-    expect(ENDINGS.condemned.epilogue).toContain('Dread');
+    expect(ENDINGS.condemned.epilogue).toContain('mana');
   });
 });

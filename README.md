@@ -5,8 +5,8 @@ dungeon. Adventurers, guild scouts, inquisitors, and worse walk your halls.
 Absorb what they drop, build rooms and traps, spawn monsters with
 personalities, bluff and bargain through a deterministic mock narrator — and evolve.
 Every playthrough starts identically and bare: one empty Core Chamber, one
-tunnel to the surface entrance, no items, 0 Dread, no discovered
-elements, and a 12-mana seed. From
+tunnel to the surface entrance, no items, no discovered
+elements, and a 12-mana seed (mana is the one resource). From
 there it mutates into a different game based on what you focus on: trap
 architecture, spore alchemy, slaughter, deception, arcane engineering, chaos
 synthesis, or dungeon ecology.
@@ -80,9 +80,9 @@ desktop fov.
 ## How to play (10 lines)
 
 1. **Point + trigger (VR) / point + click (desktop) does the obvious thing.**
-2. Point at a wall and pull trigger/click to dig beyond it (green ghost = diggable). Mana pays for digging/building and refills.
-3. Point at a room = its menu: add trap, spawn monster, change purpose.
-4. Dread pays for traps/monsters; parties, tolls, and time refill it.
+2. **Dig** — point at a wall, trigger/click digs an organ beyond it. Mana is the one resource; it refills, and feeding refunds more.
+3. Point at a room = three choices max: grow teeth (trap), grow a guardian (monster), change organ purpose.
+4. **Glow** — spending mana makes you louder; parties are food and danger.
 5. Follow the ◎ objective — it always says the next step.
 
 **Undo & cheap experimentation:** misclicked a dig? **Undo dig** (VR
@@ -110,7 +110,7 @@ flashing calms all of it.
 6. Spend 67 mana total and the surface discovers you; parties of 3–5 come.
 7. Louder mana glow = parties come sooner. Defend the path to your Core.
 8. Fleeing party? Point + trigger spares them (+reputation).
-9. New systems unlock when relevant — Defend, Speak, Combine, Guild, Prestige.
+9. **Grow deeper** — level every 200 mana spent, floors every 5 levels; personality (cruel/merciful/greedy/strange) is how you play, made visible. See DESIGN.md.
 10. Move in VR: hold A/X, aim the arc, release to blink. Turn: dominant stick sideways, flick down = 180°.
 
 ## Play it live

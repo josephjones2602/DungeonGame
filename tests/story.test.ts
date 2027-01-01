@@ -211,10 +211,10 @@ describe('67-mana discovery gate', () => {
     spent += firstDig.manaCost!;
     expectSpent();
     expect(engine.spawnMonster('slime').ok).toBe(true);
-    spent += 10;
+    spent += 12; // slime: mana-only cost
     expectSpent();
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
-    spent += 8;
+    spent += 8; // trap mana counted toward gate
     expectSpent();
     const combo = engine.combine(['iron', 'gravity_rune']);
     expect(combo.ok).toBe(true);
@@ -678,7 +678,7 @@ describe('stat screen model', () => {
       'Titles & Achievements',
       'Nemesis',
       'Terrain',
-      'Prestige & Mercy',
+      'Organ Growth & Mercy',
     ]);
     const all = screen.sections.flatMap((s) => s.lines).join('\n');
     // Discovered elements + known recipe named; undiscovered count only.
@@ -749,11 +749,11 @@ describe('tutorial alcove', () => {
     expect(after.manaSpentTotal).toBe(0);
     expect(after.dungeonDiscovered).toBe(false);
     expect(computeManaEmission(after)).toBeCloseTo(emissionBefore, 10);
-    expect(after.dp).toBe(dpBefore + 5); // completion reward is DP only
+    expect(after.dp).toBe(0);
     expect(after.story.beatsFired).toContain('tutorial_complete');
     // Re-practicing is harmless and pays nothing twice.
     expect(engine.tutorialAction('dig').ok).toBe(true);
-    expect(engine.getState().dp).toBe(dpBefore + 5);
+    expect(engine.getState().mana).toBe(manaBefore);
   });
 
   it('tutorial stays permanently locked, never attracts, or fronts a dig', () => {

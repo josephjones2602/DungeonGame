@@ -57,7 +57,7 @@ export const GUILD_RULES: GuildRule[] = [
   {
     id: 'toll_limit',
     title: 'Fair Tolls Only',
-    text: 'Toll the threshold if you like. Not past 180 seconds at a stretch, and not past 60 Dread in one stretch. Greed is permitted. Extortion is filed.',
+    text: 'Toll the threshold if you like. Not past 180 seconds at a stretch, and not past 60 mana in one stretch. Greed is permitted. Extortion is filed.',
   },
   {
     id: 'no_desecration',

@@ -137,7 +137,7 @@ describe('initial state', () => {
     const engine = fixtureEngine();
     const snapshot = engine.getState();
     snapshot.mana = -999;
-    expect(engine.getState().mana).toBe(60);
+    expect(engine.getState().mana).toBe(85); // fixture Dread folded into mana
     let seen = 0;
     const unsubscribe = engine.subscribe(() => {
       seen += 1;
@@ -164,8 +164,8 @@ describe('absorb / buildAt / spawn', () => {
     const result = engine.absorbItem('mushrooms');
     expect(result.ok).toBe(true);
     const state = engine.getState();
-    expect(state.mana).toBe(66);
-    expect(state.dp).toBe(27);
+    expect(state.mana).toBe(93);
+    expect(state.dp).toBe(0);
     expect(state.stats.absorbed).toBe(1);
     expect(state.affinities.Alchemy_Spores).toBeGreaterThan(0);
     expect(state.inventory.find((i) => i.id === 'mushrooms')?.count).toBe(1);
@@ -187,8 +187,8 @@ describe('absorb / buildAt / spawn', () => {
     expect(state.rooms).toHaveLength(5); // core, tunnel, entrance, tutorial, new
     // Footprint-scaled cost: the previewed cost is what was deducted.
     expect(result.footprint!.length).toBeGreaterThanOrEqual(2);
-    expect(state.mana).toBe(60 - result.manaCost!);
-    expect(state.dp).toBe(25); // corridor costs 0 DP so the bare start can dig
+    expect(state.mana).toBe(85 - result.manaCost!);
+    expect(state.dp).toBe(0);
     expect(state.stats.built).toBe(1);
     expect(state.affinities.Trap_Architecture).toBeGreaterThan(0);
     const placed = state.rooms.find((r) => r.id === result.roomId)!;
@@ -518,8 +518,8 @@ describe('validated deltas and endings', () => {
       },
       'i1',
     );
-    expect(state.mana).toBe(0); // bare 12 - 40 clamp, floored at 0
-    expect(state.dp).toBe(40); // bare 0 + 40 clamp
+    expect(state.mana).toBe(40); // dp_change folds into mana (one resource)
+    expect(state.dp).toBe(0);
     expect(state.threat).toBe(20); // bare 0 + 20 clamp
     expect(state.intruders[0].suspicion).toBe(100);
     expect(state.intruders[0].trust).toBe(0);

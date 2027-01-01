@@ -460,7 +460,7 @@ describe('mana emission', () => {
     expect(arrivalLambda(state)).toBeLessThan(lambdaBefore);
 
     // In the engine, the displayed emission updates right after spending.
-    const engine = fixtureEngine(42, { mana: 600, dp: 100 });
+    const engine = fixtureEngine(42, { mana: 600, dp: 0 });
     const emissionBefore = engine.getState().manaEmission;
     expect(engine.buildAt('build_corridor', 1, 0).ok).toBe(true);
     expect(engine.getState().manaEmission).toBeLessThan(emissionBefore);
@@ -707,7 +707,7 @@ describe('element discovery', () => {
     expect(rejected.ok).toBe(false);
     expect(rejected.message).toMatch(/Iron is undiscovered/);
     expect(bare.getState().combinations).toEqual([]);
-    expect(bare.getState().mana).toBe(200);
+    expect(bare.getState().mana).toBe(300); // legacy dp folded in
 
     // The validation path itself gates when discoveries are provided,
     // and stays a pure recipe check when they are not.

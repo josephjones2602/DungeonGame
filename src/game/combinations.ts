@@ -260,7 +260,7 @@ export function resolveCombination(
   const rockish = tags.some((t) => ['mineral', 'iron', 'structure'].includes(t));
   if (rockish && resonance?.topIds?.includes('loose_rocks')) costFactor *= 0.8;
   const manaCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.manaCost, 0) * costFactor));
-  const dpCost = Math.max(1, Math.round(els.reduce((s, e) => s + e.dpCost, 0) * costFactor));
+  const dpCost = 0; // mutations cost mana only (one-resource design)
 
   let stability = 92 - 12 * (els.length - 1);
   for (const [a, b] of CLASHING_TAG_PAIRS) {

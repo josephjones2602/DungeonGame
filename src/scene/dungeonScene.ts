@@ -745,7 +745,7 @@ export class DungeonScene {
   private buildLabels(): void {
     // Core status: desktop furniture. In VR resources live on the
     // wrist watch, so this never floats in front of the eyes.
-    this.statusLabel = makeTextSprite('Mana – (dig/build) · Dread – (traps/monsters)', {
+    this.statusLabel = makeTextSprite('Mana – (dig/build) · mana – (traps/monsters)', {
       lineHeight: 0.3,
       maxWorldWidth: 3.8,
       depthTest: false,
@@ -1108,7 +1108,7 @@ export class DungeonScene {
               : '') +
           (lore > 0 ? ` · ✉ lore ${lore}` : '');
         this.statusLabel.setText(
-          `Mana ${Math.floor(state.mana)} (dig/build) · Dread ${Math.floor(state.dp)} (traps/monsters)\nCore ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · Threat ${Math.round(state.threat)}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
+          `Mana ${Math.floor(state.mana)} (dig/build) · mana ${Math.floor(state.dp)} (traps/monsters)\nCore ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · Threat ${Math.round(state.threat)}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
         );
       }
     }

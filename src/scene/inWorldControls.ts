@@ -1546,7 +1546,7 @@ export class InWorldControls {
     const hovered = this.hoveredGhostKey ? this.ghosts.get(this.hoveredGhostKey) : undefined;
     this.toast(
       hovered
-        ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost} mana · ${hovered.dpCost ?? this.selectedBuild.dpCost} Dread.`
+        ? `Shape re-rolled: ${hovered.cellCount} cells${hovered.shapeId ? ` (${hovered.shapeId})` : ''} · ${hovered.manaCost ?? this.selectedBuild.manaCost} mana · ${hovered.dpCost ?? this.selectedBuild.dpCost} mana.`
         : 'Shape re-rolled — hover a ghost cell to see its new footprint.',
     );
     this.refreshToolLabel(state);
@@ -1753,7 +1753,7 @@ export class InWorldControls {
       case 'guild':
         return [
           { id: 'accept_contract', label: 'Accept Contract', kind: 'action' },
-          { id: 'bribe', label: 'Bribe 50 Dread', kind: 'action' },
+          { id: 'bribe', label: 'Bribe 50 mana', kind: 'action' },
           { id: 'impress', label: 'Impress Guild', kind: 'action' },
           { id: 'merchant_buy', label: 'Buy Merchant', kind: 'action' },
           { id: 'save', label: 'Save', kind: 'action' },
@@ -3120,7 +3120,7 @@ export class InWorldControls {
       case 'reshape':
         this.buildIndex = cycleIndex(this.buildIndex, dir, BUILD_OPTIONS.length);
         this.toast(
-          `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect} From ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} Dread (bigger footprint costs more).`,
+          `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect} From ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} mana (bigger footprint costs more).`,
         );
         this.refreshGhostLabels();
         this.syncGhosts(state);
@@ -3128,7 +3128,7 @@ export class InWorldControls {
       case 'spawn':
         this.monsterIndex = cycleIndex(this.monsterIndex, dir, MONSTER_OPTIONS.length);
         this.toast(
-          `${this.selectedMonster.name} · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).dpCost} Dread — ${this.selectedMonster.description}`,
+          `${this.selectedMonster.name} · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(this.selectedMonster, state.dungeonLevel).dpCost} mana — ${this.selectedMonster.description}`,
         );
         break;
       case 'speak':
@@ -3146,7 +3146,7 @@ export class InWorldControls {
         const element = COMBINE_ELEMENTS.find((e) => e.id === highlighted);
         if (element) {
           this.toast(
-            `${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} Dread — Enter adds it to the combo.`,
+            `${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} mana — Enter adds it to the combo.`,
           );
         }
         break;
@@ -4155,22 +4155,22 @@ export class InWorldControls {
     let hint: string;
     switch (this.tool) {
       case 'dig':
-        selection = `${roomPurpose(build.kind).plainName} — ${roomPurpose(build.kind).effect} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(build.dpCost, state.dungeonLevel)} Dread`;
+        selection = `${roomPurpose(build.kind).plainName} — ${roomPurpose(build.kind).effect} · from ${levelScaledManaCost(build.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(build.dpCost, state.dungeonLevel)} mana`;
         hint = 'Point at green ghost + click to dig · Q/E room purpose · R shape';
         break;
       case 'trap':
         selection =
           this.trapMode === 'add'
-            ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)} mana · ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)} Dread`
+            ? `Place trap · ${levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel)} mana · ${levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel)} mana`
             : 'Remove trap · salvages mana';
         hint = 'Point at a room + click for its menu · Q/E place/remove';
         break;
       case 'spawn':
-        selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(monster, state.dungeonLevel).dpCost} Dread`;
+        selection = `${monster.name} · ${levelScaledCosts(monster, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(monster, state.dungeonLevel).dpCost} mana`;
         hint = 'Point at a room + click for its menu · Q/E species';
         break;
       case 'reshape':
-        selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)} mana · ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)} Dread`;
+        selection = `→ ${build.name} · ${levelScaledManaCost(Math.ceil(build.manaCost / 2), state.dungeonLevel)} mana · ${levelScaledDpCost(Math.ceil(build.dpCost / 2), state.dungeonLevel)} mana`;
         hint = 'Click an editable room · Q/E room';
         break;
       case 'combine': {
@@ -4195,11 +4195,11 @@ export class InWorldControls {
             { mana: 0, dp: 0 },
           );
           selection = element
-            ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} Dread`
+            ? `▸ ${element.name} · ${levelScaledCosts(element, state.dungeonLevel).manaCost} mana · ${levelScaledCosts(element, state.dungeonLevel).dpCost} mana`
             : '—';
           hint =
             this.selectedElements.length > 0
-              ? `Pending: ${pendingNames} · ${pendingCost.mana} mana · ${pendingCost.dp} Dread · F fires · undiscovered: ${undiscovered}`
+              ? `Pending: ${pendingNames} · ${pendingCost.mana} mana · ${pendingCost.dp} mana · F fires · undiscovered: ${undiscovered}`
               : `Q/E element · Enter adds · undiscovered: ${undiscovered}`;
         }
         break;
@@ -4242,7 +4242,7 @@ export class InWorldControls {
         : '';
     const objective = objectiveFor(state);
     const resources =
-      `Mana ${Math.floor(state.mana)} (dig/build) · Dread ${Math.floor(state.dp)} (traps/monsters) · ` +
+      `Mana ${Math.floor(state.mana)} (dig/build) · mana ${Math.floor(state.dp)} (traps/monsters) · ` +
       `Core HP ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`;
     const objectiveLine =
       objective.id === this.objectiveDismissedId
@@ -4421,7 +4421,7 @@ export class InWorldControls {
         const def = PRESTIGE_CATALOG[this.prestigeIndex];
         const st = this.engine.getState();
         this.toast(
-          `Prestige: ${def.name} tier ${prestigeTier(st, def.id)} — next ${prestigeNextCost(def.id, prestigeTier(st, def.id))} mana (; buys). ${def.effect}`,
+          `Organ growth: ${def.name} tier ${prestigeTier(st, def.id)} — next ${prestigeNextCost(def.id, prestigeTier(st, def.id))} mana (; buys). ${def.effect}`,
         );
         break;
       }

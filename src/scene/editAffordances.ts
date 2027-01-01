@@ -69,7 +69,7 @@ export function ghostHoverLabel(opts: {
 }): string {
   const action = opts.immersive ? 'Pull trigger to dig here' : 'Click to dig here';
   if (!opts.ok) return `Cannot dig here — ${opts.message}`;
-  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} Dread` : '';
+  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} mana` : '';
   return `${action} — ${opts.buildName}, ${opts.manaCost} mana${dp} (${opts.cellCount} cells · ${opts.hintLabel})`;
 }
 
@@ -269,6 +269,6 @@ export function wallHoverLabel(opts: {
 }): string {
   const press = opts.immersive ? 'Pull trigger to dig' : 'Click to dig';
   if (!opts.ok) return `Cannot dig through this wall — ${opts.message}`;
-  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} Dread` : '';
+  const dp = opts.dpCost > 0 ? ` · ${opts.dpCost} mana` : '';
   return `${press} — ${opts.buildName}, ${opts.manaCost} mana${dp} (${opts.cellCount} cells beyond this wall)`;
 }

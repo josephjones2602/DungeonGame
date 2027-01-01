@@ -45,9 +45,9 @@ import {
   villageNameForSeed,
 } from './village';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 // Storage key keeps its v1 name so existing saves are found and migrated
-// (the envelope version inside moves 1 -> 2 -> 3; v3 adds prestige + mercy,
+// (the envelope version inside moves 1 -> 2 -> 3 -> 4; v4 merges Dread into mana,
 // absent in older saves and filled with fresh defaults by hydration).
 export const SAVE_KEY = 'dungeongame.save.v1';
 export const SETTINGS_KEY = 'dungeongame.settings.v1';
@@ -970,8 +970,9 @@ function hydrate(notes: Notes, partial: unknown): GameState {
   const manaSpentTotal = num(notes, raw.manaSpentTotal, 0, 0);
   const coreMaxHp = num(notes, raw.coreMaxHp, 150, 1);
 
-  out.mana = num(notes, raw.mana, 12, 0);
-  out.dp = num(notes, raw.dp, 0, 0);
+  // One-resource design: legacy Dread folds into mana on load.
+  out.mana = num(notes, raw.mana, 12, 0) + num(notes, raw.dp, 0, 0);
+  out.dp = 0;
   out.turn = int(notes, raw.turn, 1, 1);
   out.time = num(notes, raw.time, 0, 0);
   out.paused = bool(notes, raw.paused, false);

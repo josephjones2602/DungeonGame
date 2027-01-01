@@ -36,7 +36,7 @@ export function levelScaledCosts(
 ): { manaCost: number; dpCost: number } {
   return {
     manaCost: levelScaledManaCost(base.manaCost, dungeonLevel),
-    dpCost: levelScaledDpCost(base.dpCost, dungeonLevel),
+    dpCost: 0,
   };
 }
 

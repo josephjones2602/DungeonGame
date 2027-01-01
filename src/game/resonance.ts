@@ -498,7 +498,7 @@ export const RESONANCE_VERBS: Record<
     label: 'Gatekeeper',
     vectorIds: ['threshold_entrance'],
     description:
-      'Each press cycles the entrance open -> tolled (arrivals and fleeing intruders pay Dread) -> locked (no arrivals, nobody leaves) -> open. Tolled/locked expire after 30s.',
+      'Each press cycles the entrance open -> tolled (arrivals and fleeing intruders pay mana) -> locked (no arrivals, nobody leaves) -> open. Tolled/locked expire after 30s.',
   },
   vertical_awareness: {
     label: 'Vertical Awareness',

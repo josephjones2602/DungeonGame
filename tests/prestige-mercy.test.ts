@@ -76,10 +76,10 @@ describe('level-scaled costs', () => {
     engine.loadState(seasoned);
     let before = engine.getState().mana;
     expect(engine.placeTrap('room_c').ok).toBe(true);
-    expect(before - engine.getState().mana).toBe(levelScaledManaCost(8, 5));
+    expect(before - engine.getState().mana).toBe(15); // trap mana+legacy dp, one resource
     before = engine.getState().mana;
     expect(engine.spawnMonster('slime', 'room_c').ok).toBe(true);
-    expect(before - engine.getState().mana).toBe(levelScaledManaCost(10, 5));
+    expect(before - engine.getState().mana).toBe(levelScaledManaCost(12, 5));
     before = engine.getState().mana;
     expect(engine.repurposeRoom('room_d', 'build_library').ok).toBe(true);
     expect(before - engine.getState().mana).toBeGreaterThan(0);
@@ -88,7 +88,7 @@ describe('level-scaled costs', () => {
     expect(combo.result?.manaCost).toBeGreaterThan(0);
     // Stat screen shows scaled element costs.
     const screen = buildStatScreen(engine.getState());
-    const section = screen.sections.find((s) => s.heading === 'Prestige & Mercy');
+    const section = screen.sections.find((s) => s.heading === 'Organ Growth & Mercy');
     expect(section?.lines.join('\n')).toMatch(/Level-scaled costs at dungeon level 5/);
   });
 });

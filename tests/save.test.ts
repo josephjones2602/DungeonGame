@@ -123,7 +123,7 @@ describe('serializeSave / parseSave round-trip', () => {
     expect(result.envelope.version).toBe(SAVE_VERSION);
     expect(result.envelope.savedAt).toBe(now.toISOString());
     expect(result.envelope.settings).toEqual(CUSTOM_SETTINGS);
-    expect(result.envelope.state).toEqual(state);
+    expect(result.envelope.state).toEqual({ ...state, mana: 118.5, dp: 0 }); // Dread folded into mana
   });
 
   it("legacy aiMode 'live' loads as 'mock' (live LLM layer removed)", () => {
@@ -209,7 +209,7 @@ describe('migration / hydration', () => {
     if (!result.ok) return;
     expect(result.migrated).toBe(true);
     const loaded = result.envelope.state;
-    expect(loaded.mana).toBe(87.5);
+    expect(loaded.mana).toBe(118.5); // 87.5 mana + 31 legacy Dread folded in
     expect(loaded.killCount).toBe(14); // mirrored back from stats.kills
     expect(loaded.dungeonLevel).toBe(3); // 1 + floor(450 / 200)
     expect(loaded.floorsUnlocked).toBe(0);

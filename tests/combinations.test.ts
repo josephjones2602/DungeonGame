@@ -69,7 +69,7 @@ describe('resolveCombination', () => {
     const result = resolveCombination(['shadow_silk', 'mirror']);
     expect(result.name.length).toBeGreaterThan(3);
     expect(result.manaCost).toBeGreaterThan(0);
-    expect(result.dpCost).toBeGreaterThan(0);
+    expect(result.dpCost).toBe(0); // one-resource design
     expect(result.description.length).toBeGreaterThan(0);
     expect(result.tags).toContain('trick');
   });

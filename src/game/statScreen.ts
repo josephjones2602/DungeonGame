@@ -16,6 +16,7 @@ import { evolutionProgress, wispFormDef } from './avatar';
 import { COMBINE_ELEMENTS } from './catalog';
 import { CHARACTERS } from './data';
 import { DISCOVERY_LABELS } from './delving';
+import { LOOP_LABEL, loopPhase, personalityFor } from './design';
 import { countermeasuresFor as nemesisCountermeasures, nemesisPower, topGrudge } from './nemesis';
 import { levelScaledCosts, PRESTIGE_CATALOG, prestigeNextCost, prestigeTier } from './prestige';
 import { reputationLabel } from './reputation';
@@ -52,7 +53,7 @@ function combinationsSection(state: GameState): StatScreenSection {
       const el = COMBINE_ELEMENTS.find((e) => e.id === id);
       const scaled = el ? levelScaledCosts(el, state.dungeonLevel ?? 1) : null;
       lines.push(
-        `  ${el?.name ?? titleCase(id)} — ${scaled ? `${scaled.manaCost} mana / ${scaled.dpCost} Dread` : ''}`,
+        `  ${el?.name ?? titleCase(id)} — ${scaled ? `${scaled.manaCost} mana / ${scaled.dpCost} mana` : ''}`,
       );
     }
   }
@@ -314,7 +315,7 @@ function storySection(state: GameState): StatScreenSection {
   );
   lines.push(
     `Kills: ${state.killCount}  ·  Threat: ${Math.round(state.threat)}  ·  Infamy: ${Math.round(state.infamy)}` +
-      `  ·  Mana: ${Math.floor(state.mana)} (dig/build)  ·  Dread: ${Math.floor(state.dp)} (traps/monsters)` +
+      `  ·  Mana: ${Math.floor(state.mana)} (the one resource)` +
       `  ·  Emission: ${Math.round(state.manaEmission)}`,
   );
   const tutorial = state.tutorial;
@@ -361,7 +362,7 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   const rep = state.reputation ?? 0;
   lines.push(`Guild reputation: ${rep} — ${reputationLabel(rep)}`);
   lines.push(
-    `Toll income on the books: ${Math.floor(state.tollIncomeTotal ?? 0)} Dread · ` +
+    `Toll income on the books: ${Math.floor(state.tollIncomeTotal ?? 0)} mana · ` +
       `tourists hosted: ${state.touristsHosted ?? 0} · contracts fulfilled: ${state.contractsCompleted ?? 0}`,
   );
   const contracts = (state.contracts ?? []).filter(
@@ -372,7 +373,7 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   } else {
     for (const c of contracts) {
       lines.push(
-        `  [${c.status}] ${c.title} — ${c.progress}/${c.target}, reward ${c.rewardDp} Dread`,
+        `  [${c.status}] ${c.title} — ${c.progress}/${c.target}, reward ${c.rewardDp} mana`,
       );
     }
     lines.push('  Accept/bribe/impress/buy via the flat-page bar or VR wheel (Guild page).');
@@ -391,7 +392,7 @@ function guildSection(state: GameState, settings?: ComfortSettings): StatScreenS
   if (state.merchantOffers?.length > 0 && state.time <= state.merchantUntil) {
     lines.push('Wandering merchant at the entrance:');
     for (const offer of state.merchantOffers) {
-      lines.push(`  ${offer.label} — ${offer.costDp} Dread / ${offer.costMana} mana`);
+      lines.push(`  ${offer.label} — ${offer.costDp} mana / ${offer.costMana} mana`);
     }
   }
   if (state.worldEvents?.omenKind) {
@@ -594,15 +595,22 @@ function terrainSection(state: GameState): StatScreenSection {
 
 function prestigeMercySection(state: GameState): StatScreenSection {
   const lines: string[] = [];
+  const personality = personalityFor(state);
+  lines.push(
+    `Loop: ${LOOP_LABEL[loopPhase(state)]}. Dig → Glow → Feed/Spare → Grow deeper → React.`,
+  );
+  lines.push(
+    `Personality: ${personality.dominant} (cruel ${Math.round(personality.scores.cruel)} · merciful ${Math.round(personality.scores.merciful)} · greedy ${Math.round(personality.scores.greedy)} · strange ${Math.round(personality.scores.strange)}). ${personality.line}`,
+  );
   const level = state.dungeonLevel ?? 1;
   lines.push(
     `Level-scaled costs at dungeon level ${level}: mana x${(1 + 0.08 * (level - 1)).toFixed(2)}, ` +
-      `Dread x${(1 + 0.04 * (level - 1)).toFixed(2)} (level 1 = catalog price). ` +
+      `(level 1 = catalog price). ` +
       'Applies to excavation, spawning, traps, combinations, reshaping.',
   );
   lines.push(
-    `Prestige (repeatable mana sink; spend does not raise dungeon level; ,/. select, ; buys, VR prestige wheel): ` +
-      `${Math.floor(state.mana)} mana banked, ${Math.round(state.prestige?.totalSpent ?? 0)} prestige mana spent.`,
+    `Organ growth (permanent, repeatable mana sink; spend does not raise dungeon level; ,/. select, ; buys, VR prestige wheel): ` +
+      `${Math.floor(state.mana)} mana banked, ${Math.round(state.prestige?.totalSpent ?? 0)} mana grown into organs.`,
   );
   for (const def of PRESTIGE_CATALOG) {
     const tier = prestigeTier(state, def.id);
@@ -624,7 +632,7 @@ function prestigeMercySection(state: GameState): StatScreenSection {
     'Mercy: monsters break off, traps stay silent, gate opens toll-free, reputation once per party; ' +
       'survivors still report to the guild. Burning terrain and rival monsters take no orders.',
   );
-  return { heading: 'Prestige & Mercy', lines };
+  return { heading: 'Organ Growth & Mercy', lines };
 }
 
 /** Build the read-only pull-up stat screen model from authoritative state. */

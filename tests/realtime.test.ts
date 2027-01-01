@@ -173,7 +173,7 @@ describe('room edit-lock', () => {
     const manaBeforeRemove = engine.getState().mana;
     expect(engine.removeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
     // Free experimentation before the first party: full trap refund.
-    expect(engine.getState().mana).toBe(manaBeforeRemove + 8);
+    expect(engine.getState().mana).toBe(manaBeforeRemove + 11);
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
     const combo = engine.combine(['explosive_spore', 'gold_coin_pile'], TUNNEL_ROOM_ID);
     expect(combo.ok).toBe(true);
@@ -208,8 +208,8 @@ describe('room edit-lock', () => {
     expect(room.name).toBe('Torchlit Hall');
     expect(room.tags).toContain('flame');
     // Cheap-experimentation window: no party yet, reshape is free.
-    expect(engine.getState().mana).toBe(60);
-    expect(engine.getState().dp).toBe(25);
+    expect(engine.getState().mana).toBe(85);
+    expect(engine.getState().dp).toBe(0);
     expect(engine.repurposeRoom(TUNNEL_ROOM_ID, 'build_torchlit_hall').ok).toBe(false);
   });
 

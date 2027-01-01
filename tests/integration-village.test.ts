@@ -558,8 +558,8 @@ describe('guest adventurers', () => {
   });
 });
 
-describe('save v3 migration', () => {
-  it('v1/v2 saves migrate with fresh slices; v3 round-trips verbatim', () => {
+describe('save v4 migration', () => {
+  it('v1/v2 saves migrate with fresh slices; v4 round-trips verbatim', () => {
     const engine = engineWith({ manaSpentTotal: 100, dungeonDiscovered: true });
     engine.addGuestAdventurer('g1', 'Saver Sue', 'healer');
     tickSeconds(engine, 2);
@@ -570,7 +570,7 @@ describe('save v3 migration', () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.message);
     expect(parsed.envelope.version).toBe(SAVE_VERSION);
-    expect(parsed.envelope.version).toBe(3);
+    expect(parsed.envelope.version).toBe(4);
     expect(parsed.migrated).toBe(false);
     expect(parsed.envelope.state).toEqual(state);
 
@@ -602,7 +602,7 @@ describe('save v3 migration', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) throw new Error(migrated.message);
     expect(migrated.migrated).toBe(true);
-    expect(migrated.envelope.version).toBe(3);
+    expect(migrated.envelope.version).toBe(4);
     expect(migrated.envelope.state.village.stage).toBe(0);
     expect(migrated.envelope.state.avatar.form).toBe('wisp');
     expect(migrated.envelope.state.terrain.cells).toEqual([]);

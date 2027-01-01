@@ -255,7 +255,7 @@ export const KEYMAP: readonly KeyBinding[] = [
     codes: ['KeyJ'],
     display: 'J',
     label: 'Bribe guild',
-    detail: 'offer 50 Dread to make a problem vanish',
+    detail: 'offer 50 mana to make a problem vanish',
     kind: 'action',
   },
   {

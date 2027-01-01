@@ -543,7 +543,7 @@ export function applyValidatedDeltas(
       });
     }
   }
-  state.dp = Math.max(0, state.dp + clamp(deltas.dp_change, -40, 40));
+  state.mana = Math.max(0, state.mana + clamp(deltas.dp_change, -40, 40));
   state.threat = clamp(state.threat + clamp(deltas.world_threat_delta, -20, 20), 0, 100);
 
   const intruder = intruderId
@@ -669,7 +669,7 @@ export function applyLegacy(
 ): void {
   state.legacy = trait;
   state.mana += trait.startingManaBonus;
-  state.dp += trait.startingDpBonus;
+  state.mana += trait.startingDpBonus;
   for (const [key, value] of Object.entries(trait.affinitySeed)) {
     if (key in state.affinities) {
       state.affinities[key as AffinityKey] = Math.min(

@@ -362,3 +362,11 @@ reputation +8.5 mean, end mana 77), idle 0% no progress; discovery
 241–356s, first party 315–430s. No constants tuned; legal quick
 death is small-sample noise to watch in the next full sim.
 Joseph's numbers preserved (67 / 200 / 30% / 20 / 3–5 / floors per 5).
+
+## Ground-up reimagining (2027-01-01)
+One-resource economy: Dread merged into mana (catalog dp costs folded
+at half rate into mana costs; rewards/tolls/contracts pay mana).
+Quick sim after merge: 159 runs, 0 invariant violations; discovery
+~170-272s by strategy, first party ~240-346s, gauntlet death 0% in
+sampled rows. Bots use the same legal-action API; no bot rewrite was
+needed beyond the merged currency. Full suite not re-run for this note.

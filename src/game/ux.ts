@@ -25,7 +25,7 @@
  * whole surface is unit-testable, including the scripted
  * new-player flow (tests/ux-rework.test.ts).
  */
-import { dpRegenRate, manaRegenRate } from './emission.js';
+import { manaRegenRate } from './emission.js';
 import { DISCOVERY_MANA_GATE } from './pacing.js';
 import type { GameState, Intruder, Room } from './types.js';
 
@@ -34,22 +34,22 @@ import type { GameState, Intruder, Room } from './types.js';
 /* ------------------------------------------------------------------ */
 
 /** Player-facing name for the old "DP". Save field stays `dp`. */
-export const DREAD_NAME = 'Dread';
-export const MANA_PURPOSE = 'Mana — dig & build. Refills over time.';
-export const DREAD_PURPOSE = 'Dread — traps & monsters. Earned from parties, tolls, and time.';
+export const DREAD_NAME = 'mana'; // legacy alias; one-resource design
+export const MANA_PURPOSE =
+  'Mana — the one resource: dig, grow organs, feed. Refills; parties refund more.';
+export const DREAD_PURPOSE = MANA_PURPOSE;
 
-/** "12 mana · 3 Dread" (zero parts omitted unless both zero). */
+/** One resource: legacy split costs display as a single mana total. */
 export function costText(manaCost: number, dreadCost: number): string {
-  const parts: string[] = [];
-  if (manaCost > 0) parts.push(`${Math.ceil(manaCost)} mana`);
-  if (dreadCost > 0) parts.push(`${Math.ceil(dreadCost)} ${DREAD_NAME}`);
-  return parts.length > 0 ? parts.join(' · ') : 'free';
+  const total = Math.ceil(manaCost) + Math.ceil(dreadCost);
+  return total > 0 ? `${total} mana` : 'free';
 }
 
 /** Rewrite legacy jargon in any engine message for display. */
 export function plainText(message: string): string {
   return message
-    .replace(/\bDP\b/g, DREAD_NAME)
+    .replace(/\bDP\b/g, 'mana')
+    .replace(/\bDread\b/g, 'mana')
     .replace(/(\d+)M\b/g, '$1 mana')
     .replace(/Dungeon Points/g, DREAD_NAME);
 }
@@ -63,22 +63,12 @@ export function affordabilityText(
   manaCost: number,
   dreadCost: number,
 ): string | null {
-  const missing: string[] = [];
-  if (state.mana < manaCost) {
-    const need = Math.ceil(manaCost - state.mana);
-    const rate = manaRegenRate(state);
-    const secs = rate > 0 ? Math.ceil(need / rate) : null;
-    missing.push(`need ${need} more mana${secs !== null ? ` (~${secs}s to refill)` : ''}`);
-  }
-  if (state.dp < dreadCost) {
-    const need = Math.ceil(dreadCost - state.dp);
-    const rate = dpRegenRate(state);
-    const secs = rate > 0 ? Math.ceil(need / rate) : null;
-    missing.push(
-      `need ${need} more ${DREAD_NAME}${secs !== null ? ` (~${secs}s, faster after parties/tolls)` : ''}`,
-    );
-  }
-  return missing.length > 0 ? `${missing.join('; ')} — or choose something cheaper.` : null;
+  const total = manaCost + dreadCost;
+  if (state.mana >= total) return null;
+  const need = Math.ceil(total - state.mana);
+  const rate = manaRegenRate(state);
+  const secs = rate > 0 ? Math.ceil(need / rate) : null;
+  return `need ${need} more mana${secs !== null ? ` (~${secs}s to refill, faster after feeding)` : ''} — or choose something cheaper.`;
 }
 
 /** Emission as a legible meter + discovery progress. */
@@ -170,9 +160,9 @@ export function unlocksFor(state: GameState): UnlockInfo[] {
     ],
     [
       'prestige',
-      'Prestige',
+      'Organ growth',
       state.dungeonLevel >= 2 || state.manaSpentTotal >= 200,
-      'Unlocks at dungeon level 2 — spend flooded mana on monuments.',
+      'Unlocks at dungeon level 2 — grow permanent organs with flooded mana.',
     ],
     [
       'boss_floor',
@@ -287,9 +277,9 @@ export function objectiveFor(state: GameState): Objective {
   if (defenses === 0) {
     return {
       id: 'place_defense',
-      title: 'Place a trap or monster',
+      title: 'Grow an organ: teeth or a den',
       detail:
-        'Point at a room you dug and pull trigger — choose Trap or Monster. Dread pays for defenses; it refills and parties bring more.',
+        'Point at a room you dug and pull trigger — add teeth (trap) or a guardian (monster). Mana pays for everything; parties refund it.',
     };
   }
   if (!state.dungeonDiscovered) {
@@ -448,14 +438,14 @@ export function contextualRoomMenu(
   if (defend && room.traps < 3) {
     items.push({
       id: 'place_trap',
-      label: `Add trap (${opts.trapCostText})`,
-      detail: 'Hurts adventurers who enter this room.',
+      label: `Grow teeth — trap (${opts.trapCostText})`,
+      detail: 'Teeth: hurts adventurers who enter this organ.',
     });
   }
   if (defend) {
     items.push({
       id: 'spawn_monster',
-      label: `Spawn ${opts.monsterLabel} (${opts.monsterCostText})`,
+      label: `Grow guardian — ${opts.monsterLabel} (${opts.monsterCostText})`,
       detail:
         monstersHere > 0
           ? `${monstersHere} monster(s) guard here already. Flick stick ↑↓ / Q·E for another species.`
@@ -488,7 +478,7 @@ export function contextualRoomMenu(
   }
   items.push({
     id: 'change_purpose',
-    label: 'Change room purpose',
+    label: 'Change organ purpose',
     detail: `Now: ${purpose.plainName} — ${purpose.effect} Flick stick ↑↓ / Q·E to choose, then trigger again.`,
   });
   items.push({
@@ -496,7 +486,8 @@ export function contextualRoomMenu(
     label: `Inspect ${purpose.plainName}`,
     detail: purpose.effect,
   });
-  return items;
+  // Rooms are organs: three plain choices max, obvious first.
+  return items.slice(0, 3);
 }
 
 /* ------------------------------------------------------------------ */
@@ -536,13 +527,13 @@ export function arrivalWarning(state: GameState): string | null {
 
 /**
  * Turn an engine refusal into one plain sentence + remedy. Already
- * clear messages pass through (with Dread naming applied).
+ * clear messages pass through (with mana naming applied).
  */
 export function explainRefusal(message: string, state?: GameState): string {
   const plain = plainText(message);
   const lower = plain.toLowerCase();
   if (lower.includes('not enough') || lower.includes('cannot afford') || lower.includes('needs')) {
-    return `${plain} Mana and Dread refill over time; parties, tolls, and absorbing loot refill them faster.`;
+    return `${plain} Mana refills over time; feeding, tolls, and absorbing loot refill it faster.`;
   }
   if (lower.includes('locked') || lower.includes('sealed') || lower.includes('editable')) {
     return `${plain} Rooms free up when adventurers leave or go deeper than them — edit a deeper room meanwhile.`;

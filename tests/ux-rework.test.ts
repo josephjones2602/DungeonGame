@@ -76,17 +76,17 @@ describe('objective chain + plain resources', () => {
     expect(objective.id).toBe('dig_first');
     expect(objective.detail).toMatch(/Mana pays for digging/);
     expect(emissionMeter(state).label).toMatch(/Undiscovered 0\/67/);
-    expect(costText(10, 3)).toBe('10 mana · 3 Dread');
-    expect(plainText('costs 8 mana / 3 DP')).toBe('costs 8 mana / 3 Dread');
+    expect(costText(10, 3)).toBe('13 mana');
+    expect(plainText('costs 8 mana / 3 DP')).toBe('costs 8 mana / 3 mana');
   });
 
   it('unaffordable explains need + refill time; refusals carry remedies', () => {
     const state = freshEngine().getState();
     const text = affordabilityText(state, 100, 50);
     expect(text).toMatch(/need \d+ more mana \(~\d+s/);
-    expect(text).toMatch(/Dread/);
+    expect(text).not.toMatch(/Dread/);
     expect(explainRefusal('Not enough resources: a trap costs 8 mana / 3 DP.', state)).toMatch(
-      /Dread refill/,
+      /Mana refills/,
     );
     expect(explainRefusal('Room is locked: adventurers near.', state)).toMatch(/deeper room/);
   });

@@ -1,7 +1,10 @@
 # Focus audit — what is not the game (yet)
 
-Core loop: **build dungeon → mana emission draws parties → defend/adapt
-→ grow deeper**. Everything below is ranked against that loop. Nothing
+Core loop (ground-up reimagining, 2027-01-01, see DESIGN.md):
+**Dig → Glow → Feed/Spare → Grow deeper → Village/guild react**.
+One resource (mana; Dread merged, save v4), rooms as organs with
+three choices max, prestige as organ growth, personality traits
+(cruel/merciful/greedy/strange) over resonance/affinities. Everything below is ranked against that loop. Nothing
 here is deleted; Joseph decides cuts. Written after the Quest playtest
 that found VR editing undiscoverable, rooms apparently sealed, giant
 key placards, and locomotion fighting the player.

@@ -71,7 +71,7 @@ describe('pacing wiring', () => {
     const state = engine.getState();
     expect(state.pacing.guidanceFired).toContain('economy_grant');
     expect(state.mana).toBeGreaterThanOrEqual(8);
-    expect(state.dp).toBeGreaterThanOrEqual(3);
+    expect(state.dp).toBe(0);
   });
 });
 
@@ -149,7 +149,7 @@ describe('legal-dungeon wiring', () => {
     expect(engine.getState().guild.standing).toBe(engine.getState().reputation);
     const result = engine.guildAction('bribe', 50);
     if (result.ok) {
-      expect(engine.getState().dp).toBeLessThan(200);
+      expect(engine.getState().mana).toBeLessThan(1000);
       expect(engine.getState().reputation).toBeLessThan(before + 12);
     }
   });
@@ -239,8 +239,8 @@ describe('endings + legacy wiring', () => {
     engine.reset(63, { trait, scars: { ceiling_gaze: 40 } });
     const state = engine.getState();
     expect(state.legacy?.id).toBe('heart_of_the_deep');
-    expect(state.mana).toBe(12 + trait.startingManaBonus);
-    expect(state.dp).toBe(trait.startingDpBonus);
+    expect(state.mana).toBe(12 + trait.startingManaBonus + trait.startingDpBonus);
+    expect(state.dp).toBe(0);
     const vector = state.resonance.vectors.ceiling_gaze;
     if (vector) expect(vector.scar).toBeGreaterThanOrEqual(40);
   });
