@@ -19,6 +19,22 @@ explained at the moment, refusals carry remedies, plain mode menu
 terrain seeded by room kinds/traps, resonance near-unlock callbacks.
 Needs Joseph's headset verdict before calling it intuitive.
 
+## Top-three player-experience pass (2026-12-31, Joseph: "Do the top three")
+
+1. **Test-report button** — wheel/F9/overlay copies a session log
+   (inputs, refusals, FPS, JS errors, state, build id) for Boblin;
+   clipboard-denied fallback shows the text. Local-only until copied.
+2. **Juice & confirmation** — dig thud/rumble/dust, trap kill-zone
+   footprint tint, monster emergence, directional party-entry horn +
+   ⚔ arch indicator, refusal double-buzz, objective chime; pooled
+   particles, reduced-flashing respected.
+3. **Undo & cheap experimentation** — undo last dig (wheel/Ctrl+Z)
+   with full refund while empty/unvisited, discovery clawback, no
+   gate/level farming; free reshape + trap removal until first party.
+
+Needs Joseph's headset verdict: haptic strength, indicator visibility,
+wheel reach for Undo/Report, clipboard behaviour in Quest browser.
+
 ## Fix first (core loop / VR-first)
 
 1. **First five minutes in VR.** This was broken, not merely unfocused:

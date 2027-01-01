@@ -61,6 +61,7 @@ import { DungeonAudio } from './scene/audio.js';
 import { DungeonScene } from './scene/dungeonScene.js';
 import { InWorldControls } from './scene/inWorldControls.js';
 import { Session } from './scene/session.js';
+import { captureWindowErrors, SessionLog } from './scene/sessionLog.js';
 import { mountMinimalOverlay } from './ui/minimalOverlay.js';
 import { ModeOverlay } from './ui/modeOverlay.js';
 
@@ -192,7 +193,15 @@ World.create(sceneContainer, projectOptions).then((world) => {
     scene.showToast('A bare chamber, a tunnel, a seed of mana. Begin again.');
     saveNow(false);
   };
+  // Session test-report log: local only until Joseph copies it.
+  const sessionLog = new SessionLog();
+  sessionLog.info('session start');
+  captureWindowErrors(sessionLog, window);
+  const reportFallbackRef: { show?: (text: string) => void } = {};
   const controls = new InWorldControls(world, engine, {
+    sessionLog,
+    onReportFallback: (text) => reportFallbackRef.show?.(text),
+    onObjectiveComplete: () => scene.burstObjective(),
     audio,
     settings,
     onToast: (message) => scene.showToast(message),
@@ -335,6 +344,9 @@ World.create(sceneContainer, projectOptions).then((world) => {
   if (hudRoot) {
     mountMinimalOverlay(hudRoot, engine, {
       onEnterXR: enterXR,
+      onUndoDig: () => controls.undoDig(),
+      onTestReport: () => controls.copyTestReport(),
+      reportFallbackRef,
       hasSave: saveResult.ok,
       saveSummary: saveResult.ok ? saveSummary(saveResult.envelope) : undefined,
       initialMuted: settings.muted,

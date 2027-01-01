@@ -270,6 +270,7 @@ import type {
   MonsterSpecies,
   Room,
   Storylet,
+  UndoInfo,
 } from './types';
 import {
   AFFINITIES,
@@ -467,6 +468,37 @@ const FALLBACK_STORYLET: Storylet = {
 
 const SUBSTEP_SECONDS = 0.1;
 
+/** Bookkeeping for undoLastDig (not authoritative state, not saved). */
+interface DiscoveryDelta {
+  mana: number;
+  dp: number;
+  threat: number;
+  inventory: Array<{ id: string; count: number }>;
+  blueprints: string[];
+  affinities: Partial<Record<AffinityKey, number>>;
+  discoveredElements: string[];
+  memoryTags: string[];
+  discoveries: number;
+  terrainKeys: string[];
+  rivalMonsterIds: string[];
+}
+
+interface LastDigRecord {
+  roomId: string;
+  manaCost: number;
+  dpCost: number;
+  manaSpentBefore: number;
+  levelBefore: number;
+  discoveredBefore: boolean;
+  affinity: AffinityKey;
+  affinityBefore: number;
+  discoveredElementsBefore: string[];
+  statsBuiltBefore: number;
+  coreRoomIdBefore: string;
+  /** Filled when excavation completes; clawed back on undo. */
+  discoveryDelta: DiscoveryDelta | null;
+}
+
 export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const characters = options.characters ?? CHARACTERS;
   const storylets = options.storylets ?? STORYLETS;
@@ -563,6 +595,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
   const manipulateCooldownUntil = new Map<string, number>();
   // Floor-boss reform timers (monsterId -> sim time), not in state.
   const bossRespawnAt = new Map<string, number>();
+  // Most recent dig, for undoLastDig. Session-only: loading a save
+  // clears it, so undo never reaches across sessions.
+  let lastDig: LastDigRecord | null = null;
   // Integration bookkeeping (not authoritative state).
   let festivalPostponements = 0;
   let bossAbilityCooldownUntil = 0;
@@ -2296,6 +2331,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
    * Emits room_locked / room_unlocked on transitions.
    */
   function refreshRoomLocks(): void {
+    // Standing in a room marks it visited forever (dig-undo guard).
+    for (const intruder of aliveIntruders()) {
+      const room = roomById(intruder.roomId);
+      if (room) room.visited = true;
+    }
     // One BFS for the whole refresh; per-room depth queries made this
     // quadratic in room count and it runs on every notify/getState.
     const depths = roomDepths();
@@ -2325,6 +2365,234 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         delete room.lockReason;
       }
     }
+  }
+
+  /* --------------------- undo + cheap experimentation --------------------- */
+
+  /**
+   * Cheap-experimentation window: until the first party arrives,
+   * repurposing rooms and removing traps are free, so early layout
+   * mistakes cost nothing. Once adventurers have seen the dungeon,
+   * reshaping costs as usual.
+   */
+  function experimentationFree(): boolean {
+    return !state.pacing.firstPartyArrived && state.killCount === 0;
+  }
+
+  interface DiscoverySnapshot {
+    mana: number;
+    dp: number;
+    threat: number;
+    inventory: Map<string, number>;
+    blueprints: string[];
+    affinities: Record<AffinityKey, number>;
+    discoveredElements: string[];
+    memoryTags: string[];
+    discoveries: number;
+    terrainKeys: Set<string>;
+    monsterIds: Set<string>;
+  }
+
+  function snapshotForDiscovery(): DiscoverySnapshot {
+    return {
+      mana: state.mana,
+      dp: state.dp,
+      threat: state.threat,
+      inventory: new Map(state.inventory.map((i) => [i.id, i.count])),
+      blueprints: [...state.blueprints],
+      affinities: { ...state.affinities },
+      discoveredElements: [...state.discoveredElements],
+      memoryTags: [...state.memoryTags],
+      discoveries: state.stats.discoveries,
+      terrainKeys: new Set(state.terrain.cells.map((c) => `${c.floor},${c.x},${c.z}`)),
+      monsterIds: new Set(state.monsters.map((m) => m.id)),
+    };
+  }
+
+  function discoveryDeltaSince(before: DiscoverySnapshot): DiscoveryDelta {
+    const inventory: Array<{ id: string; count: number }> = [];
+    for (const item of state.inventory) {
+      const gained = item.count - (before.inventory.get(item.id) ?? 0);
+      if (gained > 0) inventory.push({ id: item.id, count: gained });
+    }
+    const affinities: Partial<Record<AffinityKey, number>> = {};
+    for (const key of Object.keys(state.affinities) as AffinityKey[]) {
+      const gained = state.affinities[key] - before.affinities[key];
+      if (gained !== 0) affinities[key] = gained;
+    }
+    return {
+      mana: state.mana - before.mana,
+      dp: state.dp - before.dp,
+      threat: state.threat - before.threat,
+      inventory,
+      blueprints: state.blueprints.filter((b) => !before.blueprints.includes(b)),
+      affinities,
+      discoveredElements: state.discoveredElements.filter(
+        (e) => !before.discoveredElements.includes(e),
+      ),
+      memoryTags: state.memoryTags.filter((t) => !before.memoryTags.includes(t)),
+      discoveries: state.stats.discoveries - before.discoveries,
+      terrainKeys: state.terrain.cells
+        .map((c) => `${c.floor},${c.x},${c.z}`)
+        .filter((k) => !before.terrainKeys.has(k)),
+      rivalMonsterIds: state.monsters.filter((m) => !before.monsterIds.has(m.id)).map((m) => m.id),
+    };
+  }
+
+  /** Why undo is unavailable right now, or null when it is available. */
+  function undoBlockReason(): string | null {
+    if (state.gameOver) return 'The game is over — undo cannot unshatter the Core.';
+    if (!lastDig) return 'Nothing to undo — dig a room first, then undo it while it is empty.';
+    const room = roomById(lastDig.roomId);
+    if (!room) return 'That room is already gone.';
+    if (room.visited) {
+      return `${room.name} has been visited by adventurers — what they have seen cannot be undug.`;
+    }
+    if (aliveIntruders().some((i) => i.roomId === room.id)) {
+      return `Adventurers are standing in ${room.name} — it cannot be undug under them.`;
+    }
+    if (state.monsters.some((m) => m.alive && (m.roomId === room.id || m.homeRoomId === room.id))) {
+      return `A monster lives in ${room.name} — move or lose it before undoing the dig.`;
+    }
+    if (room.traps > 0) return `${room.name} holds traps — remove them before undoing the dig.`;
+    if (state.droppedItems.some((d) => d.roomId === room.id && !d.collected)) {
+      return `Something lies dropped in ${room.name} — collect it before undoing the dig.`;
+    }
+    if (room.isBossRoom || room.stairToFloor !== undefined) {
+      return `${room.name} guards a stair — boss rooms cannot be undug.`;
+    }
+    if (room.contested) {
+      return `${room.name} is contested by the rival dungeon — claim it first.`;
+    }
+    // Discovery/level crossings are one-way: undoing them would let
+    // players farm the gate. The dig that crossed stays dug.
+    if (!lastDig.discoveredBefore && state.dungeonDiscovered) {
+      return 'That dig got the dungeon discovered — the surface knows the hill now, and cannot unknow it.';
+    }
+    if (state.dungeonLevel > lastDig.levelBefore) {
+      return `That dig deepened the dungeon to level ${state.dungeonLevel} — levels do not roll back.`;
+    }
+    // Removing the room must not strand other rooms (dug onward from
+    // it, or the Core beyond it).
+    const reachable = new Set<string>([ENTRANCE_ROOM_ID]);
+    const queue = [ENTRANCE_ROOM_ID];
+    while (queue.length > 0) {
+      const current = roomById(queue.shift()!);
+      if (!current) continue;
+      for (const next of adjacentReadyRooms(current)) {
+        if (next.id === room.id || reachable.has(next.id)) continue;
+        reachable.add(next.id);
+        queue.push(next.id);
+      }
+    }
+    const stranded = state.rooms.filter(
+      (r) =>
+        r.id !== room.id && r.kind !== 'tutorial' && r.status === 'ready' && !reachable.has(r.id),
+    );
+    if (stranded.length > 0) {
+      return `${room.name} now connects onward to ${stranded[0].name} — undo the deeper dig first.`;
+    }
+    // Discovery loot must still be here to claw back.
+    const delta = lastDig.discoveryDelta;
+    if (delta) {
+      for (const gained of delta.inventory) {
+        const held = state.inventory.find((i) => i.id === gained.id)?.count ?? 0;
+        if (held < gained.count) {
+          return `The discovery loot from ${room.name} is already spent or absorbed — the dig stands.`;
+        }
+      }
+    }
+    return null;
+  }
+
+  function undoInfoInternal(): UndoInfo {
+    const room = lastDig ? roomById(lastDig.roomId) : undefined;
+    const reason = undoBlockReason();
+    return {
+      available: reason === null,
+      reason:
+        reason ??
+        `Undo the dig of ${room?.name ?? 'the last room'} — full refund, rock closes over it.`,
+      roomId: room?.id,
+      roomName: room?.name,
+      manaRefund: lastDig?.manaCost ?? 0,
+      dpRefund: lastDig?.dpCost ?? 0,
+    };
+  }
+
+  function undoLastDigInternal(): ActionResult {
+    const reason = undoBlockReason();
+    if (reason || !lastDig) return fail(reason ?? 'Nothing to undo.');
+    const record = lastDig;
+    const room = roomById(record.roomId)!;
+    const roomName = room.name;
+    // Claw back excavation discovery gains first (anti-farming).
+    const delta = record.discoveryDelta;
+    if (delta) {
+      state.mana -= delta.mana;
+      state.dp -= delta.dp;
+      state.threat = clamp(state.threat - delta.threat, 0, 100);
+      for (const gained of delta.inventory) {
+        const item = state.inventory.find((i) => i.id === gained.id);
+        if (item) item.count -= gained.count;
+      }
+      state.inventory = state.inventory.filter((i) => i.count > 0);
+      state.blueprints = state.blueprints.filter((b) => !delta.blueprints.includes(b));
+      for (const [key, gained] of Object.entries(delta.affinities)) {
+        state.affinities[key as AffinityKey] -= gained ?? 0;
+      }
+      state.discoveredElements = state.discoveredElements.filter(
+        (e) => !delta.discoveredElements.includes(e),
+      );
+      state.memoryTags = state.memoryTags.filter((t) => !delta.memoryTags.includes(t));
+      state.stats.discoveries -= delta.discoveries;
+      const terrainKeys = new Set(delta.terrainKeys);
+      state.terrain.cells = state.terrain.cells.filter(
+        (c) => !terrainKeys.has(`${c.floor},${c.x},${c.z}`),
+      );
+      state.monsters = state.monsters.filter((m) => !delta.rivalMonsterIds.includes(m.id));
+    }
+    // Roll back build-time gains and mana-spent accounting.
+    state.affinities[record.affinity] = Math.min(
+      state.affinities[record.affinity],
+      record.affinityBefore,
+    );
+    state.discoveredElements = state.discoveredElements.filter((e) =>
+      record.discoveredElementsBefore.includes(e),
+    );
+    state.stats.built = record.statsBuiltBefore;
+    state.stats.elementsDiscovered = state.discoveredElements.length;
+    state.manaSpentTotal = record.manaSpentBefore;
+    state.dungeonLevel = dungeonLevelForManaSpent(state.manaSpentTotal);
+    state.mana += record.manaCost;
+    state.dp += record.dpCost;
+    state.rooms = state.rooms.filter((r) => r.id !== room.id);
+    state.terrain.cells = state.terrain.cells.filter((c) => c.roomId !== room.id);
+    lastDig = null;
+    // Core reseats in the farthest remaining room (usually back where
+    // it was before the undone dig).
+    if (state.coreRoomId === room.id) {
+      state.coreRoomId = record.coreRoomIdBefore;
+      const restored = roomById(record.coreRoomIdBefore);
+      if (restored && restored.kind !== 'stairwell') {
+        restored.baseName = restored.name === 'Core Chamber' ? restored.baseName : restored.name;
+        restored.kind = 'core_chamber';
+        restored.name = 'Core Chamber';
+        if (!restored.tags.includes('core')) restored.tags.push('core');
+        if (!restored.tags.includes('crystal')) restored.tags.push('crystal');
+      }
+    }
+    relocateCore();
+    const message =
+      `Undug: ${roomName} closes back into rock. ` +
+      `+${record.manaCost} mana / +${record.dpCost} Dread refunded.`;
+    log(state, message, 'build');
+    pushEvent('dig_undone', message, state.coreRoomId, {
+      manaRefund: record.manaCost,
+      dpRefund: record.dpCost,
+    });
+    notify();
+    return ok(message);
   }
 
   /**
@@ -4655,8 +4923,13 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         room.buildRemaining = 0;
         room.status = 'ready';
         room.builtOrder = ++buildOrderCounter;
+        const discoverySnapshot =
+          lastDig && lastDig.roomId === room.id ? snapshotForDiscovery() : null;
         applyDiscovery(room);
         const terrainNote = seedRoomKindTerrain(room);
+        if (discoverySnapshot && lastDig && lastDig.roomId === room.id) {
+          lastDig.discoveryDelta = discoveryDeltaSince(discoverySnapshot);
+        }
         if (terrainNote) log(state, terrainNote, 'build');
         relocateCore();
       }
@@ -5385,6 +5658,15 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           dpCost,
         };
       }
+      const undoBefore = {
+        manaSpentBefore: state.manaSpentTotal,
+        levelBefore: state.dungeonLevel,
+        discoveredBefore: state.dungeonDiscovered,
+        affinityBefore: state.affinities[option.affinity],
+        discoveredElementsBefore: [...state.discoveredElements],
+        statsBuiltBefore: state.stats.built,
+        coreRoomIdBefore: state.coreRoomId,
+      };
       spendMana(manaCost);
       state.dp -= dpCost;
       const sameKind = state.rooms.filter((r) => r.kind === option.kind).length;
@@ -5416,6 +5698,14 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
         contested: false,
       };
       state.rooms.push(room);
+      lastDig = {
+        roomId: room.id,
+        manaCost,
+        dpCost,
+        affinity: option.affinity,
+        discoveryDelta: null,
+        ...undoBefore,
+      };
       state.stats.built += 1;
       // Diminishing affinity for duplicate room kinds, so spamming one
       // room type cannot rush a dominance ending. Bigger footprints
@@ -5449,6 +5739,18 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
 
     digHint(x, z, floor = 0) {
       return hintForCell(state.seed, x, z, currentDelvingBias(), floor);
+    },
+
+    undoLastDig() {
+      return undoLastDigInternal();
+    },
+
+    undoInfo() {
+      return undoInfoInternal();
+    },
+
+    experimentationFree() {
+      return experimentationFree();
     },
 
     candidateCells(floor) {
@@ -5549,6 +5851,19 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (error || !room) return fail(error ?? 'No such room.');
       if (room.traps <= 0) return fail(`${room.name} has no traps to remove.`);
       room.traps -= 1;
+      if (experimentationFree()) {
+        const manaRefund = levelScaledManaCost(TRAP_MANA_COST, state.dungeonLevel);
+        const dpRefund = levelScaledDpCost(TRAP_DP_COST, state.dungeonLevel);
+        state.mana += manaRefund;
+        state.dp += dpRefund;
+        const message =
+          `Trap removed from ${room.name}; full refund +${manaRefund} mana / +${dpRefund} Dread ` +
+          '(free experimentation until the first party).';
+        log(state, message, 'build');
+        pushEvent('trap_removed', message, room.id);
+        notify();
+        return ok(message);
+      }
       state.mana += TRAP_REMOVE_REFUND;
       const message = `Trap removed from ${room.name}; +${TRAP_REMOVE_REFUND} mana salvaged.`;
       log(state, message, 'build');
@@ -5576,8 +5891,11 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       if (option.kind === room.kind) return fail(`${room.name} already is a ${option.name}.`);
       const gate = buildGateError(option);
       if (gate) return fail(gate);
-      const manaCost = levelScaledManaCost(Math.ceil(option.manaCost / 2), state.dungeonLevel);
-      const dpCost = levelScaledDpCost(Math.ceil(option.dpCost / 2), state.dungeonLevel);
+      const free = experimentationFree();
+      const manaCost = free
+        ? 0
+        : levelScaledManaCost(Math.ceil(option.manaCost / 2), state.dungeonLevel);
+      const dpCost = free ? 0 : levelScaledDpCost(Math.ceil(option.dpCost / 2), state.dungeonLevel);
       if (state.mana < manaCost || state.dp < dpCost) {
         return fail(
           `Not enough resources: repurposing into ${option.name} costs ${manaCost} mana / ${dpCost} Dread.`,
@@ -5600,7 +5918,9 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       feedAvatarRoom(room, 6);
       const terrainNote = seedRoomKindTerrain(room);
       const message =
-        `${oldName} is repurposed into ${room.name}.` + (terrainNote ? ` ${terrainNote}` : '');
+        `${oldName} is repurposed into ${room.name}.` +
+        (free ? ' Free while no party has come — experiment away.' : '') +
+        (terrainNote ? ` ${terrainNote}` : '');
       log(state, message, 'build');
       pushEvent('room_repurposed', message, room.id);
       notify();
@@ -6557,6 +6877,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     },
 
     loadState(loaded) {
+      lastDig = null;
       state = clone(loaded);
       ensureIntegrationSlices();
       // Reseed deterministically from the save: same seed + sim time
@@ -7496,6 +7817,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
           fresh.monsters.find((m) => m.homeRoomId === fresh.bossGate.bossRoomId)?.name ?? null;
       }
       state = fresh;
+      lastDig = null;
       rng = createRng(state.seed + Math.floor(state.time));
       stepCount = 0;
       accumulatorUs = 0;
@@ -7559,6 +7881,7 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
       const carriedTitles = clone(state.titles);
       const carriedMeta = clone(state.adventurerMeta);
       state = initialState(seed ?? 1337);
+      lastDig = null;
       state.titles = carriedTitles;
       state.adventurerMeta = carriedMeta;
       rng = createRng(seed ?? 1337);

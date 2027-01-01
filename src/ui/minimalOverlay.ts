@@ -41,6 +41,12 @@ export interface MinimalOverlayOptions {
   onNewGamePlus?: () => void;
   /** Voice button delegates to session push-to-talk (one recognizer). */
   onVoiceToggle?: () => void;
+  /** Undo last dig (Ctrl+Z). */
+  onUndoDig?: () => void;
+  /** Copy session test report (F9). */
+  onTestReport?: () => void;
+  /** Overlay registers its manual-copy report panel here. */
+  reportFallbackRef?: { show?: (text: string) => void };
 }
 
 const STYLE = `
@@ -149,6 +155,24 @@ export function mountMinimalOverlay(
     muted = !muted;
     mute.textContent = muted ? 'Unmute' : 'Mute';
     options.onCue?.(muted ? 'mute' : 'unmute');
+  });
+
+  const undoDig = button(
+    '↩ Undo dig',
+    'Undo the last dig with a full refund while it is empty and unvisited (Ctrl+Z)',
+  );
+  undoDig.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onUndoDig?.();
+  });
+
+  const testReport = button(
+    '📋 Test report',
+    'Copy a session log (inputs, refusals, FPS, errors, state) to paste to Boblin (F9)',
+  );
+  testReport.addEventListener('click', () => {
+    options.onCue?.('ui');
+    options.onTestReport?.();
   });
 
   const pause = button('Pause', 'Pause / resume the continual simulation (Space)');
@@ -263,6 +287,8 @@ export function mountMinimalOverlay(
     say,
     voice,
     mute,
+    undoDig,
+    testReport,
     pause,
     save,
     exportSave,
@@ -277,6 +303,37 @@ export function mountMinimalOverlay(
     keys,
   );
   root.appendChild(bar);
+
+  // Manual-copy fallback when the clipboard API is denied (VR browser).
+  const reportPanel = document.createElement('div');
+  reportPanel.style.cssText =
+    'position:fixed;left:50%;transform:translateX(-50%);bottom:74px;z-index:40;display:none;' +
+    'width:min(96vw,720px);background:rgba(8,20,18,.97);border:1px solid #ffd94d;' +
+    'border-radius:10px;padding:10px;font:12px system-ui;color:#ffe9b0;';
+  const reportTitle = document.createElement('div');
+  reportTitle.textContent =
+    'Test report — clipboard was denied here, so copy this text and paste it to Boblin:';
+  const reportArea = document.createElement('textarea');
+  reportArea.readOnly = true;
+  reportArea.rows = 12;
+  reportArea.setAttribute('aria-label', 'Test report text');
+  reportArea.style.cssText =
+    'width:100%;box-sizing:border-box;margin:6px 0;background:#0b0814;color:#e8f2ec;' +
+    'font:11px monospace;border:1px solid #2c4a44;border-radius:6px;';
+  const reportClose = button('Close report', 'Hide the test report panel');
+  reportClose.addEventListener('click', () => {
+    reportPanel.style.display = 'none';
+  });
+  reportPanel.append(reportTitle, reportArea, reportClose);
+  root.appendChild(reportPanel);
+  if (options.reportFallbackRef) {
+    options.reportFallbackRef.show = (text: string) => {
+      reportArea.value = text;
+      reportPanel.style.display = 'block';
+      reportArea.focus();
+      reportArea.select();
+    };
+  }
 
   const syncLabels = (): void => {
     const state = engine.getState();
@@ -296,6 +353,7 @@ export function mountMinimalOverlay(
     unsubscribe();
     fallbackVoice?.abort();
     bar.remove();
+    reportPanel.remove();
     style.remove();
   };
 }

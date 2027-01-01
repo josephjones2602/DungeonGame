@@ -173,6 +173,18 @@ export interface Room {
   trapArmed?: boolean;
   /** Sim time at which this room's discovery may be harvested again. */
   harvestReadyAt?: number;
+  /** An adventurer/guest has stood in this room (blocks dig undo). */
+  visited?: boolean;
+}
+
+/** Whether the most recent dig can be undone, and what it refunds. */
+export interface UndoInfo {
+  available: boolean;
+  reason: string;
+  roomId?: string;
+  roomName?: string;
+  manaRefund: number;
+  dpRefund: number;
 }
 
 export type MonsterSpecies =
@@ -937,6 +949,19 @@ export interface GameEngine {
     dpCost?: number;
   };
   digHint(x: number, z: number, floor?: number): DigHint;
+  /**
+   * Undo the most recent dig with a full refund, while the room is
+   * still empty and unvisited. Discovery gains are clawed back and
+   * mana-spent accounting rolls back, so undo cannot farm the
+   * 67-mana gate, levels, loot, or affinities. Refuses with a plain
+   * reason once the room is visited/occupied/connected onward, or
+   * the dig crossed discovery/a level threshold.
+   */
+  undoLastDig(): ActionResult;
+  /** Preview undo availability for menus/buttons. */
+  undoInfo(): UndoInfo;
+  /** True during the cheap-experimentation window (before first party). */
+  experimentationFree(): boolean;
   /**
    * Empty cells adjacent to ready rooms, each with its dig hint and
    * floor. With no floor argument, cells on every unlocked floor.

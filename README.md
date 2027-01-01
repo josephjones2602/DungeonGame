@@ -79,6 +79,29 @@ desktop fov.
 3. Point at a room = its menu: add trap, spawn monster, change purpose.
 4. Dread pays for traps/monsters; parties, tolls, and time refill it.
 5. Follow the ◎ objective — it always says the next step.
+
+**Undo & cheap experimentation:** misclicked a dig? **Undo dig** (VR
+wheel "WHAT NOW?" page, desktop **Ctrl+Z** or the overlay button)
+refunds the last dig in full while the room is still empty and
+unvisited — discovery loot is clawed back, so it cannot farm the
+67-mana gate, levels, or affinities, and the dig that crosses
+discovery or a level cannot be undone. Until the first party arrives,
+changing a room's purpose and removing traps are **free**, so early
+layout mistakes cost nothing.
+
+**Test report:** after a headset session, **Copy test report** (VR
+wheel, desktop **F9** or the overlay button) copies a session log —
+inputs, refusals with reasons, FPS, JS errors, game state, build id —
+to paste to Boblin. It stays on the device until you copy it; if the
+VR browser denies the clipboard, the text is shown for manual copying
+(in-world panel + desktop bar).
+
+**Feel:** digging thuds and rumbles with a dust burst, trap placement
+tints the room's whole footprint red (that footprint is the kill zone)
+and clicks metallic, monsters emerge in green motes, a party entering
+sounds a directional horn at the entrance with a ⚔ chevron over the
+arch, refusals double-buzz, and objective completion chimes. Reduced
+flashing calms all of it.
 6. Spend 67 mana total and the surface discovers you; parties of 3–5 come.
 7. Louder mana glow = parties come sooner. Defend the path to your Core.
 8. Fleeing party? Point + trigger spares them (+reputation).

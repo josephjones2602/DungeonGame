@@ -25,7 +25,13 @@ export type AudioCue =
   | 'shockwave'
   | 'spore'
   | 'horn'
-  | 'rumble';
+  | 'rumble'
+  | 'dig'
+  | 'refuse'
+  | 'objective'
+  | 'party'
+  | 'trap'
+  | 'undo';
 
 interface ToneSpec {
   type: OscillatorType;
@@ -183,6 +189,63 @@ const CUES: Record<AudioCue, { tones: ToneSpec[]; noise: NoiseSpec[] }> = {
     ],
     noise: [
       { start: 0, dur: 0.85, gain: 0.025, filterFreq: 4200, filterType: 'bandpass', sweepTo: 6800 },
+    ],
+  },
+  // Digging: pick thud + crumbling rock, felt in the floor.
+  dig: {
+    tones: [
+      { type: 'sine', from: 96, to: 42, start: 0, dur: 0.6, gain: 0.55 },
+      { type: 'triangle', from: 180, to: 90, start: 0.05, dur: 0.35, gain: 0.16 },
+    ],
+    noise: [
+      { start: 0, dur: 0.55, gain: 0.2, filterFreq: 520, filterType: 'lowpass', sweepTo: 120 },
+      { start: 0.14, dur: 0.4, gain: 0.07, filterFreq: 2400, filterType: 'bandpass', sweepTo: 900 },
+    ],
+  },
+  // Refusal: flat double-buzz, unmistakably not success.
+  refuse: {
+    tones: [
+      { type: 'square', from: 138, to: 130, start: 0, dur: 0.11, gain: 0.14 },
+      { type: 'square', from: 138, to: 122, start: 0.15, dur: 0.14, gain: 0.14 },
+    ],
+    noise: [],
+  },
+  // Objective complete: small rising chime, a kept promise.
+  objective: {
+    tones: [
+      { type: 'triangle', from: 659, start: 0, dur: 0.16, gain: 0.13 },
+      { type: 'triangle', from: 880, start: 0.11, dur: 0.2, gain: 0.13 },
+      { type: 'sine', from: 1319, start: 0.22, dur: 0.34, gain: 0.09 },
+    ],
+    noise: [],
+  },
+  // Party entry: boots + low warning horn from the entrance.
+  party: {
+    tones: [
+      { type: 'sawtooth', from: 147, to: 147, start: 0, dur: 0.9, gain: 0.11 },
+      { type: 'triangle', from: 220, to: 208, start: 0.08, dur: 0.8, gain: 0.08 },
+    ],
+    noise: [
+      { start: 0, dur: 0.5, gain: 0.06, filterFreq: 900, filterType: 'bandpass', sweepTo: 500 },
+    ],
+  },
+  // Trap set: metallic click-clack of arming teeth.
+  trap: {
+    tones: [
+      { type: 'square', from: 1240, to: 900, start: 0, dur: 0.06, gain: 0.09 },
+      { type: 'square', from: 1560, to: 1100, start: 0.09, dur: 0.08, gain: 0.09 },
+      { type: 'triangle', from: 392, start: 0.16, dur: 0.18, gain: 0.08 },
+    ],
+    noise: [{ start: 0, dur: 0.16, gain: 0.05, filterFreq: 3600, filterType: 'highpass' }],
+  },
+  // Undo: rock settling back, reverse rumble.
+  undo: {
+    tones: [
+      { type: 'sine', from: 64, to: 110, start: 0, dur: 0.45, gain: 0.3 },
+      { type: 'triangle', from: 262, to: 196, start: 0.1, dur: 0.3, gain: 0.08 },
+    ],
+    noise: [
+      { start: 0, dur: 0.45, gain: 0.1, filterFreq: 300, filterType: 'lowpass', sweepTo: 700 },
     ],
   },
 };

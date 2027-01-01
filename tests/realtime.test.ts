@@ -172,7 +172,8 @@ describe('room edit-lock', () => {
     expect(engine.getState().rooms.find((r) => r.id === TUNNEL_ROOM_ID)!.traps).toBe(1);
     const manaBeforeRemove = engine.getState().mana;
     expect(engine.removeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
-    expect(engine.getState().mana).toBe(manaBeforeRemove + 2);
+    // Free experimentation before the first party: full trap refund.
+    expect(engine.getState().mana).toBe(manaBeforeRemove + 8);
     expect(engine.placeTrap(TUNNEL_ROOM_ID).ok).toBe(true);
     const combo = engine.combine(['explosive_spore', 'gold_coin_pile'], TUNNEL_ROOM_ID);
     expect(combo.ok).toBe(true);
@@ -198,7 +199,7 @@ describe('room edit-lock', () => {
     }
   });
 
-  it('repurpose changes kind, name, and tags at half cost', () => {
+  it('repurpose changes kind, name, and tags (free before first party)', () => {
     const engine = fixtureEngine();
     const result = engine.repurposeRoom(TUNNEL_ROOM_ID, 'build_torchlit_hall');
     expect(result.ok).toBe(true);
@@ -206,8 +207,9 @@ describe('room edit-lock', () => {
     expect(room.kind).toBe('torchlit_hall');
     expect(room.name).toBe('Torchlit Hall');
     expect(room.tags).toContain('flame');
-    expect(engine.getState().mana).toBe(60 - 8); // ceil(15 / 2)
-    expect(engine.getState().dp).toBe(25 - 3); // ceil(5 / 2)
+    // Cheap-experimentation window: no party yet, reshape is free.
+    expect(engine.getState().mana).toBe(60);
+    expect(engine.getState().dp).toBe(25);
     expect(engine.repurposeRoom(TUNNEL_ROOM_ID, 'build_torchlit_hall').ok).toBe(false);
   });
 

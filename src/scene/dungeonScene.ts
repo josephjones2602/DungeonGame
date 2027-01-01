@@ -133,6 +133,7 @@ import {
 } from './creatures.js';
 import { GuestView } from './guestView.js';
 import { headObject } from './headPose.js';
+import { BurstPool, feedbackFor, indicatorOpacity } from './juice.js';
 import { emissionFactor } from './keymap.js';
 import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
 import { TUTORIAL_STATIONS } from './manipulation.js';
@@ -372,6 +373,15 @@ export class DungeonScene {
   private coreTrailPos: Float32Array | null = null;
   private coreTrailMat: PointsMaterial | null = null;
   private entranceFlashUntil = -1;
+  /* Juice: pooled burst particles + party-entry direction indicator. */
+  private readonly burstPool = new BurstPool();
+  private burstPoints: Points | null = null;
+  private burstPos: Float32Array | null = null;
+  private burstCol: Float32Array | null = null;
+  private partyIndicator: Group | null = null;
+  private partyIndicatorMat: MeshBasicMaterial | null = null;
+  private partyIndicatorLabel: TextSprite | null = null;
+  private partyIndicatorUntil = -1;
   private seenCoreRoom = false;
   private particles: Points | null = null;
   private particleMat: PointsMaterial | null = null;
@@ -506,6 +516,7 @@ export class DungeonScene {
 
     this.settings = normalizeSettings(settings ?? DEFAULT_SETTINGS);
     this.buildParticles();
+    this.buildJuice();
     this.buildCoreAssembly();
     this.buildEmissionVisuals();
     this.buildResonanceVisuals();
@@ -767,6 +778,41 @@ export class DungeonScene {
     const dt = Math.min(Math.max(delta, 0), 0.1);
     this.updateComfort(dt);
     const flashDamp = this.settings.reducedFlashing ? 0 : 1;
+
+    // Juice bursts: pooled sim -> preallocated Points buffers.
+    if (this.burstPoints && this.burstPos) {
+      this.burstPool.update(dt);
+      const particles = this.burstPool.particles;
+      for (let i = 0; i < particles.length; i++) {
+        this.burstPos[i * 3] = particles[i].x;
+        this.burstPos[i * 3 + 1] = particles[i].y;
+        this.burstPos[i * 3 + 2] = particles[i].z;
+      }
+      const geo = this.burstPoints.geometry;
+      (geo.getAttribute('position') as BufferAttribute).needsUpdate = true;
+      if (this.burstCol) {
+        (geo.getAttribute('color') as BufferAttribute).needsUpdate = true;
+      }
+      this.burstPoints.visible = this.burstPool.aliveCount() > 0;
+    }
+    // Party-entry indicator above the entrance arch.
+    if (this.partyIndicator && this.partyIndicatorMat) {
+      const opacity = indicatorOpacity(
+        time,
+        this.partyIndicatorUntil,
+        this.settings.reducedFlashing,
+      );
+      this.partyIndicator.visible = opacity > 0;
+      if (opacity > 0) {
+        const entrance = this.latestState?.rooms.find((r) => r.kind === 'entrance');
+        const ex = entrance ? entrance.x * CELL_SIZE : 0;
+        const ez = entrance ? entrance.z * CELL_SIZE : -2 * CELL_SIZE;
+        const bob = this.settings.reducedFlashing ? 0 : Math.sin(time * 3.2) * 0.18;
+        this.partyIndicator.position.set(ex, 5.6 + bob, ez);
+        this.partyIndicatorMat.opacity = opacity;
+        this.partyIndicatorLabel?.setOpacity(opacity);
+      }
+    }
 
     // Core migration: arc from the old room to the new back room over
     // ~2.2s with a fading mote trail. The player never moves with it.
@@ -1498,19 +1544,24 @@ export class DungeonScene {
     }
     if (next.rooms.length > prev.rooms.length) {
       const added = next.rooms[next.rooms.length - 1];
-      this.audio.playCue('build', {
+      const at = {
         x: added.x * CELL_SIZE,
         y: floorYOffset(roomFloor(added), this.baseFloor) + 1,
         z: added.z * CELL_SIZE,
-      });
+      };
+      this.audio.playCue('dig', at);
+      this.burstAt('dig', at.x, at.y, at.z);
+    }
+    if (next.rooms.length < prev.rooms.length) {
+      // Undo: rock closes over the room.
+      this.audio.playCue('undo', { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
+      this.burstAt('undo', this.corePos.x, this.corePos.y, this.corePos.z);
     }
     if (next.monsters.length > prev.monsters.length) {
       const added = next.monsters[next.monsters.length - 1];
-      this.audio.playCue('spawn', {
-        x: added.pos.x * CELL_SIZE,
-        y: 1,
-        z: added.pos.z * CELL_SIZE,
-      });
+      const at = { x: added.pos.x * CELL_SIZE, y: 1, z: added.pos.z * CELL_SIZE };
+      this.audio.playCue('spawn', at);
+      this.burstAt('monster_spawn', at.x, at.y, at.z);
     }
     if (next.stats.absorbed > prev.stats.absorbed) {
       this.audio.playCue('absorb', { x: this.corePos.x, y: this.corePos.y, z: this.corePos.z });
@@ -1581,13 +1632,23 @@ export class DungeonScene {
       }
       const cueForType: Record<
         string,
-        'build' | 'hit' | 'death' | 'combo' | 'resonance_band' | undefined
+        | 'build'
+        | 'hit'
+        | 'death'
+        | 'combo'
+        | 'resonance_band'
+        | 'party'
+        | 'trap'
+        | 'undo'
+        | undefined
       > = {
+        trap_placed: 'trap',
+        dig_undone: 'undo',
         discovery: 'build', // excavation complete + delving discovery
         element_discovered: 'combo',
         emission: 'resonance_band', // soft hum as the glow changes
         room_locked: 'hit',
-        arrival: 'death', // ominous descending cue at the entrance
+        arrival: 'party', // directional horn + boots at the entrance
         trap_triggered: 'hit',
         hazard_vent: 'hit',
         rival_claimed: 'hit',
@@ -1646,8 +1707,20 @@ export class DungeonScene {
         if (/lock|seal/.test(kind)) cue = 'hit';
         else if (/arriv/.test(kind)) cue = 'death';
       }
-      if (/arrival|party_arrived/.test(event.type)) this.ambience.stinger('horn');
-      else if (/boss/.test(event.type)) this.ambience.stinger('boss');
+      if (/arrival|party_arrived/.test(event.type)) {
+        this.ambience.stinger('horn');
+        // Directional cue + visual indicator over the entrance arch.
+        this.partyIndicatorUntil = this.elapsed + 8;
+        this.entranceFlashUntil = this.elapsed + 2.5;
+        const entrance = next.rooms.find((r) => r.kind === 'entrance');
+        const ex = entrance ? entrance.x * CELL_SIZE : 0;
+        const ez = entrance ? entrance.z * CELL_SIZE : -2 * CELL_SIZE;
+        this.burstAt('party_entry', ex, 2.2, ez);
+      } else if (event.type === 'trap_placed' && at) {
+        this.burstAt('trap_place', at.x, at.y, at.z);
+      } else if (event.type === 'discovery' && at) {
+        this.burstAt('dig', at.x, at.y, at.z);
+      } else if (/boss/.test(event.type)) this.ambience.stinger('boss');
       else if (
         /world_event|merchant|festival|earthquake|mana_storm|pilgrim|rival_raid/.test(event.type)
       )
@@ -2368,6 +2441,80 @@ export class DungeonScene {
    * path); the bracket roots into the wall behind (local -Z), crystal
    * stands CORE_WALL_STANDOFF off the wall face at CORE_CRYSTAL_HEIGHT.
    */
+  /** Pooled burst particles (one Points draw) + party indicator. */
+  private buildJuice(): void {
+    const capacity = this.burstPool.particles.length;
+    this.burstPos = new Float32Array(capacity * 3);
+    this.burstCol = new Float32Array(capacity * 3);
+    for (let i = 0; i < capacity; i++) this.burstPos[i * 3 + 1] = -100;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(this.burstPos, 3));
+    geometry.setAttribute('color', new BufferAttribute(this.burstCol, 3));
+    const material = new PointsMaterial({
+      size: 0.16,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    this.burstPoints = new Points(geometry, material);
+    this.burstPoints.frustumCulled = false;
+    this.burstPoints.renderOrder = 8;
+    const group = new Group();
+    group.add(this.burstPoints);
+    this.staticEntities.push(this.world.createTransformEntity(group));
+
+    // Party-entry direction indicator: bobbing chevron + label above
+    // the entrance arch, shown for ~8s after an arrival.
+    this.partyIndicatorMat = new MeshBasicMaterial({
+      color: '#ffd94d',
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+    });
+    const chevronMesh = voxelCone(this.partyIndicatorMat, 0.55, 1.1, 0, 0, 0);
+    chevronMesh.rotation.x = Math.PI; // point down at the arch
+    chevronMesh.renderOrder = 20;
+    this.partyIndicator = new Group();
+    this.partyIndicator.add(chevronMesh);
+    this.partyIndicatorLabel = makeTextSprite('⚔ PARTY ENTERING', {
+      lineHeight: 0.22,
+      maxWorldWidth: 2.6,
+      depthTest: false,
+      background: 'rgba(40, 24, 4, 0.85)',
+      borderColor: 'rgba(255, 217, 77, 0.8)',
+    });
+    this.partyIndicatorLabel.sprite.position.set(0, 0.85, 0);
+    this.partyIndicator.add(this.partyIndicatorLabel.sprite);
+    this.partyIndicator.visible = false;
+    this.staticEntities.push(this.world.createTransformEntity(this.partyIndicator));
+  }
+
+  /** Fire a pooled burst; count/color from the juice spec + settings. */
+  burstAt(action: Parameters<typeof feedbackFor>[0], x: number, y: number, z: number): void {
+    const spec = feedbackFor(action, this.settings);
+    if (spec.particles <= 0) return;
+    this.tmpColor.set(spec.particleColor);
+    if (this.burstCol) {
+      for (let i = 0; i < this.burstCol.length; i += 3) {
+        this.burstCol[i] = this.tmpColor.r;
+        this.burstCol[i + 1] = this.tmpColor.g;
+        this.burstCol[i + 2] = this.tmpColor.b;
+      }
+    }
+    this.burstPool.burst(
+      { x, y, z },
+      spec.particles,
+      Math.floor(this.elapsed * 60) + spec.particles,
+      action === 'dig' ? 1.9 : 1.5,
+    );
+  }
+
+  /** Objective-complete sparkle at the Core (controls callback). */
+  burstObjective(): void {
+    this.burstAt('objective', this.corePos.x, this.corePos.y, this.corePos.z);
+  }
+
   private buildCoreAssembly(): void {
     const mats = getVoxelMaterials();
     const group = new Group();

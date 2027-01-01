@@ -49,6 +49,8 @@ export interface KeyBinding {
   codes: readonly string[];
   /** True only for the documented Shift layer (Shift+1..5 verbs). */
   shift?: boolean;
+  /** True only for the Ctrl/Cmd layer (Ctrl+Z undo). */
+  ctrl?: boolean;
   /** How the key is written in desktop help, e.g. '1', 'Shift+1', 'Q'. */
   display: string;
   /** Short name, e.g. 'Dig', 'Gatekeeper'. */
@@ -330,6 +332,23 @@ export const KEYMAP: readonly KeyBinding[] = [
     kind: 'action',
   },
   {
+    id: 'undo-dig',
+    codes: ['KeyZ'],
+    ctrl: true,
+    display: 'Ctrl+Z',
+    label: 'Undo last dig',
+    detail: 'full refund while the room is empty and unvisited',
+    kind: 'action',
+  },
+  {
+    id: 'test-report',
+    codes: ['F9'],
+    display: 'F9',
+    label: 'Test report',
+    detail: 'copy a session log to paste to Boblin',
+    kind: 'action',
+  },
+  {
     id: 'prestige-prev',
     codes: ['Comma'],
     display: ',',
@@ -425,13 +444,21 @@ export function toolBinding(toolId: ToolId): KeyBinding {
  * (never fall through to the tool keys). Shift with any other key still
  * resolves to that key's plain binding (Shift+Q cycles, Shift+C crouches).
  */
-export function bindingForKey(code: string, shiftKey: boolean): KeyBinding | undefined {
+export function bindingForKey(
+  code: string,
+  shiftKey: boolean,
+  ctrlKey = false,
+): KeyBinding | undefined {
+  if (ctrlKey) {
+    const layered = KEYMAP.find((b) => b.ctrl && b.codes.includes(code));
+    if (layered) return layered;
+  }
   if (shiftKey) {
     const layered = KEYMAP.find((b) => b.shift && b.codes.includes(code));
     if (layered) return layered;
     if (/^(Digit|Numpad)[0-9]$/.test(code)) return undefined;
   }
-  return KEYMAP.find((b) => !b.shift && b.codes.includes(code));
+  return KEYMAP.find((b) => !b.shift && !b.ctrl && b.codes.includes(code));
 }
 
 /** One-line hint for the flat-page bar, composed from KEYMAP displays. */
@@ -455,7 +482,7 @@ export const KEY_HINT: string = [
   `${bindingById('build-stair')?.display} stair down`,
   'P save · O comfort · H/J/K/L guild+merchant · Y dig on past epilogue',
   'U modes · hold T push-to-talk · I possess boss · X decline/release',
-  'Z spare the fleeing · Shift+Z mercy stance · ,/. prestige · ; buy prestige · Shift+; emission lens',
+  'Z spare the fleeing · Shift+Z mercy stance · Ctrl+Z undo dig · F9 test report · ,/. prestige · ; buy prestige · Shift+; emission lens',
   'click anything to manipulate it',
 ].join(' · ');
 

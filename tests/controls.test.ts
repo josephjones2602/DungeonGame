@@ -168,7 +168,7 @@ describe('KEYMAP completeness', () => {
     const seen = new Map<string, string>();
     for (const binding of KEYMAP) {
       for (const code of binding.codes) {
-        const key = `${binding.shift ? 'shift+' : ''}${code}`;
+        const key = `${binding.ctrl ? 'ctrl+' : binding.shift ? 'shift+' : ''}${code}`;
         expect(seen.has(key), `${key} bound by both ${seen.get(key)} and ${binding.id}`).toBe(
           false,
         );
@@ -178,7 +178,15 @@ describe('KEYMAP completeness', () => {
     // Codes reused across layers: Digit1..5/Numpad1..5 (tools plain,
     // verbs shifted), KeyZ (spare / mercy stance), Semicolon (buy
     // prestige / emission lens) — nothing else overlaps.
-    const plain = new Set(KEYMAP.filter((b) => !b.shift).flatMap((b) => b.codes));
+    const plain = new Set(KEYMAP.filter((b) => !b.shift && !b.ctrl).flatMap((b) => b.codes));
+    // Ctrl layer: only KeyZ (undo) overlaps the plain spare key.
+    for (const code of KEYMAP.filter((b) => b.ctrl).flatMap((b) => b.codes)) {
+      expect(code).toBe('KeyZ');
+      expect(plain.has(code)).toBe(true);
+    }
+    expect(bindingForKey('KeyZ', false, true)?.id).toBe('undo-dig');
+    expect(bindingForKey('KeyZ', false)?.id).toBe('mercy-spare');
+    expect(bindingForKey('F9', false)?.id).toBe('test-report');
     const shifted = KEYMAP.filter((b) => b.shift).flatMap((b) => b.codes);
     for (const code of shifted) {
       expect(code).toMatch(/^((Digit|Numpad)[1-5]|KeyZ|Semicolon)$/);
@@ -741,7 +749,9 @@ describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
     expect(bindingForKey('KeyX', false)?.id).toBe('possess-decline');
     // V stays jump; T is push-to-talk.
     expect(bindingForKey('KeyV', false)?.id).toBe('jump');
-    const codes = KEYMAP.flatMap((b) => b.codes.map((c) => `${c}:${b.shift ? 's' : ''}`));
+    const codes = KEYMAP.flatMap((b) =>
+      b.codes.map((c) => `${c}:${b.ctrl ? 'c' : b.shift ? 's' : ''}`),
+    );
     expect(new Set(codes).size).toBe(codes.length);
     for (const id of ['mode-menu', 'voice-ptt', 'possess-accept', 'possess-decline']) {
       expect(bindingById(id)).toBeDefined();

@@ -70,6 +70,10 @@ describe('level-scaled costs', () => {
       discoveredElements: ['torch_flame', 'slime_core'],
     });
     expect(engine.getState().dungeonLevel).toBe(5);
+    // Past the free-experimentation window, reshape charges apply.
+    const seasoned = structuredClone(engine.getState());
+    seasoned.pacing.firstPartyArrived = true;
+    engine.loadState(seasoned);
     let before = engine.getState().mana;
     expect(engine.placeTrap('room_c').ok).toBe(true);
     expect(before - engine.getState().mana).toBe(levelScaledManaCost(8, 5));

@@ -280,7 +280,7 @@ export function objectiveFor(state: GameState): Objective {
       id: 'dig_first',
       title: 'Dig a corridor',
       detail:
-        'Point at a wall of your chamber and pull trigger to dig beyond it. Mana pays for digging and refills over time.',
+        'Point at a wall of your chamber and pull trigger to dig beyond it. Mana pays for digging and refills over time. Misclicked? Undo the dig from the wheel (Ctrl+Z) for a full refund.',
       progress: `${Math.floor(state.mana)} mana`,
     };
   }
@@ -297,7 +297,7 @@ export function objectiveFor(state: GameState): Objective {
       id: 'be_discovered',
       title: `Spend ${DISCOVERY_MANA_GATE} mana to be discovered`,
       detail:
-        'Keep digging and defending. Spent mana makes your glow louder; at 67 the surface finds you and parties of 3–5 come for loot and your Core.',
+        'Keep digging and defending. Until the first party comes, changing room purpose and removing traps are free — experiment. Spent mana makes your glow louder; at 67 the surface finds you and parties of 3–5 come for loot and your Core.',
       progress: `${spent}/${DISCOVERY_MANA_GATE} mana spent`,
     };
   }
@@ -466,7 +466,10 @@ export function contextualRoomMenu(
     items.push({
       id: 'remove_trap',
       label: `Remove a trap (${room.traps} here)`,
-      detail: 'Frees the room; no refund.',
+      detail:
+        !state.pacing.firstPartyArrived && state.killCount === 0
+          ? 'Frees the room; full refund until the first party comes.'
+          : 'Frees the room; small mana salvage.',
     });
   }
   if (state.bossGate.required && room.cells.length >= 4) {

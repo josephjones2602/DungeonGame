@@ -139,6 +139,7 @@ import {
   wristChipLabel,
 } from './editAffordances.js';
 import { headObject } from './headPose.js';
+import { type FeedbackAction, feedbackFor } from './juice.js';
 import {
   bindingForKey,
   cycleDiscoveredCursor,
@@ -179,6 +180,7 @@ import {
   PAN_SPEED_FAST,
   ROOM_SCALE,
 } from './scale.js';
+import { copyReportText, currentBuildId, type SessionLog } from './sessionLog.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
 import { VoiceInput } from './voice.js';
 import { disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
@@ -229,6 +231,12 @@ export interface InWorldControlsOptions {
   onVoiceToggle?: () => void;
   /** World bounds (dungeon + village) for barrier-clamped locomotion. */
   getBounds?: () => WorldBounds;
+  /** Shared session test-report log (index owns it; overlay reads it). */
+  sessionLog?: SessionLog;
+  /** Clipboard denied: host shows the report text for manual copying. */
+  onReportFallback?: (text: string) => void;
+  /** Objective completed: host bursts particles at the Core. */
+  onObjectiveComplete?: () => void;
 }
 
 export class InWorldControls {
@@ -271,6 +279,9 @@ export class InWorldControls {
   private readonly walls = new Map<string, WallVisual>();
   private readonly staticEntities: Entity[] = [];
   private toastLabel: TextSprite | null = null;
+  private readonly sessionLog: SessionLog | null;
+  private reportLabel: TextSprite | null = null;
+  private reportUntil = -1;
   private hoverLabel: TextSprite | null = null;
   private wristChip: TextSprite | null = null;
   private wristSelection = '';
@@ -362,6 +373,7 @@ export class InWorldControls {
     this.arcVisual = new ArcTeleportVisual(world);
     this.engine = engine;
     this.opts = opts;
+    this.sessionLog = opts.sessionLog ?? null;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
 
     this.ledger.buildStatPanel();
@@ -445,6 +457,7 @@ export class InWorldControls {
   update(delta: number, time: number): void {
     if (this.disposed) return;
     this.elapsed = time;
+    this.sessionLog?.sampleFrame(delta);
     const dt = Math.min(Math.max(delta, 0), 0.1);
 
     const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
@@ -513,6 +526,21 @@ export class InWorldControls {
       const flashing = time < plate.flashUntil;
       plate.material.color.set(flashing ? '#ff2233' : '#7fe7ff');
       plate.material.opacity = flashing ? 0.38 : editActive ? 0.08 : 0;
+    }
+
+    // Trap kill-zone preview: while a room menu is open, the room's
+    // whole footprint tints red — that footprint is the kill zone.
+    if (this.roomMenuRoomId && this.wheelGroup) {
+      const plate = this.plates.get(this.roomMenuRoomId);
+      if (plate) {
+        plate.material.color.set('#ff4455');
+        plate.material.opacity = this.settings.reducedFlashing
+          ? 0.22
+          : 0.16 + 0.1 * Math.abs(Math.sin(time * 3));
+      }
+    }
+    if (this.reportLabel && time > this.reportUntil) {
+      this.reportLabel.sprite.visible = false;
     }
 
     // Desktop pan (non-immersive only; VR uses locomotion). Held in
@@ -681,7 +709,10 @@ export class InWorldControls {
     const alive = state.intruders.filter((i) => i.alive && !i.isVisitor).length;
     if (alive > 0 && this.prevIntruderCount === 0) {
       const warning = arrivalWarning(state);
-      if (warning) this.toast(warning);
+      if (warning) {
+        this.sessionLog?.info(`party entry: ${warning}`);
+        this.toast(warning);
+      }
     }
     this.prevIntruderCount = alive;
     if (
@@ -700,7 +731,10 @@ export class InWorldControls {
     const objective = objectiveFor(state);
     if (this.lastObjectiveId && objective.id !== this.lastObjectiveId) {
       this.objectiveDismissedId = null;
-      this.toast(`◎ Next: ${objective.title}. ${objective.detail}`);
+      this.sessionLog?.info(`objective complete → ${objective.id}: ${objective.title}`);
+      this.resultFeedback(true, 'objective');
+      this.opts.onObjectiveComplete?.();
+      this.toast(`◎ Objective done. Next: ${objective.title}. ${objective.detail}`);
     }
     this.lastObjectiveId = objective.id;
     const near = resonanceNearUnlock(state);
@@ -759,13 +793,119 @@ export class InWorldControls {
     return this.settings.leftHanded ? 'right' : 'left';
   }
 
-  /** Success/failure feedback: distinct sound + controller pulse. */
-  private resultFeedback(ok: boolean, successCue: 'ui' | 'build' | 'spawn' | 'combo' = 'ui'): void {
+  /**
+   * Success/failure feedback: distinct sound + controller pulse per
+   * action (juice.ts). Refusals double-buzz with a flat tone so a
+   * failed trigger never feels like a successful one.
+   */
+  private resultFeedback(
+    ok: boolean,
+    action: FeedbackAction | 'build' | 'spawn' | 'combo' | 'ui' = 'success',
+  ): void {
+    const mapped: FeedbackAction =
+      action === 'build'
+        ? 'dig'
+        : action === 'spawn'
+          ? 'monster_spawn'
+          : action === 'combo' || action === 'ui'
+            ? 'success'
+            : action;
+    const spec = feedbackFor(ok ? mapped : 'refusal', this.settings);
     this.opts.audio?.resume();
-    this.opts.audio?.playCue(ok ? successCue : 'hit');
+    this.opts.audio?.playCue(spec.cue);
     if (this.immersive()) {
-      pulseHaptics(this.world, this.dominantSide(), ok ? 0.55 : 0.85, ok ? 45 : 90);
+      pulseHaptics(this.world, this.dominantSide(), spec.hapticStrength, spec.hapticMs);
+      if (spec.hapticRepeatMs > 0) {
+        const side = this.dominantSide();
+        window.setTimeout(
+          () => pulseHaptics(this.world, side, spec.hapticStrength, spec.hapticMs),
+          spec.hapticRepeatMs,
+        );
+      }
     }
+  }
+
+  /** Session-log an action result (input + refusal trail). */
+  private recordResult(action: string, result: { ok: boolean; message: string }): void {
+    if (!this.sessionLog) return;
+    this.sessionLog.input(action, this.modeName());
+    if (!result.ok) this.sessionLog.refusal(action, result.message);
+  }
+
+  /** Undo the last dig (wheel / Ctrl+Z / overlay button). */
+  undoDig(): void {
+    const result = this.engine.undoLastDig();
+    this.recordResult('undo_dig', result);
+    this.resultFeedback(result.ok, 'undo');
+    this.toast(result.ok ? result.message : explainRefusal(result.message, this.engine.getState()));
+    this.refreshToolLabel(this.engine.getState());
+  }
+
+  /**
+   * Copy the session test report (wheel / F9 / overlay button).
+   * Clipboard first; on denial the host shows the text for manual
+   * copying and a short in-world panel confirms where it went.
+   */
+  copyTestReport(): void {
+    const log = this.sessionLog;
+    if (!log) {
+      this.toast('No session log is running.');
+      return;
+    }
+    log.input('test_report', this.immersive() ? 'VR' : 'desktop');
+    const text = log.formatReport(this.engine.getState(), {
+      immersive: this.immersive(),
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+      buildId: currentBuildId(),
+      nowIso: new Date().toISOString(),
+    });
+    const clipboard =
+      typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : undefined;
+    void copyReportText(text, clipboard, (fallbackText) => {
+      this.opts.onReportFallback?.(fallbackText);
+      this.showReportPanel(fallbackText);
+    }).then(({ copied }) => {
+      this.resultFeedback(true, 'objective');
+      this.toast(
+        copied
+          ? 'Test report copied — paste it to Boblin.'
+          : 'Clipboard denied here — report shown for manual copying (desktop bar / panel).',
+      );
+    });
+  }
+
+  /** In-world fallback panel: report head + where the full text is. */
+  private showReportPanel(text: string): void {
+    if (!this.reportLabel) {
+      this.reportLabel = makeTextSprite('', {
+        lineHeight: 0.07,
+        maxWorldWidth: 1.5,
+        wrapWidthPx: 760,
+        depthTest: false,
+        background: 'rgba(8, 20, 18, 0.94)',
+        borderColor: 'rgba(255, 217, 77, 0.75)',
+      });
+      this.reportLabel.setScaleFactor(this.settings.labelScale);
+      this.staticEntities.push(this.world.createTransformEntity(this.reportLabel.sprite));
+    }
+    const head = text.split('\n').slice(0, 14).join('\n');
+    this.reportLabel.setText(`TEST REPORT (full text in desktop bar — copy there)\n${head}\n…`);
+    const headObj = headObject(this.world);
+    if (headObj) {
+      headObj.getWorldPosition(this.tmpPos);
+      headObj.getWorldQuaternion(this.tmpQuat);
+      this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+      this.tmpFwd2.y = 0;
+      if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
+      this.tmpFwd2.normalize();
+      this.reportLabel.sprite.position.set(
+        this.tmpPos.x + this.tmpFwd2.x * 1.3,
+        this.tmpPos.y - 0.1,
+        this.tmpPos.z + this.tmpFwd2.z * 1.3,
+      );
+    }
+    this.reportLabel.sprite.visible = true;
+    this.reportUntil = this.elapsed + 20;
   }
 
   private buildHoverWristPromptLabels(): void {
@@ -1532,6 +1672,14 @@ export class InWorldControls {
           modes.push({ id: 'speak', label: 'SPEAK — point at party' });
         if (isUnlocked(state, 'combine')) modes.push({ id: 'combine', label: 'COMBINE elements' });
         modes.push({ id: 'pause', label: state.paused ? 'Resume time' : 'Pause time' });
+        const undo = this.engine.undoInfo();
+        modes.push({
+          id: 'undo_dig',
+          label: undo.available
+            ? `Undo dig (${undo.roomName}, +${undo.manaRefund} mana)`
+            : 'Undo dig (nothing to undo)',
+        });
+        modes.push({ id: 'test_report', label: 'Copy test report for Boblin' });
         const verbs = VERB_DEFS.filter((v) => state.resonance.unlockedVerbs.includes(v.id)).map(
           (v) => ({ id: v.id, label: v.name }),
         );
@@ -1620,9 +1768,12 @@ export class InWorldControls {
       this.executeRoomMenuAction(item.id.slice(5));
       return;
     }
+    this.sessionLog?.input(`wheel:${this.wheelPage}`, item.label);
     if (item.kind === 'tool') {
       const toolId = item.id.replace(/^tool:/, '') as ToolId;
-      if (toolId === 'pause') this.togglePause();
+      if (toolId === ('undo_dig' as ToolId)) this.undoDig();
+      else if (toolId === ('test_report' as ToolId)) this.copyTestReport();
+      else if (toolId === 'pause') this.togglePause();
       else {
         // Mode select: contextual clicking stays primary.
         this.explicitTool = false;
@@ -2389,6 +2540,7 @@ export class InWorldControls {
    */
   private manipulateClick(kind: ManipulateKind, target: { id?: string; roomId?: string }): void {
     this.cue();
+    this.sessionLog?.input(`click:${kind}`, target.id ?? target.roomId ?? this.tool);
     const state = this.engine.getState();
     const clickedIntruder =
       kind === 'adventurer' ? state.intruders.find((i) => i.id === target.id) : undefined;
@@ -2462,6 +2614,7 @@ export class InWorldControls {
       result = undefined;
     }
     if (result) {
+      if (!result.ok) this.sessionLog?.refusal(`manipulate:${kind}`, result.message);
       this.resultFeedback(result.ok);
       this.toast(result.message);
       this.refreshToolLabel(this.engine.getState());
@@ -3150,8 +3303,9 @@ export class InWorldControls {
     this.lastRoomId = room.id;
     const finish = (
       result: { ok: boolean; message: string },
-      cue: 'build' | 'spawn' | 'ui' = 'ui',
+      cue: FeedbackAction | 'build' | 'spawn' | 'ui' = 'success',
     ) => {
+      this.recordResult(`room_menu:${actionId}@${room.name}`, result);
       this.resultFeedback(result.ok, cue);
       this.toast(
         result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
@@ -3162,7 +3316,7 @@ export class InWorldControls {
       case 'place_trap': {
         const result = this.engine.placeTrap(room.id);
         if (result.ok) this.markTutorialStation('trap');
-        finish(result, 'build');
+        finish(result, 'trap_place');
         break;
       }
       case 'remove_trap':
@@ -3172,7 +3326,7 @@ export class InWorldControls {
         const result = this.engine.spawnMonster(this.selectedMonster.species, room.id);
         if (result.ok)
           this.noteAction('spawn', ['spawn', this.selectedMonster.species], [room.kind]);
-        finish(result, 'spawn');
+        finish(result, 'monster_spawn');
         break;
       }
       case 'change_purpose': {
@@ -3306,7 +3460,8 @@ export class InWorldControls {
             [room.kind],
           );
         }
-        this.resultFeedback(result.ok, 'build');
+        this.recordResult(`tool:trap@${room.name}`, result);
+        this.resultFeedback(result.ok, 'trap_place');
         this.toast(result.message);
         break;
       }
@@ -3314,7 +3469,8 @@ export class InWorldControls {
         const result = this.engine.spawnMonster(this.selectedMonster.species, room.id);
         if (result.ok)
           this.noteAction('spawn', ['spawn', this.selectedMonster.species], [room.kind]);
-        this.resultFeedback(result.ok, 'spawn');
+        this.recordResult(`tool:spawn@${room.name}`, result);
+        this.resultFeedback(result.ok, 'monster_spawn');
         this.toast(result.message);
         break;
       }
@@ -3670,6 +3826,8 @@ export class InWorldControls {
       return;
     }
     if (target.kind === 'blocked') {
+      this.sessionLog?.input('wall_click', target.roomName);
+      this.sessionLog?.refusal('wall_dig', target.reason ?? 'solid rock');
       this.resultFeedback(false);
       this.toast(target.reason ?? 'Solid rock — no dig site beyond this wall.');
       return;
@@ -3705,7 +3863,8 @@ export class InWorldControls {
       floor,
       reroll,
     });
-    this.resultFeedback(result.ok, 'build');
+    this.recordResult(`dig:${this.selectedBuild.id}@${x},${z}f${floor}`, result);
+    this.resultFeedback(result.ok, 'dig');
     if (result.ok) {
       this.promptFlags.dug = true;
       if (result.roomId) this.lastRoomId = result.roomId;
@@ -3941,7 +4100,7 @@ export class InWorldControls {
       }
       return;
     }
-    const binding = bindingForKey(event.code, event.shiftKey);
+    const binding = bindingForKey(event.code, event.shiftKey, event.ctrlKey || event.metaKey);
     if (!binding) return;
     if (
       binding.id === 'mode-menu' ||
@@ -3952,7 +4111,16 @@ export class InWorldControls {
       this.opts.onSessionKey?.(binding.id);
       return;
     }
+    this.sessionLog?.input(`key:${binding.id}`, binding.display);
     switch (binding.id) {
+      case 'undo-dig':
+        event.preventDefault();
+        this.undoDig();
+        break;
+      case 'test-report':
+        event.preventDefault();
+        this.copyTestReport();
+        break;
       case 'stat-screen':
         event.preventDefault(); // Tab must not move browser focus
         this.toggleStatScreen();
