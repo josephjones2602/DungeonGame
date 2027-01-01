@@ -53,10 +53,12 @@ Be the Dungeon is primary. Adventurer and share-raid are secondary
 and plainly experimental; multiplayer is frozen as-is; voice is
 optional. Rec Room movement, wrist watch for mode/menu, no wisp
 avatar, wall-click digging, Core on the furthest wall, contextual
-point+trigger — all preserved. Description boxes are a HUD on the
-player screen (Joseph, 2027-01-01, superseding wall-touch/wrist
-placement for descriptions): one small low panel, priority
-dialogue > refusal > hover > toast > objective > status.
+point+trigger — all preserved. Descriptions are a real edge HUD
+(Joseph, 2027-01-01, superseding wall-touch/wrist/low-panel
+placement): bare text on the screen edges over a see-through
+background, centre clear — objective top-left, toasts top-right,
+status bottom-left, hover/dialogue bottom-centre (priority
+dialogue > refusal > hover within that zone), mode bottom-right.
 
 ## First ten minutes
 Objectives script the loop: dig a corridor → grow teeth or a

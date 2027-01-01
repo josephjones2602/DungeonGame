@@ -3,11 +3,12 @@
  *
  * Desktop is keyboard-first (KEYMAP in keymap.ts; help lives in the
  * flat-page overlay/README). VR needs no keyboard and no placards,
- * and ALL DESCRIPTION BOXES ARE A HUD ON THE PLAYER SCREEN
- * (Joseph, 2027-01-01, latest instruction wins): hover, dialogue,
- * refusals, toasts, objective and status route into one small
- * low panel (hud.ts) — head-locked in VR, DOM bottom-centre on
- * desktop. The wrist watch remains for mode/selection + wheel;
+ * and descriptions are a REAL EDGE HUD (Joseph, 2027-01-01,
+ * latest instruction wins): bare text pinned to the screen edges
+ * over a see-through background, centre clear (hud.ts) —
+ * objective top-left, toasts top-right, status bottom-left,
+ * hover/dialogue bottom-centre, mode/selection bottom-right.
+ * The wrist watch remains for the wheel;
  * on-demand panels (ledger,
  * save choice, test report) open once at a low-periphery anchor.
  * Movement is the Rec Room scheme: hold A/X to cast the teleport
@@ -149,12 +150,16 @@ import {
 import { headObject } from './headPose.js';
 import {
   DomHud,
+  emptyHudFrame,
+  HUD_BACKGROUND,
   HUD_LINE_HEIGHT_M,
-  HUD_MAX_WIDTH_M,
+  HUD_ZONE_LAYOUT,
+  HUD_ZONES,
   type HudCategory,
   HudFollower,
   HudModel,
-  hudWorldPosition,
+  type HudZone,
+  hudZoneWorldPosition,
 } from './hud.js';
 import { type FeedbackAction, feedbackFor } from './juice.js';
 import {
@@ -306,10 +311,10 @@ export class InWorldControls {
   private readonly sessionLog: SessionLog | null;
   private reportLabel: TextSprite | null = null;
   private reportUntil = -1;
-  /** Unified description HUD: model + VR sprite + desktop DOM panel. */
+  /** Edge HUD: model + one transparent VR text sprite per zone + DOM. */
   private readonly hud = new HudModel();
   private readonly hudFollower = new HudFollower();
-  private hudLabel: TextSprite | null = null;
+  private readonly hudLabels = new Map<HudZone, TextSprite>();
   private domHud: DomHud | null = null;
   /** Desktop mouse NDC for the hover ray (VR uses controller rays). */
   private mouseNdc: { x: number; y: number } | null = null;
@@ -958,21 +963,27 @@ export class InWorldControls {
   }
 
   private buildHudAndWristLabels(): void {
-    // VR HUD sprite: authored sizes undo the 0.68 description shrink
-    // so effective size is HUD_LINE_HEIGHT_M / HUD_MAX_WIDTH_M.
-    this.hudLabel = makeTextSprite('', {
-      lineHeight: HUD_LINE_HEIGHT_M / 0.68,
-      maxWorldWidth: HUD_MAX_WIDTH_M / 0.68,
-      wrapWidthPx: 640,
-      depthTest: false,
-      background: 'rgba(8, 20, 18, 0.88)',
-      borderColor: 'rgba(89, 255, 192, 0.55)',
-      renderOrder: 95,
-    });
-    this.hudLabel.sprite.visible = false;
-    this.hudLabel.setScaleFactor(this.settings.labelScale);
-    this.staticEntities.push(this.world.createTransformEntity(this.hudLabel.sprite));
-    // Desktop/mobile: identical HUD content as a DOM panel.
+    // VR edge HUD: one bare-text sprite per screen edge, see-through
+    // background (shadow only). Authored sizes undo the 0.68
+    // description shrink so effective size matches hud.ts constants.
+    for (const zone of HUD_ZONES) {
+      const layout = HUD_ZONE_LAYOUT[zone];
+      const label = makeTextSprite('', {
+        lineHeight: HUD_LINE_HEIGHT_M / 0.68,
+        maxWorldWidth: layout.maxWidthM / 0.68,
+        wrapWidthPx: zone === 'bottomCenter' ? 640 : 460,
+        depthTest: false,
+        background: HUD_BACKGROUND,
+        textShadow: true,
+        align: layout.align,
+        renderOrder: 95,
+      });
+      label.sprite.visible = false;
+      label.setScaleFactor(this.settings.labelScale);
+      this.hudLabels.set(zone, label);
+      this.staticEntities.push(this.world.createTransformEntity(label.sprite));
+    }
+    // Desktop/mobile: identical edge zones as transparent DOM text.
     if (typeof document !== 'undefined') this.domHud = new DomHud();
     // Wrist chip stays: mode/selection only (menu furniture, not a
     // description box — descriptions live on the HUD).
@@ -1006,9 +1017,10 @@ export class InWorldControls {
   }
 
   /**
-   * Render the HUD: VR sprite low in view following the head with
-   * lag/deadzone; desktop DOM panel bottom-centre. Same model text.
-   * Fades when only the objective/status footer remains.
+   * Render the edge HUD: VR transparent text sprites pinned to the
+   * view edges following the head with lag/deadzone; desktop DOM
+   * text fixed to the screen edges. Same zones/content; each zone
+   * fades independently, centre stays clear.
    */
   private updateHud(dt: number, time: number, immersive: boolean): void {
     // Objective + context prompt descriptions (were wrist/contextual).
@@ -1036,31 +1048,39 @@ export class InWorldControls {
     } else {
       this.hud.clear('objective');
     }
-    if (this.bodyMode) this.hud.clear('status');
+    if (this.bodyMode) {
+      this.hud.clear('status');
+      this.hud.clear('mode');
+    }
     const frame = this.hud.compose(time, { reducedFlashing: this.settings.reducedFlashing });
     if (immersive) {
-      this.domHud?.update({ lines: [], opacity: 0, text: '' }, this.settings.labelScale, true);
-      if (!this.hudLabel) return;
-      if (frame.opacity <= 0) {
-        this.hudLabel.sprite.visible = false;
-        return;
-      }
-      this.hudLabel.setText(frame.text);
-      this.hudLabel.setOpacity(frame.opacity);
+      this.domHud?.update(emptyHudFrame(), this.settings.labelScale, true);
       const head = headObject(this.world);
+      let followed: { yaw: number; pitch: number } | null = null;
       if (head) {
         head.getWorldPosition(this.tmpPos);
         head.getWorldQuaternion(this.tmpQuat);
         const fwd = this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
         const yaw = Math.atan2(-fwd.x, -fwd.z);
         const pitch = Math.asin(Math.min(1, Math.max(-1, fwd.y)));
-        const followed = this.hudFollower.follow(yaw, pitch, dt);
-        const pos = hudWorldPosition(this.tmpPos, followed.yaw, followed.pitch);
-        this.hudLabel.sprite.position.set(pos.x, pos.y, pos.z);
+        followed = this.hudFollower.follow(yaw, pitch, dt);
       }
-      this.hudLabel.sprite.visible = true;
+      for (const zone of HUD_ZONES) {
+        const label = this.hudLabels.get(zone);
+        if (!label) continue;
+        const zoneFrame = frame.zones[zone];
+        if (zoneFrame.opacity <= 0 || !followed) {
+          label.sprite.visible = false;
+          continue;
+        }
+        label.setText(zoneFrame.text);
+        label.setOpacity(zoneFrame.opacity);
+        const pos = hudZoneWorldPosition(this.tmpPos, followed.yaw, followed.pitch, zone);
+        label.sprite.position.set(pos.x, pos.y, pos.z);
+        label.sprite.visible = true;
+      }
     } else {
-      if (this.hudLabel) this.hudLabel.sprite.visible = false;
+      for (const label of this.hudLabels.values()) label.sprite.visible = false;
       this.hudFollower.reset();
       this.domHud?.update(frame, this.settings.labelScale, this.settings.reducedFlashing);
     }
@@ -1592,7 +1612,7 @@ export class InWorldControls {
 
   private applySettings(next: ComfortSettings, announce: string): void {
     this.settings = next;
-    this.hudLabel?.setScaleFactor(next.labelScale);
+    for (const label of this.hudLabels.values()) label.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
@@ -1603,7 +1623,7 @@ export class InWorldControls {
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
   setSettings(next: ComfortSettings): void {
     this.settings = next;
-    this.hudLabel?.setScaleFactor(next.labelScale);
+    for (const label of this.hudLabels.values()) label.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
   }
@@ -4169,12 +4189,12 @@ export class InWorldControls {
       : gate.bossRoomId
         ? ' · 👑 stair down ready'
         : '';
-    // Status description: one compact HUD footer line (was the big
-    // tool/status label floating by the Core). Objective is its own
-    // HUD line, set in updateHud — no duplication.
+    // Edge HUD: mode/selection bottom-right, resources/status
+    // bottom-left. Objective is top-left, set in updateHud.
+    this.hud.set('mode', `${this.modeName()} · ${selection}${paused}`, this.elapsed);
     this.hud.set(
       'status',
-      `${this.modeName()} · ${selection}${paused} · Mana ${Math.floor(state.mana)} · ` +
+      `Mana ${Math.floor(state.mana)} · ` +
         `Core ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · ${emissionMeter(state).label} · ` +
         `floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
         (state.guild.inspectorPresent

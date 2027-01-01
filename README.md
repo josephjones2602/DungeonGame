@@ -22,11 +22,13 @@ objective at a time; keyboard keys are shortcuts only — and **pointing manipul
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, and ghost
 cells. There are **no giant key-instruction placards**: desktop help
-lives in the overlay/README; **all description boxes are a HUD on
-the player screen** — one small panel low in view (head-locked in
-VR, DOM bottom-centre on desktop) carrying hover, dialogue,
-refusals, toasts, objective and status by priority. The wrist watch
-remains for mode/selection and the wheel menu, and on-demand panels
+lives in the overlay/README; **descriptions are a real edge HUD** — bare text pinned to the
+screen edges over a see-through background, centre completely
+clear: objective top-left, toasts top-right, resources/status
+bottom-left, hover/dialogue bottom-centre (subtitle style),
+mode/selection bottom-right (head-locked edge text in VR, fixed
+DOM edge text on desktop). The wrist watch remains for the wheel
+menu, and on-demand panels
 (ledger, save choice, test report) open
 once low in your periphery and stay in the world. **Tab/G** (desktop)
 or the watch wheel (VR) pulls up the read-only stat ledger. The dungeon is continual (real-time, not
@@ -169,8 +171,10 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    Speak, Combine once unlocked) live on the watch wheel; **flick
    dominant stick up** cycles the choice (room purpose, species,
    element, phrase). Dominant stick sideways turns you.
-5. **Descriptions live on the HUD** low on your screen (hover,
-   dialogue, toasts, objective, status). Raise your off-hand wrist
+5. **Descriptions live on the edge HUD** — transparent text on the
+   screen edges, centre clear (objective top-left, toasts
+   top-right, status bottom-left, hover/dialogue bottom-centre,
+   mode bottom-right). Raise your off-hand wrist
    for the watch chip (mode/selection). **Hold off-hand grip** (≥250 ms) for the
    watch wheel, anchored at that wrist; flick dominant stick
    left/right to change page — only unlocked pages exist (modes,
@@ -386,7 +390,7 @@ Elder) recorded in the ledger. Guests see the host's Core, not a body;
 legacy snapshot/save wisp fields are accepted and ignored.
 
 > **VR entry:** spawn inside the Core chamber, facing the Core, DIG
-> selected, arc teleport ready. Descriptions on the low HUD; wrist for the watch chip.
+> selected, arc teleport ready. Descriptions on the transparent edge HUD; wrist for the watch chip.
 
 ### Adventurer solo / raid shared / challenge
 
@@ -734,8 +738,9 @@ persisted).
   wind by room theme; arrival horns, boss/inspector/event/level-up/save
   stingers from deterministic motifs. Starts only after a user gesture,
   node-capped, mute/volume respected.
-- **Comfort**: description HUD small and low on the player screen
-  (head-follow lag/deadzone in VR, DOM panel on desktop), wrist
+- **Comfort**: real edge HUD — see-through text on the screen
+  edges, centre clear (head-follow lag/deadzone in VR, fixed DOM
+  edge text on desktop), wrist
   watch for mode/menu, low-periphery panels; Rec Room movement —
   hold A/X arc teleport by default, off-hand stick walk opt-in
   (teleport/walk/both), dominant stick snap/smooth turn + flick-down

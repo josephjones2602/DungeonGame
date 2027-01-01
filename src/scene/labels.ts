@@ -31,7 +31,9 @@ export interface TextSpriteOptions {
   background?: string;
   borderColor?: string;
   bold?: boolean;
-  align?: 'center' | 'left';
+  align?: 'center' | 'left' | 'right';
+  /** Faint shadow/outline behind bare text (edge HUD readability). */
+  textShadow?: boolean;
   /**
    * false renders through walls (core status / narrative / toast stay
    * readable from anywhere in the dungeon). Default true.
@@ -173,7 +175,12 @@ export class TextSprite {
     ctx.textBaseline = 'middle';
     const align = this.opts.align ?? 'center';
     ctx.textAlign = align;
-    const x = align === 'center' ? width / 2 : PAD_X;
+    const x = align === 'center' ? width / 2 : align === 'right' ? width - PAD_X : PAD_X;
+    if (this.opts.textShadow) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetY = 2;
+    }
     lines.forEach((line, i) => {
       ctx.fillText(line, x, PAD_Y + LINE_PX * (i + 0.5));
     });

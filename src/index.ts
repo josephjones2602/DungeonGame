@@ -5,8 +5,9 @@
  * locomotion disabled, grabbing kept), the deterministic real-time
  * game engine, the procedural voxel dungeon scene, and the in-dungeon
  * controls. No giant placards: desktop help lives in the overlay /
- * README; all description boxes are a HUD on the player screen
- * (small, low; head-locked in VR, DOM bottom-centre on desktop).
+ * README; descriptions are a real edge HUD — bare text pinned to
+ * the screen edges over a see-through background, centre clear
+ * (head-locked edge sprites in VR, fixed DOM edge text on desktop).
  * Editing happens inside the dungeon: DIG ghosts glow through
  * walls, HUD hover text says what trigger will do, hold off-hand
  * grip for the watch wheel,
