@@ -52,6 +52,7 @@ import {
 } from './modes.js';
 import { CELL_SIZE } from './scale.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
+import { initialTurnState, rotateRigAroundHead, type TurnState, turnStep } from './turning.js';
 import { isVoiceSupported, VoiceInput } from './voice.js';
 import { hashString } from './voxel.js';
 
@@ -63,6 +64,7 @@ export interface SessionOptions {
   overlay: ModeOverlay;
   getSettings: () => ComfortSettings;
   toast: (message: string) => void;
+  sessionLog?: import('./sessionLog.js').SessionLog;
 }
 
 interface PadState {
@@ -88,7 +90,7 @@ export class Session {
     left: null,
     right: null,
   };
-  private lastSnapAt = 0;
+  private turnState: TurnState = initialTurnState();
   private possessed = false;
   private promptShownAt = -1;
   private promptCooldownUntil = 0;
@@ -903,7 +905,7 @@ export class Session {
       toast(
         plan.mode === 'teleport'
           ? 'Move: push off-hand stick forward, aim the arc with your dominant hand, release to blink. Trigger attacks; A/X ability; B/Y interact.'
-          : 'Smooth move: dominant stick. Trigger attacks; A/X ability; B/Y interact; off-hand stick flick snap-turns.',
+          : 'Smooth move: dominant stick. Trigger attacks; A/X ability; B/Y interact; off-hand stick sideways turns.',
       );
     }
     engine.setPlayerPresent(this.mode === 'dungeon' || this.mode === 'host');
@@ -1363,19 +1365,31 @@ export class Session {
           intentX += dominant.stickX;
           intentZ += dominant.stickY;
         }
-        // Snap turn on non-dominant stick flick (comfort).
-        if (
-          snapDegrees > 0 &&
-          Math.abs(nonDominant?.stickX ?? 0) > 0.85 &&
-          Math.abs(this.prevNonDomStickX) <= 0.4 &&
-          this.elapsed - this.lastSnapAt > 0.35
-        ) {
-          this.lastSnapAt = this.elapsed;
-          this.yaw += ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
-          const player = world.player as unknown as { rotation?: { y: number } };
-          if (player.rotation) {
-            player.rotation.y +=
-              ((snapDegrees * Math.PI) / 180) * ((nonDominant?.stickX ?? 0) > 0 ? -1 : 1);
+        // Turning: off-hand stick sideways (snap per comfort setting,
+        // smooth at 0°; hold to repeat) — same scheme as dungeon mode.
+        {
+          const step = turnStep(
+            this.turnState,
+            nonDominant?.stickX ?? 0,
+            snapDegrees,
+            performance.now(),
+            dt,
+          );
+          this.turnState = step.state;
+          if (step.deltaRad !== 0) {
+            const head = headObject(world);
+            const tmp = this.tmpVec;
+            if (head) head.getWorldPosition(tmp);
+            else tmp.copy(world.player.position);
+            rotateRigAroundHead(world.player, tmp, step.deltaRad);
+            this.yaw += step.deltaRad;
+            if (step.snapped) {
+              pulseHaptics(world, settings.leftHanded ? 'right' : 'left', 0.3, 25);
+              this.opts.sessionLog?.input(
+                'turn',
+                `${step.deltaRad < 0 ? 'right' : 'left'} ${snapDegrees}° body yaw=${world.player.rotation.y.toFixed(2)}`,
+              );
+            }
           }
         }
         this.prevNonDomStickX = nonDominant?.stickX ?? 0;

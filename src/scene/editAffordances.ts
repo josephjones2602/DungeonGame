@@ -193,6 +193,8 @@ export interface VrPromptState {
   dug: boolean;
   /** Player has blink-teleported at least once. */
   teleported: boolean;
+  /** Player has joystick-turned at least once. */
+  turned?: boolean;
   /** Seconds since entering VR this session. */
   secondsInVr: number;
 }
@@ -206,6 +208,7 @@ export interface VrPromptState {
 export function vrContextPrompt(state: VrPromptState): string | null {
   if (state.secondsInVr > 240) return null;
   if (!state.dug) return 'BUILD: point at a wall, pull trigger to dig beyond it.';
+  if (!state.turned) return 'Turn: push the off-hand stick sideways. Hold to keep turning.';
   if (!state.teleported) return 'Move: push off-hand stick forward, aim arc, release.';
   if (!state.wheelOpened) return 'Hold off-hand grip for choices. Point at a room for its menu.';
   return null;

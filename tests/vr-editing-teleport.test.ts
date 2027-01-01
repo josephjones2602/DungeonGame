@@ -222,12 +222,15 @@ describe('hover affordances + wrist chip + prompts', () => {
     expect(wristChipLabel('DIG', 'Corridor · 10 mana')).toContain('DIG');
   });
 
-  it('context prompt teaches dig, then teleport, then wheel, then rests', () => {
+  it('context prompt teaches dig, then turn, then teleport, then wheel, then rests', () => {
     const base = { secondsInVr: 10, dug: false, teleported: false, wheelOpened: false };
     expect(vrContextPrompt(base)).toMatch(/point at a wall/i);
-    expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick forward/i);
-    expect(vrContextPrompt({ ...base, dug: true, teleported: true })).toMatch(/grip/i);
-    expect(vrContextPrompt({ ...base, dug: true, teleported: true, wheelOpened: true })).toBeNull();
+    expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick sideways/i);
+    expect(vrContextPrompt({ ...base, dug: true, turned: true })).toMatch(/off-hand stick forward/i);
+    expect(vrContextPrompt({ ...base, dug: true, turned: true, teleported: true })).toMatch(/grip/i);
+    expect(
+      vrContextPrompt({ ...base, dug: true, turned: true, teleported: true, wheelOpened: true }),
+    ).toBeNull();
     expect(vrContextPrompt({ ...base, secondsInVr: 9999 })).toBeNull();
   });
 

@@ -182,6 +182,7 @@ import {
 } from './scale.js';
 import { copyReportText, currentBuildId, type SessionLog } from './sessionLog.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
+import { initialTurnState, rotateRigAroundHead, type TurnState, turnStep } from './turning.js';
 import { VoiceInput } from './voice.js';
 import { disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
 import {
@@ -265,7 +266,7 @@ export class InWorldControls {
   private wheelGroup: Group | null = null;
   private wheelEntities: Entity[] = [];
   private comfortCycleIndex = 0;
-  private lastSnapAt = 0;
+  private turnState: TurnState = initialTurnState();
   private buildIndex = 0;
   private monsterIndex = 0;
   private trapMode: 'add' | 'remove' = 'add';
@@ -291,7 +292,7 @@ export class InWorldControls {
   private arcFacingDeltaDeg = 0;
   private prevNonDomStickX = 0;
   private vrEnteredAt: number | null = null;
-  private promptFlags = { wheelOpened: false, dug: false, teleported: false };
+  private promptFlags = { wheelOpened: false, dug: false, teleported: false, turned: false };
   private saveChoiceGroup: Group | null = null;
   private prevPadButtons: { left: boolean[]; right: boolean[] } = { left: [], right: [] };
   private toastUntil = -1;
@@ -322,6 +323,7 @@ export class InWorldControls {
   } | null = null;
   private savedRig: {
     pos: Vector3;
+    yaw: number;
     floorRigY: number;
     wheelLift: number;
     viewFloor: number;
@@ -1266,6 +1268,7 @@ export class InWorldControls {
       this.overviewScale = 1;
       this.savedRig = {
         pos: this.world.player.position.clone(),
+        yaw: this.world.player.rotation.y,
         floorRigY: this.floorRigY,
         wheelLift: this.wheelLift,
         viewFloor: this.viewFloor,
@@ -1312,6 +1315,7 @@ export class InWorldControls {
           this.viewFloor = saved.viewFloor;
           this.syncGhosts(state);
         }
+        this.world.player.rotation.y = saved.yaw;
         if (this.immersive()) {
           this.arcVisual.blink(this.elapsed, this.settings.reducedFlashing);
           this.world.player.position.copy(saved.pos);
@@ -2064,24 +2068,38 @@ export class InWorldControls {
         else if (edge('right', right, 5) || edge('left', left, 5)) this.toggleOverview();
       }
 
-      if (this.settings.locomotionMode === 'smooth') {
-        this.smoothSlide(dt, modifier, modifierGrip);
-      } else if (
-        this.settings.snapTurnDegrees > 0 &&
-        !this.wheelGroup &&
-        !this.vrPromptMode &&
-        !modifierGrip
-      ) {
-        const x = modifier?.axes[2] ?? 0;
-        if (Math.abs(x) > 0.85 && Math.abs(this.prevNonDomStickX) <= 0.4) {
-          if (performance.now() - this.lastSnapAt > 350) {
-            this.lastSnapAt = performance.now();
-            const angle = ((this.settings.snapTurnDegrees * Math.PI) / 180) * (x > 0 ? -1 : 1);
-            const player = this.world.player as unknown as { rotation?: { y: number } };
-            if (player.rotation) player.rotation.y += angle;
+      // Turning: off-hand stick sideways, in BOTH locomotion modes
+      // (snap per comfort setting, or smooth when set to 0°). In
+      // smooth mode the same stick's vertical axis slides; sideways
+      // is always turn, never strafe, so the gesture is one thing.
+      if (!this.wheelGroup && !this.vrPromptMode && !modifierGrip && !this.overviewOn) {
+        const step = turnStep(
+          this.turnState,
+          modifier?.axes[2] ?? 0,
+          this.settings.snapTurnDegrees,
+          performance.now(),
+          dt,
+        );
+        this.turnState = step.state;
+        if (step.deltaRad !== 0) {
+          const head = headObject(this.world);
+          if (head) head.getWorldPosition(this.tmpPos);
+          else this.tmpPos.copy(this.world.player.position);
+          rotateRigAroundHead(this.world.player, this.tmpPos, step.deltaRad);
+          if (step.snapped) {
+            this.promptFlags.turned = true;
+            pulseHaptics(this.world, this.modifierSide(), 0.3, 25);
+            this.sessionLog?.input(
+              'turn',
+              `${step.deltaRad < 0 ? 'right' : 'left'} ${this.settings.snapTurnDegrees}° yaw=${this.world.player.rotation.y.toFixed(2)}`,
+            );
           }
         }
-        this.prevNonDomStickX = x;
+      } else {
+        this.turnState = initialTurnState();
+      }
+      if (this.settings.locomotionMode === 'smooth') {
+        this.smoothSlide(dt, modifier, modifierGrip);
       }
       finish();
     } catch {
@@ -2231,9 +2249,9 @@ export class InWorldControls {
     ) {
       return;
     }
-    const stickX = modifier.axes[2] ?? 0;
+    // Sideways is turning (handled by turnStep); slide is vertical.
     const stickY = modifier.axes[3] ?? 0;
-    if (Math.hypot(stickX, stickY) < 0.18) return;
+    if (Math.abs(stickY) < 0.18) return;
     const head = headObject(this.world);
     let forwardX = 0;
     let forwardZ = -1;
@@ -2247,12 +2265,10 @@ export class InWorldControls {
         forwardZ = this.tmpFwd2.z;
       }
     }
-    const rightX = -forwardZ;
-    const rightZ = forwardX;
     const speed = 3.6 * dt;
     const rig = this.world.player.position;
-    rig.x += (rightX * stickX - forwardX * stickY) * speed;
-    rig.z += (rightZ * stickX - forwardZ * stickY) * speed;
+    rig.x += -forwardX * stickY * speed;
+    rig.z += -forwardZ * stickY * speed;
     const clamped = clampToBounds(rig, this.bounds());
     rig.x = clamped.x;
     rig.z = clamped.z;

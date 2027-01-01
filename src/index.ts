@@ -254,6 +254,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
     overlay: modeOverlay,
     getSettings: () => settings,
     toast: (message) => scene.showToast(message),
+    sessionLog,
   });
   // Share/result links: a raid link takes over from the save choice
   // (the home save is left untouched on disk).

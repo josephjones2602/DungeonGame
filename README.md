@@ -186,14 +186,18 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    Valid wisp surfaces: dungeon floors on any floor, boss room, stairs,
    entrance stairs, and the village plateau.
 3. **Flick off-hand stick left/right while aiming** to rotate landing
-   facing in 15° steps (marker arrow shows it). When not aiming,
-   off-hand stick sideways flicks snap-turn.
+   facing in 15° steps (marker arrow shows it).
+   **Turning (any time you are not aiming): push the off-hand stick
+   sideways** — snap-turns by your comfort setting (15/30/45°, or
+   smooth at 0°); keep holding to keep turning. Same gesture in
+   dungeon, adventurer, guest, and possessed-boss modes.
 4. **Release the stick to centre to blink** (short fade; reduced
    flashing cuts instantly). Pull the stick fully back, or press B/Y,
    to cancel. Trigger/grip do nothing to editing while aiming.
 5. Overview mode is unaffected: arc is disabled there, B/Y returns.
    Smooth locomotion is an opt-in comfort setting only — in smooth
-   mode the off-hand stick slides the wisp instead of aiming the arc.
+   mode the off-hand stick slides the wisp forward/back instead of
+   aiming the arc; sideways still turns.
 6. **Adventurer / guest / possessed-boss VR uses the same gesture.**
    Bodies blink only within engine rules: same floor, short range,
    current or next room; the possessed boss stays sealed in its room.
@@ -388,7 +392,7 @@ copyable **result link** (`#result=`) to send back.
 | Ability | `F` or `K` / right click | ✦ button | A/X |
 | Interact | `E` | ✋ button | B/Y |
 | Jump | `Space` | — | Thumbstick click |
-| Camera | `C` first/third person | third person | Head tracking, snap turn on off-hand stick flick |
+| Camera | `C` first/third person | third person | Head tracking; off-hand stick sideways turns (hold to repeat) |
 | Leave | `Esc` (flee / release boss) | Modes menu | Both grips |
 
 ### Boss possession
