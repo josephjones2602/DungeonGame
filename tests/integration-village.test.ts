@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { parseSave, SAVE_VERSION, serializeSave } from '../src/game/save';
+import { DEFAULT_SETTINGS } from '../src/game/settings';
 import { buildStatScreen } from '../src/game/statScreen';
 import type { GameEngine, GameState, Intruder } from '../src/game/types';
 import { CORE_ROOM_ID, ENTRANCE_ROOM_ID } from '../src/game/types';
 import { arrivalProfile, calendarAt } from '../src/game/village';
-import { createChainFixtures, tickSeconds, tickUntil as tickUntilBase } from './helpers';
+import {
+  createChainFixtures,
+  type Overrides,
+  tickSeconds,
+  tickUntil as tickUntilBase,
+} from './helpers';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures: entrance - tunnel - core - a - b - c, branch d off a.    */
@@ -402,7 +408,7 @@ describe('boss possession', () => {
     }
     // Boss input moves/attacks; ability seeds flame terrain.
     const bossBefore = state.monsters[0].pos;
-    engine.bossInput({ moveX: 1, moveZ: 0, attack: true, ability: true }, 1);
+    engine.bossInput({ moveX: 1, moveZ: 0, attack: true, ability: true, interact: false }, 1);
     state = engine.getState();
     expect(state.monsters[0].pos.x !== bossBefore.x || state.intruders.some((i) => i.hp < 60)).toBe(
       true,
@@ -413,7 +419,7 @@ describe('boss possession', () => {
     for (const member of weakened.intruders) member.hp = 1;
     engine.loadState(weakened);
     for (let i = 0; i < 12 && engine.getState().possession.active; i += 1) {
-      engine.bossInput({ moveX: 0, moveZ: 0, attack: true, ability: true }, 1);
+      engine.bossInput({ moveX: 0, moveZ: 0, attack: true, ability: true, interact: false }, 1);
       engine.tick(1);
     }
     state = engine.getState();
@@ -458,16 +464,25 @@ describe('adventurer mode', () => {
     expect(state.adventurerMeta.raids).toBe(1);
     // Attack the beast, then fireball terrain.
     for (let i = 0; i < 4 && engine.getState().monsters[0].alive; i += 1) {
-      engine.adventurerInput({ moveX: 0, moveZ: 0, attack: true, ability: false }, 1);
+      engine.adventurerInput(
+        { moveX: 0, moveZ: 0, attack: true, ability: false, interact: false },
+        1,
+      );
     }
     expect(engine.getState().monsters[0].alive).toBe(false);
     expect(engine.getState().playerAdventurer?.kills).toBeGreaterThanOrEqual(1);
-    engine.adventurerInput({ moveX: 0, moveZ: 0, attack: false, ability: true }, 1);
+    engine.adventurerInput(
+      { moveX: 0, moveZ: 0, attack: false, ability: true, interact: false },
+      1,
+    );
     state = engine.getState();
     expect(state.terrain.cells.some((c) => c.kind === 'fire')).toBe(true);
     // Move toward the tunnel.
     const zBefore = state.playerAdventurer!.z;
-    engine.adventurerInput({ moveX: 0, moveZ: 1, attack: false, ability: false }, 1);
+    engine.adventurerInput(
+      { moveX: 0, moveZ: 1, attack: false, ability: false, interact: false },
+      1,
+    );
     expect(engine.getState().playerAdventurer!.z).toBeGreaterThan(zBefore);
   });
 
@@ -499,7 +514,10 @@ describe('adventurer mode', () => {
     atCore.playerAdventurer!.roomId = CORE_ROOM_ID;
     atCore.adventurerRun!.outcome = 'active';
     engine.loadState(atCore);
-    const strike = engine.adventurerInput({ moveX: 0, moveZ: 0, attack: true, ability: false }, 1);
+    const strike = engine.adventurerInput(
+      { moveX: 0, moveZ: 0, attack: true, ability: false, interact: false },
+      1,
+    );
     expect(strike.ok, strike.message).toBe(true);
     state = engine.getState();
     expect(state.adventurerMeta.victories).toBe(1);
@@ -533,17 +551,33 @@ describe('guest adventurers', () => {
     expect(engine.getState().guestAdventurers).toHaveLength(1);
     // Input: attack kills the beast, ability ignites terrain, move works.
     for (let i = 0; i < 4 && engine.getState().monsters[0].alive; i += 1) {
-      engine.guestInput('guest-1', { moveX: 0, moveZ: 0, attack: true, ability: false }, 1);
+      engine.guestInput(
+        'guest-1',
+        { moveX: 0, moveZ: 0, attack: true, ability: false, interact: false },
+        1,
+      );
     }
     expect(engine.getState().monsters[0].alive).toBe(false);
-    engine.guestInput('guest-1', { moveX: 0, moveZ: 0, attack: false, ability: true }, 1);
+    engine.guestInput(
+      'guest-1',
+      { moveX: 0, moveZ: 0, attack: false, ability: true, interact: false },
+      1,
+    );
     expect(engine.getState().terrain.cells.some((c) => c.kind === 'fire')).toBe(true);
     const zBefore = engine.getState().intruders.find((i) => i.isGuest)!.pos.z;
-    engine.guestInput('guest-1', { moveX: 0, moveZ: 1, attack: false, ability: false }, 1);
+    engine.guestInput(
+      'guest-1',
+      { moveX: 0, moveZ: 1, attack: false, ability: false, interact: false },
+      1,
+    );
     expect(engine.getState().intruders.find((i) => i.isGuest)!.pos.z).toBeGreaterThan(zBefore);
     // Unknown guest + removal.
     expect(
-      engine.guestInput('nobody', { moveX: 0, moveZ: 0, attack: false, ability: false }, 1).ok,
+      engine.guestInput(
+        'nobody',
+        { moveX: 0, moveZ: 0, attack: false, ability: false, interact: false },
+        1,
+      ).ok,
     ).toBe(false);
     expect(engine.removeGuest('guest-1').ok).toBe(true);
     state = engine.getState();
@@ -560,7 +594,7 @@ describe('save v4 migration', () => {
     const state = engine.getState();
 
     // Verbatim v3 round-trip.
-    const parsed = parseSave(serializeSave(state));
+    const parsed = parseSave(serializeSave(state, DEFAULT_SETTINGS));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.message);
     expect(parsed.envelope.version).toBe(SAVE_VERSION);

@@ -217,5 +217,5 @@ export function engineBuildStair(engine: GameEngine, roomId: string): ActionResu
 
 /** Read/collect a plot drop via manipulate kind 'drop'. */
 export function engineReadDrop(engine: GameEngine, dropId: string, roomId?: string): ActionResult {
-  return engine.manipulate({ kind: 'drop', id: dropId, roomId, action: 'read-drop' });
+  return engine.manipulate({ kind: 'drop', id: dropId, roomId, action: 'read' });
 }

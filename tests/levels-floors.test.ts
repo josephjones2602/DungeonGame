@@ -19,7 +19,7 @@ import {
   TUNNEL_ROOM_ID,
   TUTORIAL_ROOM_ID,
 } from '../src/game/types';
-import { createChainFixtures, tickSeconds, tickUntil } from './helpers';
+import { createChainFixtures, type Overrides, tickSeconds, tickUntil } from './helpers';
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */

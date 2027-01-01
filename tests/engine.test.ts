@@ -53,7 +53,7 @@ const STARTER_INVENTORY = [
  */
 function fixtureEngine(
   seed = 42,
-  initialOverrides: Parameters<typeof createGameEngine>[0]['initialOverrides'] = {
+  initialOverrides: NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'] = {
     mana: 60,
     dp: 25,
     inventory: STARTER_INVENTORY,
@@ -502,6 +502,10 @@ describe('validated deltas and endings', () => {
       attackCooldown: 0,
       path: [],
       partyId: 'party_fixture',
+      threatLevel: 1,
+      partyStrength: 10,
+      partyName: 'Fixture Party',
+      floor: 0,
     });
     const notes = applyValidatedDeltas(
       state,

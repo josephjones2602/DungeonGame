@@ -16,6 +16,7 @@ import {
   topResonance,
 } from '../src/game/resonance';
 import { buildContextPacket, pickStorylet } from '../src/game/storyletEngine';
+import type { BehaviorSample } from '../src/game/types';
 import { feed, fixtureStorylet, sample } from './helpers';
 
 const ceilingGaze = { gazePitch: 1.0 };

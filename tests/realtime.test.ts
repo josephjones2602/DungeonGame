@@ -23,7 +23,7 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
  */
 function fixtureEngine(
   seed = 42,
-  initialOverrides: Parameters<typeof createGameEngine>[0]['initialOverrides'] = {
+  initialOverrides: NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'] = {
     mana: 60,
     dp: 25,
     discoveredElements: ['explosive_spore', 'gold_coin_pile'],

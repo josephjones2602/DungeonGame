@@ -23,7 +23,7 @@ import {
   TUTORIAL_ROOM_ID,
 } from '../src/game/types';
 
-export type Overrides = Parameters<typeof createGameEngine>[0]['initialOverrides'];
+export type Overrides = NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'];
 
 export function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
   return {

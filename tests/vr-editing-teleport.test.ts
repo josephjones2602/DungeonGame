@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGameEngine } from '../src/game/engine';
 import { parseSave, serializeSave } from '../src/game/save';
+import { DEFAULT_SETTINGS } from '../src/game/settings';
 import {
   CORE_ROOM_ID,
   ENTRANCE_ROOM_ID,
@@ -150,7 +151,7 @@ describe('edit locks: visitors never seal, hostiles do', () => {
         roomId: 'no_such_room',
       },
     ];
-    const parsed = parseSave(serializeSave(state as never));
+    const parsed = parseSave(serializeSave(state as never, DEFAULT_SETTINGS));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.envelope.state.intruders[0]?.roomId).not.toBe('no_such_room');
@@ -317,7 +318,7 @@ describe('arc teleport math + landing validity', () => {
 
   it('rejects void/wall (no surface), barrier, too far, locked, wrong floor/kind', () => {
     const arc = sampleArc({ x: 0, y: 1.6, z: 6 }, { x: 0, y: 0.25, z: -1 });
-    expect(findArcLanding(arc, [], { bounds }).valid).toBe(false);
+    expect(findArcLanding(arc, [], { bounds, origin: { x: 0, y: 1.6, z: 6 } }).valid).toBe(false);
     expect(
       findArcLanding(arc, [roomSurface()], {
         bounds: { ...bounds, minZ: 2 },
@@ -389,14 +390,28 @@ describe('body arc teleport engine + protocol', () => {
     const start = { x: adv.x, z: adv.z, floor: adv.floor };
     // Entrance -> tunnel (adjacent) is allowed.
     const ok = engine.adventurerInput(
-      { moveX: 0, moveZ: 0, attack: false, ability: false, teleport: { x: 0, z: -1, floor: 0 } },
+      {
+        moveX: 0,
+        moveZ: 0,
+        attack: false,
+        ability: false,
+        interact: false,
+        teleport: { x: 0, z: -1, floor: 0 },
+      },
       0.1,
     );
     expect(ok.message).toMatch(/blink/i);
     expect(engine.getState().playerAdventurer?.z).toBeCloseTo(-1, 0);
     // Immediate second blink is on cooldown.
     const cooled = engine.adventurerInput(
-      { moveX: 0, moveZ: 0, attack: false, ability: false, teleport: { x: 0, z: 0, floor: 0 } },
+      {
+        moveX: 0,
+        moveZ: 0,
+        attack: false,
+        ability: false,
+        interact: false,
+        teleport: { x: 0, z: 0, floor: 0 },
+      },
       0.1,
     );
     expect(cooled.message).toMatch(/reforming|blink/i);
@@ -408,19 +423,40 @@ describe('body arc teleport engine + protocol', () => {
     expect(engine.addGuestAdventurer('g1', 'Guest', 'fighter').ok).toBe(true);
     const far = engine.guestInput(
       'g1',
-      { moveX: 0, moveZ: 0, attack: false, ability: false, teleport: { x: 3, z: 0, floor: 0 } },
+      {
+        moveX: 0,
+        moveZ: 0,
+        attack: false,
+        ability: false,
+        interact: false,
+        teleport: { x: 3, z: 0, floor: 0 },
+      },
       0.1,
     );
     expect(far.message).toMatch(/doors|far|room/i);
     const wrongFloor = engine.guestInput(
       'g1',
-      { moveX: 0, moveZ: 0, attack: false, ability: false, teleport: { x: 0, z: -1, floor: 1 } },
+      {
+        moveX: 0,
+        moveZ: 0,
+        attack: false,
+        ability: false,
+        interact: false,
+        teleport: { x: 0, z: -1, floor: 1 },
+      },
       0.1,
     );
     expect(wrongFloor.message).toMatch(/floor|stair/i);
     const ok = engine.guestInput(
       'g1',
-      { moveX: 0, moveZ: 0, attack: false, ability: false, teleport: { x: 0, z: -1, floor: 0 } },
+      {
+        moveX: 0,
+        moveZ: 0,
+        attack: false,
+        ability: false,
+        interact: false,
+        teleport: { x: 0, z: -1, floor: 0 },
+      },
       0.1,
     );
     expect(ok.message).toMatch(/blink/i);
@@ -439,14 +475,17 @@ describe('body arc teleport engine + protocol', () => {
       seq: 1,
       teleport: { x: 0, z: -1, floor: 0 },
     };
-    const decoded = decodeMessage(JSON.parse(encodeMessage(message)) as unknown);
+    const wire = encodeMessage(message);
+    expect(wire).not.toBeNull();
+    const decoded = decodeMessage(JSON.parse(wire ?? 'null') as unknown);
     expect(decoded?.type).toBe('input');
     if (decoded?.type === 'input') expect(decoded.teleport).toEqual(message.teleport);
-    const bad = decodeMessage(
-      JSON.parse(
-        encodeMessage({ ...message, teleport: { x: 'no', z: 0, floor: 0 } } as never),
-      ) as unknown,
-    );
+    const badWire = encodeMessage({
+      ...message,
+      teleport: { x: 'no', z: 0, floor: 0 },
+    } as never);
+    expect(badWire).toBeNull();
+    const bad = decodeMessage(badWire);
     expect(bad).toBeNull();
     expect(
       clampGuestInput({ ...message, teleport: { x: Number.NaN, z: 0, floor: 0 } }).teleport,

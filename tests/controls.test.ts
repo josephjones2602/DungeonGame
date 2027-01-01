@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { createGameEngine } from '../src/game/engine';
 import { DEFAULT_SETTINGS } from '../src/game/settings';
 import { challengeDungeon, raidResultLink, shareLink } from '../src/game/share';
 import {
@@ -16,6 +17,7 @@ import {
   droppedItemsOf,
   engineCandidates,
   engineFootprint,
+  engineReadDrop,
   FLOOR_DROP,
   floorYOffset,
   roomCells,
@@ -727,6 +729,35 @@ describe('floor/shape contract helpers', () => {
     expect(clickActionFor('drop', 'dig')).toBe('read-drop');
     expect(clickActionFor('drop', 'speak')).toBe('read-drop');
     expect(CLICK_KINDS).toContain('drop');
+  });
+
+  it('scene drop click collects lore through the engine (action-name regression)', () => {
+    const engine = createGameEngine({
+      seed: 5,
+      initialOverrides: {
+        droppedItems: [
+          {
+            id: 'drop_fixture',
+            name: 'Torn orders',
+            roomId: 'room_tunnel',
+            floor: 0,
+            pos: { x: 0, z: -1 },
+            plotTitle: 'Orders',
+            plotText: 'Do not go below the third door.',
+            partyName: 'Fixture Party',
+            partyThreat: 1,
+            partyStrength: 10,
+            collected: false,
+          },
+        ],
+      },
+    });
+    const result = engineReadDrop(engine, 'drop_fixture', 'room_tunnel');
+    expect(result.ok, result.message).toBe(true);
+    expect(result.message).toContain('Orders');
+    const state = engine.getState();
+    expect(state.droppedItems[0].collected).toBe(true);
+    expect(state.loreCollection.map((entry) => entry.title)).toContain('Orders');
   });
 });
 

@@ -50,7 +50,7 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
 
 function fixtureEngine(
   seed = 42,
-  initialOverrides?: Parameters<typeof createGameEngine>[0]['initialOverrides'],
+  initialOverrides?: NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'],
   character: CharacterDef = fixtureCharacter(),
   storylet: Storylet = fixtureStorylet(),
 ): GameEngine {

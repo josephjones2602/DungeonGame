@@ -37,7 +37,7 @@ function fixtureCharacter(overrides: Partial<CharacterDef> = {}): CharacterDef {
   });
 }
 
-type Overrides = Parameters<typeof createGameEngine>[0]['initialOverrides'];
+type Overrides = NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'];
 
 function fixtureEngine(seed = 42, initialOverrides: Overrides = {}): GameEngine {
   return createGameEngine({

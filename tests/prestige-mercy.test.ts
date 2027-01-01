@@ -4,6 +4,7 @@ import { createGameEngine } from '../src/game/engine';
 import { isMercySpared } from '../src/game/mercy';
 import { levelScaledDpCost, levelScaledManaCost, prestigeNextCost } from '../src/game/prestige';
 import { parseSave, serializeSave } from '../src/game/save';
+import { DEFAULT_SETTINGS } from '../src/game/settings';
 import { buildStatScreen } from '../src/game/statScreen';
 import { bindingForKey } from '../src/scene/keymap';
 import { createChainFixtures, tickSeconds } from './helpers';
@@ -130,7 +131,7 @@ describe('prestige spending', () => {
     const engine = engineWith({ mana: 5000 });
     engine.purchasePrestige('trap_masterwork');
     engine.setMercyStance(true);
-    const parsed = parseSave(serializeSave(engine.getState()));
+    const parsed = parseSave(serializeSave(engine.getState(), DEFAULT_SETTINGS));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.message);
     expect(parsed.envelope.state.prestige.tiers.trap_masterwork).toBe(1);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loopPhase, personalityFor } from '../src/game/design';
 import { createGameEngine } from '../src/game/engine';
 import { parseSave, SAVE_VERSION, serializeSave } from '../src/game/save';
+import { DEFAULT_SETTINGS } from '../src/game/settings';
 import { contextualRoomMenu, costText, objectiveFor } from '../src/game/ux';
 
 describe('ground-up design spine', () => {
@@ -10,7 +11,7 @@ describe('ground-up design spine', () => {
     expect(engine.getState().mana).toBe(50);
     expect(engine.getState().dp).toBe(0);
     expect(costText(10, 3)).toBe('13 mana');
-    const parsed = parseSave(serializeSave(engine.getState()));
+    const parsed = parseSave(serializeSave(engine.getState(), DEFAULT_SETTINGS));
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.envelope.version).toBe(SAVE_VERSION);
@@ -57,7 +58,7 @@ describe('ground-up design spine', () => {
   it('new player: contextual verb digs, grows organ, reaches discovery objective', () => {
     const engine = createGameEngine({ seed: 11 });
     expect(objectiveFor(engine.getState()).id).toBe('dig_first');
-    let dig = { ok: false, roomId: undefined as string | undefined };
+    let dig: { ok: boolean; roomId?: string } = { ok: false };
     for (const c of engine.candidateCells(0)) {
       for (let reroll = 0; reroll < 60 && !dig.ok; reroll++) {
         if (engine.canBuildAt('build_corridor', c.x, c.z, { reroll }).ok) {

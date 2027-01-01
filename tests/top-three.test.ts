@@ -12,7 +12,7 @@ import {
 import { tickSeconds } from './helpers';
 
 function fixture(
-  overrides: Parameters<typeof createGameEngine>[0]['initialOverrides'] = {},
+  overrides: NonNullable<Parameters<typeof createGameEngine>[0]>['initialOverrides'] = {},
 ): GameEngine {
   return createGameEngine({
     seed: 1337,
