@@ -22,10 +22,13 @@ objective at a time; keyboard keys are shortcuts only — and **pointing manipul
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, and ghost
 cells. There are **no giant key-instruction placards**: desktop help
-lives in the overlay/README, VR help is small contextual prompts, a
-wrist tool chip, and small hover description boxes that say what trigger will do —
-anchored at the exact point your ray touches the wall or object, following your aim. **Tab/G pulls up a read-only stat
-screen** in front of you. The dungeon is continual (real-time, not
+lives in the overlay/README; in VR **nothing floats in front of your
+eyes** — objective, mode/resources and toasts live on a Rec Room-style
+**wrist watch** (raise/rotate your off-hand wrist to read), hover
+description boxes sit at the exact point your ray touches the wall or
+object, and on-demand panels (ledger, save choice, test report) open
+once low in your periphery and stay in the world. **Tab/G** (desktop)
+or the watch wheel (VR) pulls up the read-only stat ledger. The dungeon is continual (real-time, not
 turn-based), has a physical entrance adventurers walk in through, locks
 rooms against editing while adventurers are at or beyond them (rooms deeper
 than every adventurer stay editable), and hides delving
@@ -40,14 +43,15 @@ Above the entrance, a **surface village** grows on the plateau as your
 reputation spreads — campfire and tents, then an inn, guild hall, market,
 shrine, notice board, and watchtower, with a graveyard naming your
 victims, villagers wandering the square, and parties walking in down the
-lantern path. You are embodied as a **glowing wisp** whose form evolves
-with the biomes you touch. You can also flip sides: **raid your own
+lantern path. You have **no avatar body** — controllers and ray only;
+the Core's light learns a biome attunement from what you touch. You can also flip sides: **raid your own
 dungeon as an adventurer**, raid a **shared/challenge dungeon** from a
 link or seed, **host friends P2P** while they raid you live, **join** a
 friend's dungeon as a guest adventurer, or **possess your boss** when a
 party reaches its room. Menus are ~0.7× their old size, a translucent
 **clear barrier** walls the edge of the world, and VR locomotion is
-**arc point-and-teleport** by default (smooth sliding is opt-in comfort).
+**Rec Room style**: hold A/X arc teleport by default, thumbstick
+walking opt-in (teleport / walk / both).
 
 ## Scale: bigger dungeon, smaller people, smaller viewpoint
 
@@ -61,7 +65,7 @@ party reaches its room. Menus are ~0.7× their old size, a translucent
 | Guild Inspector | — | ~1.27m + tall hat, robe, glowing seal |
 | Desktop camera | fov 70, (0, 2.2, 7.5) | **fov 55, (0, 1.35, 5.4)**, spawn z 3.6 → 2.8 |
 | Desktop pan / Shift-pan | 3.2 / 6.5 m/s | **4.8 / 9.6 m/s**, bounds 1.5× |
-| VR smooth sliding | 2.4 m/s | **3.6 m/s** (teleport/snap unchanged) |
+| VR walking | — | **3.2 m/s** head-relative, sprint ×1.6 (teleport/snap unchanged) |
 
 Rooms are authored at 4m and scaled 1.5× as a group, so props, stairs,
 banners, torches, and in-room labels grow together with identical draw
@@ -107,7 +111,7 @@ flashing calms all of it.
 7. Louder mana glow = parties come sooner. Defend the path to your Core.
 8. Fleeing party? Point + trigger spares them (+reputation).
 9. New systems unlock when relevant — Defend, Speak, Combine, Guild, Prestige.
-10. Move in VR: push off-hand stick forward, aim the arc, release to blink.
+10. Move in VR: hold A/X, aim the arc, release to blink. Turn: dominant stick sideways, flick down = 180°.
 
 ## Play it live
 
@@ -160,48 +164,55 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    preview. Locked rooms explain why in one
    short line, only while you point at them.
 4. **Point at a room + trigger** opens its menu (trap / monster /
-   change purpose / boss). **Flick dominant stick left/right** cycles
-   the three plain modes — Build, Defend, Speak (Combine once
-   unlocked). **Flick up/down** cycles the choice (room purpose,
-   species, element, phrase).
-5. **Hold off-hand grip** (≥250 ms) for choices; flick dominant stick
-   left/right to change page — only unlocked pages exist (elements,
-   phrases, guild, prestige/mercy, comfort). Point + trigger selects,
-   release grip closes. Tap grip / Esc hides the objective until it
-   changes.
+   change purpose / boss) at the touch point. Modes (Build, Defend,
+   Speak, Combine once unlocked) live on the watch wheel; **flick
+   dominant stick up** cycles the choice (room purpose, species,
+   element, phrase). Dominant stick sideways turns you.
+5. **Raise your off-hand wrist** to read the watch (objective, mode,
+   resources, latest toast). **Hold off-hand grip** (≥250 ms) for the
+   watch wheel, anchored at that wrist; flick dominant stick
+   left/right to change page — only unlocked pages exist (modes,
+   elements, phrases, guild, prestige/mercy, comfort, ledger,
+   overview). Point + trigger selects, release grip closes. Tap grip
+   / Esc hides the objective until it changes.
 6. Grip combos: grip+B/Y designate boss room, grip+A/X build stair down,
    grip+thumbstick-click re-roll shape, grip+stick up/down shift focus
-   floor. **A/X** pulls up the modest stat ledger (off-hand stick
-   up/down pages it), **B/Y** toggles overview, double-click thumbstick
+   floor. The stat ledger is on the watch wheel (dominant stick
+   up/down pages it; it opens low in your periphery and stays put),
+   **B/Y** toggles overview, double-click thumbstick
    pauses, tap off-hand grip cancels. Save is on the wheel guild page;
    mercy/prestige are on the prestige page. Pointing/poke manipulates
    everything in the matrix below; item props can be grabbed and dragged
    into the Core to absorb. Save-file export/import is desktop-only.
 
-### Arc point-and-teleport (primary VR locomotion)
+### Movement: Rec Room scheme (VR)
 
-1. **Push and hold the off-hand thumbstick forward.** A parabolic arc
-   throws from your dominant controller; aim with that hand.
-2. The landing marker is **green = valid, red = invalid** (wall, void,
-   outside the barrier, locked boss room, wrong floor for a body).
-   Valid wisp surfaces: dungeon floors on any floor, boss room, stairs,
-   entrance stairs, and the village plateau.
-3. **Flick off-hand stick left/right while aiming** to rotate landing
-   facing in 15° steps (marker arrow shows it).
-   **Turning (any time you are not aiming): push the off-hand stick
-   sideways** — snap-turns by your comfort setting (15/30/45°, or
-   smooth at 0°); keep holding to keep turning. Same gesture in
-   dungeon, adventurer, guest, and possessed-boss modes.
-4. **Release the stick to centre to blink** (short fade; reduced
-   flashing cuts instantly). Pull the stick fully back, or press B/Y,
-   to cancel. Trigger/grip do nothing to editing while aiming.
-5. Overview mode is unaffected: arc is disabled there, B/Y returns.
-   Smooth locomotion is an opt-in comfort setting only — in smooth
-   mode the off-hand stick slides the wisp forward/back instead of
-   aiming the arc; sideways still turns.
-6. **Adventurer / guest / possessed-boss VR uses the same gesture.**
-   Bodies blink only within engine rules: same floor, short range,
-   current or next room; the possessed boss stays sealed in its room.
+1. **Teleport (default): hold A/X.** A parabolic arc throws from your
+   dominant controller; aim with that hand. The landing marker is
+   **green = valid, red = invalid** (wall, void, outside the barrier,
+   locked boss room, wrong floor for a body). Valid surfaces: dungeon
+   floors on any floor, boss room, stairs, entrance stairs, village
+   plateau.
+2. **Release A/X to blink** (short fade; reduced flashing cuts
+   instantly). Press B/Y or squeeze the off-hand grip to cancel.
+   **Dominant stick sideways while aiming** rotates landing facing
+   in 15° steps (marker arrow shows it).
+3. **Walk (comfort setting: teleport / walk / both): off-hand stick**,
+   head-relative with strafe, proportional speed, **stick click held
+   = sprint**. No head-bob; the comfort vignette darkens edges only
+   while you actually walk or turn, never at rest.
+4. **Turn: dominant stick sideways** — snap by your comfort setting
+   (15/30/45°, or smooth at 0°); keep holding to keep turning.
+   **Flick the dominant stick fully down for a 180° quick turn.**
+   Same in dungeon, adventurer, guest, and possessed-boss modes.
+5. **Trigger** is the contextual verb; **grip** is grab/watch;
+   **B/Y** overview (dungeon) / interact (body); double-click
+   thumbstick pauses; ledger + overview also live on the watch wheel.
+6. Overview disables arc/walk/turn (B/Y returns). **Bodies** blink
+   only within engine rules: same floor, short range, current or
+   next room; the possessed boss stays sealed in its room. Body
+   ability is grip (A/X in walk-only mode), jump is dominant stick
+   click, both grips leave the body.
 
 Production build / checks:
 
@@ -251,7 +262,7 @@ gate on clicking. Locked systems stay hidden until unlocked.
 | `Backspace` | Remove the last pending combo element |
 | `Esc` | Clear the pending combo / stop voice |
 | Click | Point + click: manipulate anything (matrix below) |
-| `Tab` / `G` | Pull up / put away the read-only stat screen (`Q`/`E` pages it while open, `Esc` closes; in VR A/X buttons, click panel to close) |
+| `Tab` / `G` | Pull up / put away the read-only stat screen (`Q`/`E` pages it while open, `Esc` closes; in VR watch wheel, click panel to close) |
 | `WASD` / Arrows | Pan the desktop viewpoint (`Shift+WASD` pans faster) |
 | Wheel | Zoom the desktop viewpoint |
 | `C` (hold) | Crouch — the dungeon notices stillness |
@@ -267,7 +278,7 @@ gate on clicking. Locked systems stay hidden until unlocked.
 | `B` | Designate the pointed room as the boss room (needed before descending) |
 | `N` | Build the stair down from the boss room (once the boss gate is satisfied) |
 | `P` | Save now ("the dungeon remembers"; autosave also runs every ~20s) |
-| `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume → **VR locomotion (teleport/smooth)** → **seated height** |
+| `O` | Cycle comfort settings: snap turn → vignette → height → label size → handedness → reduced flashing → volume → **VR locomotion (teleport/walk/both)** → **seated height** |
 | `H` | Accept the first guild contract offered |
 | `J` | Bribe the guild 50 Dread |
 | `K` | Impress the guild (invite inspection) |
@@ -314,9 +325,9 @@ itself is the feedback, and the lock lifts as they retreat or leave.
 
 ### Stat screen (read-only)
 
-`Tab`/`G` or VR A/X pulls a small diegetic ledger (0.55×0.69 m at
+`Tab`/`G` or the VR watch wheel pulls a small diegetic ledger (0.55×0.69 m at
 1.0 m) up in
-front of you; it follows smoothly and the dungeon keeps running behind it.
+low in your periphery in VR, where it stays world-anchored; the dungeon keeps running behind it.
 It shows the engine's `buildStatScreen(state)` sections — **Combinations**
 (discovered elements, known recipes, undiscovered count), **Names**
 (monsters, adventurers by party, characters met), **Abilities**
@@ -334,12 +345,12 @@ epithets in casual adventurer voice), **Nemesis** (your returning
 rival), and **Terrain** (active fire/water/ice/lava cells). Monster lines
 carry level, evolution title, and hunger; adventurer lines carry party
 role. There are **no action buttons**:
-`Q`/`E` pages (VR: off-hand stick up/down), `Tab`/`G`/`Esc`/clicking the panel
+`Q`/`E` pages (VR: dominant stick up/down), `Tab`/`G`/`Esc`/clicking the panel
 closes it, and all actions stay in the dungeon, by clicking things or
 using the wheel/keys. Opening it checks off the tutorial's stat-screen
 station.
 
-## Modes: village, wisp, adventurer, multiplayer, possession
+## Modes: village, attunement, adventurer, multiplayer, possession
 
 Press `U` (or the small **Modes** button) for the mode menu. It is
 deliberately compact, like the modest stat ledger, wrist wheel, and
@@ -362,18 +373,18 @@ every 7 days: spring petals, summer fireflies at night, autumn leaves,
 winter snow — particle counts capped, reduced flashing calms them. The
 overview (`M`) and desktop pan include the village.
 
-### The wisp (you)
+### Biome attunement (no avatar body)
 
-The dungeon player is a glowing voxel **wisp** — core-like energy with
-eyes and a flame tongue. Its **form** (plain, fungal, ember, frost,
-shadow, radiant, arcane, blood, chaos, verdant…) follows the biome you
-interact with most, with matching colours and trail; evolution stages
-(Greater, Elder) grow it and add horn shards, orbiting motes, and crown
-shards. On desktop it hovers at your cursor/focus point; in VR at your
-head/controller; guests see the host's wisp in multiplayer snapshots.
+The dungeon player has **no floating avatar** (the wisp was removed
+2027-01-01): in VR you are your controllers and ray; on desktop, the
+camera. What remains is **biome attunement** — the Core's light learns
+from the biomes you touch most (fungal, ember, frost, shadow, radiant,
+arcane, blood, chaos, verdant…), with evolution stages (Greater,
+Elder) recorded in the ledger. Guests see the host's Core, not a body;
+legacy snapshot/save wisp fields are accepted and ignored.
 
-> **VR entry:** spawn as the wisp inside the Core chamber, facing the
-> Core, DIG selected, arc teleport ready.
+> **VR entry:** spawn inside the Core chamber, facing the Core, DIG
+> selected, arc teleport ready. Raise your off-hand wrist for the watch.
 
 ### Adventurer solo / raid shared / challenge
 
@@ -388,12 +399,12 @@ copyable **result link** (`#result=`) to send back.
 
 | Adventurer / boss body | Desktop | Mobile | VR |
 | --- | --- | --- | --- |
-| Move | `WASD` (camera-relative), mouse turns, arrows turn | Virtual joystick | Dominant thumbstick (head-relative) |
+| Move | `WASD` (camera-relative), mouse turns, arrows turn | Virtual joystick | Hold A/X blink and/or off-hand stick walk (comfort setting) |
 | Attack | Left click or `J` | ⚔ button | Trigger |
-| Ability | `F` or `K` / right click | ✦ button | A/X |
+| Ability | `F` or `K` / right click | ✦ button | Grip (A/X in walk-only mode) |
 | Interact | `E` | ✋ button | B/Y |
 | Jump | `Space` | — | Thumbstick click |
-| Camera | `C` first/third person | third person | Head tracking; off-hand stick sideways turns (hold to repeat) |
+| Camera | `C` first/third person | third person | Head tracking; dominant stick sideways turns, flick down = 180° |
 | Leave | `Esc` (flee / release boss) | Modes menu | Both grips |
 
 ### Boss possession
@@ -458,10 +469,11 @@ building/prop silhouettes — instanced/shared materials and capped counts
 keep the Quest budget; hit volumes and threat bands are unchanged. All
 menus are ~0.7×. A translucent **clear barrier** walls the map edge
 (dungeon + village + overview) and every locomotion path — desktop pan,
-VR teleport/smooth, adventurer/boss/guest movement — is clamped inside
-it. VR defaults to **arc point-and-teleport + snap turn + vignette**; smooth
-sliding and **seated height** are opt-in comfort settings (`O` cycle or
-wrist-wheel comfort page, persisted).
+VR teleport/walk, adventurer/boss/guest movement — is clamped inside
+it. VR defaults to **hold-A/X arc teleport + snap turn + motion-only
+vignette**; walking (teleport/walk/both) and **seated height** are
+opt-in comfort settings (`O` cycle or watch-wheel comfort page,
+persisted).
 
 
 ## How to play
@@ -720,8 +732,11 @@ wrist-wheel comfort page, persisted).
   wind by room theme; arrival horns, boss/inspector/event/level-up/save
   stingers from deterministic motifs. Starts only after a user gesture,
   node-capped, mute/volume respected.
-- **Comfort**: arc point-and-teleport by default (smooth sliding
-  opt-in), snap turn (0/15/30/45°), movement vignette, seated height
+- **Comfort**: nothing persistent in front of your eyes (wrist watch,
+  touch-point hover boxes, low-periphery panels); Rec Room movement —
+  hold A/X arc teleport by default, off-hand stick walk opt-in
+  (teleport/walk/both), dominant stick snap/smooth turn + flick-down
+  180°, sprint on stick click, motion-only vignette, seated height
   toggle, standing height offset (±0.5m), label size (0.5–2×),
   left-handed controller swap, reduced flashing, master volume/mute.
   Adjust via `O`, the VR wheel comfort page, or the overlay Comfort
@@ -767,9 +782,9 @@ key, and no network call.
   enforcement, and barrier clamping. Multiplayer is `src/net/peer.ts`
   (WebRTC data channels, STUN only, no TURN) + `src/net/protocol.ts`
   (validated messages, snapshot diffing, guest-input gate); the guest
-  renders host snapshots in `src/scene/guestView.ts`. Village, wisp,
+  renders host snapshots in `src/scene/guestView.ts`. Village, attunement,
   terrain, barrier, and experimental dressing are
-  `src/scene/villageScene.ts`, `wisp.ts`, `terrainVisuals.ts`,
+  `src/scene/villageScene.ts`, `comfortUi.ts`, `terrainVisuals.ts`,
   `barrier.ts`, `experimental.ts`.
 - **Scene** (`src/scene/`): procedural voxel dungeon — canvas pixel-art
   textures with `NearestFilter`, `InstancedMesh` blocks, simple Lambert/basic
@@ -818,7 +833,7 @@ key, and no network call.
   `reputation.ts` (standing, contracts, bribe/impress, tourists),
   `events.ts` (world-event scheduler + merchant), `endings.ts` (six
   endings + legacy traits), `village.ts` (surface village stages,
-  seasons, day/night arrivals), `avatar.ts` (wisp forms by biome
+  seasons, day/night arrivals), `avatar.ts` (biome attunement
   interaction), `terrain.ts` (fire/water/ice/lava/spore simulation),
   `titles.ts` (epithets, achievements, adventurer letters),
   `nemesis.ts` (the returning rival), `possession.ts` (boss

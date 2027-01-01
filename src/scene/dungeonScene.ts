@@ -56,8 +56,8 @@
  * Expansion visuals: the surface village grows on the plateau north of
  * the entrance (villageScene.ts: buildings by stage, labelled
  * graveyard, villagers, notice board, day/night + season weather);
- * the player is embodied as a glowing wisp (wisp.ts, form/trail from
- * avatar state); rooms carry seeded experimental dressing
+ * the player has no avatar body (controllers/ray only; biome
+ * attunement tints the Core); rooms carry seeded experimental dressing
  * (experimental.ts — irregular clusters, hanging growths, glowing
  * veins, per-biome/floor palettes, still voxel/pixel-art); terrain
  * cells render as animated voxel clusters (terrainVisuals.ts); a
@@ -175,7 +175,6 @@ import {
   voxelCone,
   voxelSphere,
 } from './voxel.js';
-import { WispVisual } from './wisp.js';
 
 const MAX_ITEM_PROPS = 8;
 
@@ -451,7 +450,6 @@ export class DungeonScene {
   private readonly village = new VillageVisuals();
   private readonly terrainVis = new TerrainVisuals();
   private readonly barrierVis = new BarrierVisual();
-  private readonly wisp = new WispVisual();
   private readonly guestView = new GuestView();
   private guestMode = false;
   private doorSeals: Group | null = null;
@@ -462,8 +460,9 @@ export class DungeonScene {
   private dirLight: DirectionalLight | null = null;
   private hemiLight: HemisphereLight | null = null;
   private ambientLight: AmbientLight | null = null;
-  /** Session-driven wisp hover point (cursor/head/controller). */
-  private wispTarget: { x: number; y: number; z: number } | null = null;
+  /** VR toast sink: wrist watch (nothing floats in front of eyes). */
+  private toastSink: ((message: string) => void) | null = null;
+  private lastPlayerYaw: number | null = null;
   /** Village walk-ins: creature key -> progress + formation offset. */
   private readonly walkIns = new Map<string, { t: number; fx: number; fz: number }>();
   private resPrintMat: MeshBasicMaterial | null = null;
@@ -507,11 +506,10 @@ export class DungeonScene {
     this.dirLight = dir;
     ambient.add(dir);
     this.staticEntities.push(world.createTransformEntity(ambient));
-    // Expansion visual roots (village, terrain, barrier, wisp, guest).
+    // Expansion visual roots (village, terrain, barrier, guest).
     this.staticEntities.push(world.createTransformEntity(this.village.group));
     this.staticEntities.push(world.createTransformEntity(this.terrainVis.group));
     this.staticEntities.push(world.createTransformEntity(this.barrierVis.group));
-    this.staticEntities.push(world.createTransformEntity(this.wisp.group));
     this.staticEntities.push(world.createTransformEntity(this.guestView.group));
 
     this.settings = normalizeSettings(settings ?? DEFAULT_SETTINGS);
@@ -533,12 +531,26 @@ export class DungeonScene {
   /* Public API                                                        */
   /* ---------------------------------------------------------------- */
 
+  /** Wire the VR wrist-watch toast sink (InWorldControls). */
+  setToastSink(sink: ((message: string) => void) | null): void {
+    this.toastSink = sink;
+  }
+
+  private immersive(): boolean {
+    return this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
+  }
+
   /**
-   * Show a fading toast label near the Core. InWorldControls routes action
-   * results here via its onToast option; engine events toast on their own.
+   * Toasts: desktop shows a fading label near the Core; in VR they go
+   * to the wrist watch only — nothing floats in front of the eyes.
    */
   showToast(message: string): void {
-    if (!this.toastLabel || !message) return;
+    if (!message) return;
+    if (this.immersive()) {
+      this.toastSink?.(message);
+      return;
+    }
+    if (!this.toastLabel) return;
     this.toastLabel.setText(truncateText(message, 160));
     this.toastLabel.setOpacity(1);
     this.toastUntil = this.elapsed + 4.5;
@@ -630,7 +642,14 @@ export class DungeonScene {
       const speed = this.lastPlayerPos && dt > 0 ? pos.distanceTo(this.lastPlayerPos) / dt : 0;
       if (!this.lastPlayerPos) this.lastPlayerPos = pos.clone();
       else this.lastPlayerPos.copy(pos);
-      const target = this.settings.vignette ? (speed > 0.25 ? 0.72 : 0.18) : 0;
+      const yaw = this.world.player.rotation.y;
+      const yawRate =
+        this.lastPlayerYaw !== null && dt > 0 ? Math.abs(yaw - this.lastPlayerYaw) / dt : 0;
+      this.lastPlayerYaw = yaw;
+      // Comfort vignette ONLY while walking/turning — at rest there
+      // is nothing in front of the eyes at all.
+      const moving = speed > 0.25 && speed < 8; // blink jumps excluded
+      const target = this.settings.vignette && (moving || yawRate > 0.35) ? 0.72 : 0;
       this.vignetteOpacity += (target - this.vignetteOpacity) * Math.min(1, dt * 6);
       this.vignetteMat.opacity = this.vignetteOpacity;
       this.vignetteMesh.visible = this.settings.vignette && this.vignetteOpacity > 0.01;
@@ -659,19 +678,9 @@ export class DungeonScene {
     return this.guestMode ? this.guestView.bounds : this.bounds;
   }
 
-  /** Host wisp world position (for multiplayer snapshots). */
-  get wispPosition(): { x: number; y: number; z: number } {
-    return this.wisp.position;
-  }
-
-  /** Session sets where the wisp hovers (cursor / head / controller). */
-  setWispTarget(target: { x: number; y: number; z: number } | null): void {
-    this.wispTarget = target;
-  }
-
   /**
    * Guest multiplayer: hide the local dungeon and render the host
-   * snapshot instead (rooms/monsters/intruders/wisp/terrain/village).
+   * snapshot instead (rooms/monsters/intruders/terrain/village).
    * Pass null to return to the local dungeon.
    */
   setGuestSnapshot(snapshot: SnapshotMessage | null): void {
@@ -707,7 +716,6 @@ export class DungeonScene {
     this.village.group.visible = visible;
     this.terrainVis.group.visible = visible;
     this.barrierVis.group.visible = visible;
-    this.wisp.group.visible = visible;
     if (this.coreGroup) this.coreGroup.visible = visible;
     if (this.statusLabel) this.statusLabel.sprite.visible = visible;
     if (this.narrativeLabel) this.narrativeLabel.sprite.visible = visible;
@@ -735,7 +743,8 @@ export class DungeonScene {
   }
 
   private buildLabels(): void {
-    // Core status: always readable, renders through walls.
+    // Core status: desktop furniture. In VR resources live on the
+    // wrist watch, so this never floats in front of the eyes.
     this.statusLabel = makeTextSprite('Mana – (dig/build) · Dread – (traps/monsters)', {
       lineHeight: 0.3,
       maxWorldWidth: 3.8,
@@ -745,12 +754,13 @@ export class DungeonScene {
     this.statusLabel.sprite.position.set(0, 3.6, 0);
     this.staticEntities.push(this.world.createTransformEntity(this.statusLabel.sprite));
 
-    // Narrative speech: floats above the active intruder, else the Core.
+    // Narrative speech: world-anchored above the speaker, depth-tested
+    // so it never renders through walls into central vision.
     this.narrativeLabel = makeTextSprite('', {
       lineHeight: 0.27,
       maxWorldWidth: 4.4,
       wrapWidthPx: 760,
-      depthTest: false,
+      depthTest: true,
       background: 'rgba(24, 14, 38, 0.82)',
       borderColor: 'rgba(255, 217, 77, 0.55)',
     });
@@ -864,8 +874,10 @@ export class DungeonScene {
       (this.coreGroup?.position.y ?? this.coreAnchor.y) + CORE_CRYSTAL_HEIGHT,
       this.coreAnchor.z + facingZ * CORE_WALL_STANDOFF,
     );
-    // Status/toast labels ride in front of the wall-mounted Core.
+    // Status/toast labels ride in front of the wall-mounted Core on
+    // desktop only; VR reads the wrist watch instead.
     if (this.statusLabel) {
+      this.statusLabel.sprite.visible = !this.immersive() && !this.guestMode;
       this.statusLabel.sprite.position.set(
         this.coreAnchor.x + facingX * 0.65,
         this.coreAnchor.y + 2.7,
@@ -873,6 +885,7 @@ export class DungeonScene {
       );
     }
     if (this.toastLabel) {
+      this.toastLabel.sprite.visible = !this.immersive() && !this.guestMode;
       this.toastLabel.sprite.position.set(
         this.coreAnchor.x + facingX * 1.6,
         this.coreAnchor.y + 0.7,
@@ -1106,7 +1119,7 @@ export class DungeonScene {
         ? this.creatures.get(this.narrativeAnchorKey)
         : undefined;
       const tx = anchor ? anchor.group.position.x : this.corePos.x;
-      const ty = anchor ? anchor.baseY + anchor.topY + 0.45 : this.coreAnchor.y + 3.2;
+      const ty = anchor ? anchor.baseY + anchor.topY + 0.3 : this.coreAnchor.y + 2.9;
       const tz = anchor ? anchor.group.position.z : this.corePos.z;
       const pos = this.narrativeLabel.sprite.position;
       pos.x += (tx - pos.x) * moveT;
@@ -1166,9 +1179,9 @@ export class DungeonScene {
     }
 
     // Expansion visuals: village sky/weather/villagers drive the
-    // scene background/fog/light by day phase + season; wisp hovers
-    // at the session target (else above the Core); terrain/barrier
-    // pulse; guest view lerps its snapshot creatures.
+    // scene background/fog/light by day phase + season; terrain/
+    // barrier pulse; guest view lerps its snapshot creatures.
+    // No avatar body: the player is controllers/ray only.
     if (this.guestMode) {
       this.guestView.update(dt, time, this.settings.reducedFlashing);
     } else if (state) {
@@ -1191,13 +1204,6 @@ export class DungeonScene {
       }
       this.terrainVis.update(time, this.settings.reducedFlashing);
       this.barrierVis.update(time, this.settings.reducedFlashing);
-      const target = this.wispTarget ?? {
-        x: this.corePos.x + Math.sin(time * 0.7) * 0.8,
-        y: this.corePos.y + 0.75,
-        z: this.corePos.z + Math.cos(time * 0.7) * 0.8,
-      };
-      this.wisp.setTarget(target.x, target.y, target.z);
-      this.wisp.update(dt, time, this.settings.reducedFlashing);
     }
 
     // Inventory props: bob, click-to-absorb (desktop), grab-to-Core (VR).
@@ -1243,7 +1249,6 @@ export class DungeonScene {
     this.village.dispose();
     this.terrainVis.dispose();
     this.barrierVis.dispose();
-    this.wisp.dispose();
     this.guestView.dispose();
     this.statusLabel = null;
     this.narrativeLabel = null;
@@ -1332,7 +1337,7 @@ export class DungeonScene {
     if (level !== undefined) this.lastDungeonLevel = level;
     this.syncRooms(state);
     this.syncCreatures(state);
-    // Expansion: village, terrain, barrier bounds, wisp form, seals.
+    // Expansion: village, terrain, barrier bounds, seals.
     this.village.sync(state, this.settings.labelScale);
     this.terrainVis.sync(state.terrain.cells);
     const boundCells = state.rooms.flatMap((room) =>
@@ -1340,12 +1345,6 @@ export class DungeonScene {
     );
     this.bounds = computeWorldBounds(boundCells);
     this.barrierVis.sync(this.bounds, this.settings.labelScale);
-    this.wisp.setForm(
-      state.avatar.form,
-      state.avatar.evolutionStage,
-      this.settings.labelScale,
-      state.prestige?.tiers.wisp_regalia ?? 0,
-    );
     this.syncPrestigeVisuals(state);
     this.syncDoorSeals(state);
     this.syncItems(state);

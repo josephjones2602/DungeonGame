@@ -1,11 +1,11 @@
 /**
  * Joystick turning: one scheme everywhere in VR.
  *
- * The OFF-hand (modifier) thumbstick sideways turns the player —
- * dungeon wisp, adventurer body, guest, possessed boss. The dominant
- * stick keeps its jobs (mode flicks in dungeon mode, body movement
- * in smooth mode), so turning never fights them. While arc-aiming,
- * the same sideways flick sets landing facing instead.
+ * Rec Room scheme: the DOMINANT thumbstick sideways turns the
+ * player — dungeon, adventurer body, guest, possessed boss alike —
+ * and flicking it fully down is a 180° quick turn. The off-hand
+ * stick walks. While arc-aiming, dominant sideways sets landing
+ * facing instead.
  *
  * Snap mode (comfort setting 15/30/45°): push past the threshold to
  * turn one step immediately; keep holding to repeat at a comfortable
@@ -106,4 +106,34 @@ export function rotateRigAroundHead(
     rig.rotation.y += deltaRad;
   }
   return rig.rotation.y;
+}
+
+/** Rec Room quick turn: flick the turn stick fully down for 180°. */
+export const QUICK_TURN_THRESHOLD = 0.72;
+export const QUICK_TURN_REARM = 0.4;
+
+export interface QuickTurnState {
+  armed: boolean;
+}
+
+export function initialQuickTurnState(): QuickTurnState {
+  return { armed: true };
+}
+
+/**
+ * Edge-triggered 180° turn from a downward stick flick. Fires once
+ * per flick; the stick must come back toward centre to re-arm, so
+ * holding it down does not spin the player repeatedly.
+ */
+export function quickTurnStep(
+  state: QuickTurnState,
+  stickY: number,
+): { state: QuickTurnState; deltaRad: number } {
+  if (stickY < QUICK_TURN_REARM) {
+    return { state: { armed: true }, deltaRad: 0 };
+  }
+  if (state.armed && stickY >= QUICK_TURN_THRESHOLD) {
+    return { state: { armed: false }, deltaRad: Math.PI };
+  }
+  return { state, deltaRad: 0 };
 }

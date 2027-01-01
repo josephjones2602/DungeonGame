@@ -64,8 +64,8 @@ function harness(ctx: Partial<VrContext> = {}) {
 }
 
 describe('vrInputStep: dominant thumbstick flicks', () => {
-  it('flicks left/right to cycle, edge-only, with re-arm and cooldown', () => {
-    const h = harness();
+  it('flicks left/right to page the open wheel, edge-only, re-arm + cooldown', () => {
+    const h = harness({ wheelOpen: true });
     expect(h.step([pad(), pad([], 0.9)], 0)).toEqual([{ type: 'cycle_tool', dir: 1 }]);
     // Held past the threshold: no repeat.
     expect(h.step([pad(), pad([], 0.95)], 100)).toEqual([]);
@@ -85,24 +85,27 @@ describe('vrInputStep: dominant thumbstick flicks', () => {
     expect(h.step([pad([], 0.95), pad()], 300)).toEqual([]);
   });
 
-  it('pages the stat screen with off-hand up/down, still cycles tools left/right', () => {
+  it('pages the stat screen with dominant up/down; sideways is turn (no action)', () => {
     const h = harness({ statScreenOpen: true });
-    // Off-hand (left) stick pages; dominant stick is free for tools.
-    expect(h.step([pad([], 0, -0.9), pad()], 0)).toEqual([{ type: 'stat_page', dir: -1 }]);
+    expect(h.step([pad(), pad([], 0, -0.9)], 0)).toEqual([{ type: 'stat_page', dir: -1 }]);
     h.step([pad(), pad()], 100);
-    expect(h.step([pad([], 0, 0.9), pad()], 300)).toEqual([{ type: 'stat_page', dir: 1 }]);
+    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([{ type: 'stat_page', dir: 1 }]);
     h.step([pad(), pad()], 400);
-    expect(h.step([pad(), pad([], 0.9)], 600)).toEqual([{ type: 'cycle_tool', dir: 1 }]);
-    // Dominant up/down does not page (it cycles selection when closed).
+    // Sideways belongs to turning, never to this machine.
+    expect(h.step([pad(), pad([], 0.9)], 600)).toEqual([]);
+    // Off-hand stick walks; it never pages.
     const h2 = harness({ statScreenOpen: true });
-    expect(h2.step([pad(), pad([], 0, -0.9)], 0)).toEqual([]);
+    expect(h2.step([pad([], 0, -0.9), pad()], 0)).toEqual([]);
   });
 
-  it('cycles selection with dominant up/down while wheel/ledger closed', () => {
+  it('cycles selection with dominant flick up; flick down is reserved 180° turn', () => {
     const h = harness();
     expect(h.step([pad(), pad([], 0, -0.9)], 0)).toEqual([{ type: 'cycle_selection', dir: -1 }]);
     h.step([pad(), pad()], 100);
-    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([{ type: 'cycle_selection', dir: 1 }]);
+    expect(h.step([pad(), pad([], 0, 0.9)], 300)).toEqual([]);
+    // Sideways with wheel closed is turning: no discrete action.
+    h.step([pad(), pad()], 400);
+    expect(h.step([pad(), pad([], 0.9)], 600)).toEqual([]);
   });
 
   it('arc aiming suppresses tool/selection/wheel actions entirely', () => {
@@ -231,19 +234,23 @@ describe('vrInputStep: grip combos and legacy bindings', () => {
 
 describe('vrInputStep: handedness and single controller', () => {
   it('leftHanded swaps the modifier grip and flick stick', () => {
-    const h = harness({ leftHanded: true });
+    const h = harness({ leftHanded: true, wheelOpen: true });
     expect(h.step([pad([], 0.9), pad()], 0)).toEqual([{ type: 'cycle_tool', dir: 1 }]);
-    h.step([pad(), pad([grip])], 300);
-    expect(h.step([pad(), pad([grip])], 600)).toEqual([{ type: 'open_wheel' }]);
-    expect(h.step([pad(), pad()], 700)).toEqual([{ type: 'close_wheel' }]);
+    h.step([pad(), pad([grip])], 300, { wheelOpen: false });
+    expect(h.step([pad(), pad([grip])], 600, { wheelOpen: false })).toEqual([
+      { type: 'open_wheel' },
+    ]);
+    expect(h.step([pad(), pad()], 700, { wheelOpen: false })).toEqual([{ type: 'close_wheel' }]);
   });
 
   it('one tracked controller takes both roles', () => {
-    const h = harness();
+    const h = harness({ wheelOpen: true });
     expect(h.step([null, pad([], 0.9)], 0)).toEqual([{ type: 'cycle_tool', dir: 1 }]);
-    h.step([null, pad([grip])], 300);
-    expect(h.step([null, pad([grip])], 600)).toEqual([{ type: 'open_wheel' }]);
-    expect(h.step([null, pad()], 700)).toEqual([{ type: 'close_wheel' }]);
+    h.step([null, pad([grip])], 300, { wheelOpen: false });
+    expect(h.step([null, pad([grip])], 600, { wheelOpen: false })).toEqual([
+      { type: 'open_wheel' },
+    ]);
+    expect(h.step([null, pad()], 700, { wheelOpen: false })).toEqual([{ type: 'close_wheel' }]);
   });
 
   it('never mutates the input state', () => {

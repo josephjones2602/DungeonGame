@@ -68,7 +68,6 @@ import {
   WEATHER_PARTICLE_CAP,
   WHEEL_RADIUS,
   weatherFor,
-  wispScale,
 } from '../src/scene/modes';
 import {
   attackerColor,
@@ -826,16 +825,20 @@ describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
     expect(weatherFor('summer', 'day')).toBe('none');
   });
 
-  it('locomotion plan: teleport+snap+vignette default, smooth/seated opt-in', () => {
+  it('locomotion plan: teleport default, walk/both opt-in, seated drop', () => {
     const plan = locomotionPlan(DEFAULT_SETTINGS);
     expect(plan.mode).toBe('teleport');
     expect(plan.teleport).toBe(true);
-    expect(plan.smooth).toBe(false);
+    expect(plan.walk).toBe(false);
     expect(plan.snapTurnDegrees).toBe(30);
     expect(plan.vignette).toBe(true);
-    const smooth = locomotionPlan({ ...DEFAULT_SETTINGS, locomotionMode: 'smooth' });
-    expect(smooth.mode).toBe('smooth');
-    expect(smooth.smooth).toBe(true);
+    const walk = locomotionPlan({ ...DEFAULT_SETTINGS, locomotionMode: 'walk' });
+    expect(walk.mode).toBe('walk');
+    expect(walk.walk).toBe(true);
+    expect(walk.teleport).toBe(false);
+    const both = locomotionPlan({ ...DEFAULT_SETTINGS, locomotionMode: 'both' });
+    expect(both.walk).toBe(true);
+    expect(both.teleport).toBe(true);
     const seated = locomotionPlan({ ...DEFAULT_SETTINGS, seated: true });
     expect(seated.heightOffsetM).toBeCloseTo(DEFAULT_SETTINGS.heightOffsetM - SEATED_DROP_M);
     // Blink threshold: one frame of sliding is not a blink; a teleport is.
@@ -869,14 +872,13 @@ describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
     expect(routeHash('#result=r1.garbage').kind).toBe('none');
   });
 
-  it('experimental jitter is seeded, bounded, and varied; wisp grows', () => {
+  it('experimental jitter is seeded, bounded, and varied', () => {
     const a = voxelJitter(42);
     expect(voxelJitter(42)).toEqual(a);
     expect(a.scale).toBeGreaterThan(0.6);
     expect(a.scale).toBeLessThan(1.5);
     expect(Math.abs(a.tilt)).toBeLessThan(0.4);
     expect(voxelJitter(43)).not.toEqual(a);
-    expect(wispScale(3)).toBeGreaterThan(wispScale(0));
     expect(floorPalette(0)).not.toEqual(floorPalette(2));
     for (const kind of [
       'fire',

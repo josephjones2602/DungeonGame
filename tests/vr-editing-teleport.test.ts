@@ -20,7 +20,7 @@ import {
   findArcLanding,
   sampleArc,
   type TeleportSurface,
-  teleportGesture,
+  teleportButtonGesture,
 } from '../src/scene/arcTeleport';
 import {
   chooseGhostReroll,
@@ -225,10 +225,8 @@ describe('hover affordances + wrist chip + prompts', () => {
   it('context prompt teaches dig, then turn, then teleport, then wheel, then rests', () => {
     const base = { secondsInVr: 10, dug: false, teleported: false, wheelOpened: false };
     expect(vrContextPrompt(base)).toMatch(/point at a wall/i);
-    expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick sideways/i);
-    expect(vrContextPrompt({ ...base, dug: true, turned: true })).toMatch(
-      /off-hand stick forward/i,
-    );
+    expect(vrContextPrompt({ ...base, dug: true })).toMatch(/dominant stick sideways/i);
+    expect(vrContextPrompt({ ...base, dug: true, turned: true })).toMatch(/hold A\/X/i);
     expect(vrContextPrompt({ ...base, dug: true, turned: true, teleported: true })).toMatch(
       /grip/i,
     );
@@ -355,12 +353,13 @@ describe('arc teleport math + landing validity', () => {
     ).toBe('not-allowed');
   });
 
-  it('gesture hysteresis: forward aims, centre commits, pull-back cancels', () => {
-    expect(teleportGesture(-0.8, false)).toBe('aiming');
-    expect(teleportGesture(-0.4, false)).toBe('idle');
-    expect(teleportGesture(-0.8, true)).toBe('aiming');
-    expect(teleportGesture(-0.1, true)).toBe('commit');
-    expect(teleportGesture(0.8, true)).toBe('cancel');
+  it('button gesture: hold A/X aims, release commits, B/Y cancels', () => {
+    expect(teleportButtonGesture(true, false, false)).toBe('aiming');
+    expect(teleportButtonGesture(false, false, false)).toBe('idle');
+    expect(teleportButtonGesture(true, false, true)).toBe('aiming');
+    expect(teleportButtonGesture(false, false, true)).toBe('commit');
+    expect(teleportButtonGesture(true, true, true)).toBe('cancel');
+    expect(teleportButtonGesture(false, true, false)).toBe('idle');
   });
 
   it('facing steps are edge-triggered and re-arm near centre', () => {

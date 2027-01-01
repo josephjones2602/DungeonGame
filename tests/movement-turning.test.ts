@@ -85,6 +85,7 @@ describe('joystick turning', () => {
       turned: false,
       secondsInVr: 30,
     });
-    expect(prompt).toMatch(/off-hand stick sideways/i);
+    expect(prompt).toMatch(/dominant stick sideways/i);
+    expect(prompt).toMatch(/180/);
   });
 });

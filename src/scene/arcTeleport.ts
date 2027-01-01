@@ -1,12 +1,11 @@
 /**
  * Arc point-and-teleport: pure math + landing validity.
  *
- * Joseph's VR locomotion directive: push the OFF-hand thumbstick
- * forward and hold to throw a parabolic arc from the dominant
- * controller ray, release the stick to blink to the landing marker.
- * The trigger stays editing/manipulation, the off-hand grip stays
- * the wrist wheel, dominant stick flicks cycle tools/selection, and
- * off-hand stick sideways is snap-turn/facing — one gesture each.
+ * Rec Room locomotion (Joseph, 2027-01-01): HOLD A/X to throw a
+ * parabolic arc from the dominant controller ray, release A/X to
+ * blink to the landing marker. The off-hand stick walks, the
+ * dominant stick turns (sideways snap, down = 180°), trigger stays
+ * editing/manipulation, grip stays the wrist watch/wheel.
  *
  * This module is pure (no Three, no DOM, no IWSDK) so the arc shape,
  * surface crossing, barrier/lock-in validity, and stick hysteresis
@@ -229,38 +228,36 @@ export function findArcLanding(
     point,
     surface,
     reason: null,
-    label: `Release stick to blink — ${surface.label}`,
+    label: `Release A/X to blink — ${surface.label}`,
   };
 }
 
 /* ------------------------------------------------------------------ */
-/* Stick gesture: push forward to aim, release to blink                */
+/* Button gesture: hold A/X to aim, release to blink (Rec Room)        */
 /* ------------------------------------------------------------------ */
-
-/** Off-hand stick Y (negative = pushed forward/up) that starts aiming. */
-export const TELEPORT_AIM_START_Y = -0.55;
-/** While aiming, stick Y above this (near centre) commits the blink. */
-export const TELEPORT_AIM_RELEASE_Y = -0.25;
-/** Pulling the stick fully back while aiming cancels instead. */
-export const TELEPORT_AIM_CANCEL_Y = 0.65;
 
 export type TeleportGesture = 'idle' | 'aiming' | 'commit' | 'cancel';
 
 /**
- * Hysteresis for the aim gesture so a held stick does not flicker:
- * start past -0.55, commit when it returns above -0.25, cancel when
- * pulled back past +0.65. `aiming` is the caller's current state.
+ * Hold-to-aim hysteresis for the teleport button: pressing A/X
+ * starts aiming, releasing it commits the blink, and pressing the
+ * cancel button (B/Y) while aiming cancels instead. `aiming` is the
+ * caller's current state. A cancel press while not aiming is idle,
+ * so B/Y keeps its other jobs (overview / interact).
  */
-export function teleportGesture(stickY: number, aiming: boolean): TeleportGesture {
-  const y = Number.isFinite(stickY) ? stickY : 0;
-  if (!aiming) return y <= TELEPORT_AIM_START_Y ? 'aiming' : 'idle';
-  if (y >= TELEPORT_AIM_CANCEL_Y) return 'cancel';
-  if (y >= TELEPORT_AIM_RELEASE_Y) return 'commit';
+export function teleportButtonGesture(
+  aimHeld: boolean,
+  cancelPressed: boolean,
+  aiming: boolean,
+): TeleportGesture {
+  if (!aiming) return aimHeld ? 'aiming' : 'idle';
+  if (cancelPressed) return 'cancel';
+  if (!aimHeld) return 'commit';
   return 'aiming';
 }
 
 /**
- * Facing control while aiming: off-hand stick X nudges the landing
+ * Facing control while aiming: dominant stick X nudges the landing
  * facing in snap steps. Returns the signed step (-1, 0, +1) for this
  * frame given the previous X, edge-triggered past ±0.55 and re-armed
  * below ±0.3, so holding the stick sideways does not spin.

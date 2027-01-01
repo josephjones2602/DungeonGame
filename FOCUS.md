@@ -19,6 +19,26 @@ explained at the moment, refusals carry remedies, plain mode menu
 terrain seeded by room kinds/traps, resonance near-unlock callbacks.
 Needs Joseph's headset verdict before calling it intuitive.
 
+## Comfort pass (2027-01-01, Joseph: "things float right in front of my eyes")
+
+Applied: nothing persistent in central vision — objective/mode/
+resources/toasts on a Rec Room-style wrist watch (raise/rotate the
+off-hand wrist to read), hover boxes stay at the ray touch point,
+ledger/save-choice/test-report open once at a low-periphery anchor
+and stay world-anchored, scene status/toast/tool labels are
+desktop-only, narrative is depth-tested at the speaker, vignette
+only while walking/turning. Wisp avatar deleted (own view, desktop
+cursor, guest snapshot; legacy fields ignored; biome attunement
+data kept). Movement is now the Rec Room scheme: hold A/X arc
+teleport, off-hand stick walk (teleport/walk/both, click sprint),
+dominant stick sideways snap/smooth turn, flick down = 180°,
+trigger contextual verb, grip watch/grab, B/Y overview/interact,
+ledger on the watch wheel. Deferred: ray magnetism beyond existing
+anchor smoothing, hand-proxy models (controllers/ray only),
+subtitles/sound icons, party path preview, time control.
+Needs Joseph's headset verdict: watch readability/gesture, A/X hold
+feel, dominant-stick turning, walking comfort.
+
 ## Top-three player-experience pass (2026-12-31, Joseph: "Do the top three")
 
 1. **Test-report button** — wheel/F9/overlay copies a session log
@@ -99,8 +119,8 @@ wheel reach for Undo/Report, clipboard behaviour in Quest browser.
    more wheel pages, more verbs. The game is ~43k lines of `src/`,
    9 tools, 6 wheel pages, ~51 engine API methods, and a ~2 MB bundle.
    Sprawl is the risk; depth in dig/defend/deepen is the opportunity.
-5. **Giant in-world text.** Removed. Small contextual prompts, hover
-   labels, wrist chip, and a modest ledger only.
+5. **Giant in-world text.** Removed. Wrist watch, touch-point hover
+   labels, and a modest low-periphery ledger only.
 
 ## Evidence notes
 

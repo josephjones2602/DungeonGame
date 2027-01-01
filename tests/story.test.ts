@@ -674,7 +674,7 @@ describe('stat screen model', () => {
       'Story & Guild Rules',
       'Guild & Standing',
       'Village & Seasons',
-      'Wisp Avatar',
+      'Biome Attunement',
       'Titles & Achievements',
       'Nemesis',
       'Terrain',

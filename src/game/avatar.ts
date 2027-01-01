@@ -1,5 +1,8 @@
 /**
- * The wisp avatar: what the core looks like when it goes visiting.
+ * Biome attunement: what the Core's light learns from the biomes it
+ * touches. (The floating wisp avatar body was removed 2027-01-01 at
+ * Joseph's direction; this data remains as Core attunement/titles,
+ * with legacy form ids kept for save compatibility.)
  *
  * The player is a dungeon core, but the thing that drifts through
  * the halls — poking rooms, watching parties, being the cursor with
@@ -110,7 +113,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'fungal_wisp',
     biome: 'fungal',
-    name: 'Sporecap Wisp',
+    name: 'Sporecap Attunement',
     color: 0x7ee08a,
     glowColor: 0xc4ffb8,
     trailColor: 0x4caf6d,
@@ -121,7 +124,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'ember_wisp',
     biome: 'ember',
-    name: 'Ember Wisp',
+    name: 'Ember Attunement',
     color: 0xff8a3d,
     glowColor: 0xffd23d,
     trailColor: 0xff5a1f,
@@ -132,7 +135,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'frost_wisp',
     biome: 'frost',
-    name: 'Frost Wisp',
+    name: 'Frost Attunement',
     color: 0x9be7ff,
     glowColor: 0xe8fbff,
     trailColor: 0x5fc4e8,
@@ -143,7 +146,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'stone_wisp',
     biome: 'stone',
-    name: 'Stone Wisp',
+    name: 'Stone Attunement',
     color: 0xb8a88f,
     glowColor: 0xe6dcc4,
     trailColor: 0x8a7a5f,
@@ -154,7 +157,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'shadow_wisp',
     biome: 'shadow',
-    name: 'Gloam Wisp',
+    name: 'Gloam Attunement',
     color: 0x4a3a6b,
     glowColor: 0x9d7bff,
     trailColor: 0x2a1f45,
@@ -165,7 +168,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'radiant_wisp',
     biome: 'radiant',
-    name: 'Dawn Wisp',
+    name: 'Dawn Attunement',
     color: 0xffd76b,
     glowColor: 0xfff3c4,
     trailColor: 0xffb03a,
@@ -176,7 +179,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'arcane_wisp',
     biome: 'arcane',
-    name: 'Rune Wisp',
+    name: 'Rune Attunement',
     color: 0x6b8cff,
     glowColor: 0xc4d4ff,
     trailColor: 0x3a5aff,
@@ -187,7 +190,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'blood_wisp',
     biome: 'blood',
-    name: 'Crimson Wisp',
+    name: 'Crimson Attunement',
     color: 0xd63a4a,
     glowColor: 0xff8a8a,
     trailColor: 0x8f1d2c,
@@ -198,7 +201,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'chaos_wisp',
     biome: 'chaos',
-    name: 'Unraveling Wisp',
+    name: 'Unraveling Attunement',
     color: 0xff4ad6,
     glowColor: 0x7bffb2,
     trailColor: 0x4ad6ff,
@@ -209,7 +212,7 @@ export const WISP_FORMS: WispFormDef[] = [
   {
     id: 'verdant_wisp',
     biome: 'verdant',
-    name: 'Bramble Wisp',
+    name: 'Bramble Attunement',
     color: 0x4ade80,
     glowColor: 0xd9ffb0,
     trailColor: 0x2f9e57,

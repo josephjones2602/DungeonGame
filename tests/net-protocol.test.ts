@@ -185,9 +185,12 @@ describe('decode rejects garbage', () => {
     expect(
       decodeMessage(wire({ type: 'chat', from: 'Jo', text: 'x'.repeat(MAX_CHAT_CHARS + 1) })),
     ).toBeNull();
+    // Wisp removed: snapshots without it are valid, legacy wisp is
+    // accepted and ignored.
     const snapshot = makeSnapshot() as unknown as Record<string, unknown>;
     delete snapshot.wisp;
-    expect(decodeMessage(wire(snapshot))).toBeNull();
+    expect(decodeMessage(wire(snapshot))).not.toBeNull();
+    expect(decodeMessage(wire({ ...makeSnapshot(), wisp: 'garbage' }))).not.toBeNull();
     expect(decodeMessage(wire({ ...makeSnapshot(), tick: -1 }))).toBeNull();
     expect(decodeMessage(wire({ ...makeSnapshot(), monsters: [{ id: 'm' }] }))).toBeNull();
   });

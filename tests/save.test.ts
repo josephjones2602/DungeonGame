@@ -108,7 +108,7 @@ const CUSTOM_SETTINGS: ComfortSettings = {
   reducedFlashing: true,
   masterVolume: 0.35,
   muted: true,
-  locomotionMode: 'smooth',
+  locomotionMode: 'both',
   seated: true,
 };
 

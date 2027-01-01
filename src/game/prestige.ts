@@ -87,10 +87,10 @@ export const PRESTIGE_CATALOG: PrestigeDef[] = [
   },
   {
     id: 'wisp_regalia',
-    name: 'Wisp Regalia',
+    name: 'Core Regalia',
     baseManaCost: 100,
-    blurb: 'A crown of sparks and a longer, prouder trail for your wisp.',
-    effect: 'Cosmetic: brighter wisp, larger halo, longer trail per tier.',
+    blurb: 'A crown of sparks around the Core, prouder with every tier.',
+    effect: 'Cosmetic: brighter Core halo and spark crown per tier.',
   },
   {
     id: 'emission_lens',

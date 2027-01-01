@@ -5,12 +5,12 @@
  * locomotion disabled, grabbing kept), the deterministic real-time
  * game engine, the procedural voxel dungeon scene, and the in-dungeon
  * controls. No giant placards: desktop help lives in the overlay /
- * README, VR help is small contextual prompts + wrist chip. Editing
- * happens inside the dungeon: DIG ghosts glow through walls, hover
- * labels say what trigger will do, dominant stick flicks cycle tools
- * and selection, hold off-hand grip for the wheel, and arc
- * point-and-teleport (off-hand stick forward, release to blink) is
- * the primary way to move.
+ * README, VR help lives on the wrist watch (nothing floats in
+ * front of the eyes). Editing happens inside the dungeon: DIG
+ * ghosts glow through walls, hover labels at the touch point say
+ * what trigger will do, hold off-hand grip for the watch wheel,
+ * and movement is Rec Room style (hold A/X arc teleport, off-hand
+ * stick walk, dominant stick turn / flick-down 180°).
  *
  * Persistence (save.ts): settings + legacy load immediately; a saved
  * dungeon waits paused behind a Continue / New Dungeon choice so an
@@ -27,11 +27,12 @@
  * user gesture (pointer down / Enter VR).
  *
  * Expansion: the surface village grows north of the entrance, the
- * player is a glowing wisp, and session.ts owns play modes (Dungeon /
- * Adventurer / Raid / Host / Join), boss possession, push-to-talk
- * voice (hold T), share links (#raid= / #result=), P2P multiplayer,
- * arc teleport, and barrier clamping. Entering VR spawns you as the
- * wisp inside the Core chamber, facing the Core. A pending save
+ * player has no avatar body (controllers/ray only), and session.ts
+ * owns play modes (Dungeon / Adventurer / Raid / Host / Join), boss
+ * possession, push-to-talk voice (hold T), share links (#raid= /
+ * #result=), P2P multiplayer, Rec Room movement, and barrier
+ * clamping. Entering VR spawns you inside the Core chamber, facing
+ * the Core. A pending save
  * choice appears as a small in-world Continue / New panel in VR.
  */
 
@@ -228,6 +229,8 @@ World.create(sceneContainer, projectOptions).then((world) => {
       else if (id === 'possess-decline') session.possessDecline();
     },
   });
+  // VR toasts go to the wrist watch; desktop keeps the Core label.
+  scene.setToastSink((message) => controls.showWristToast(message));
 
   const modeOverlay = new ModeOverlay({
     onMode: (mode) => session?.setMode(mode),

@@ -12,9 +12,12 @@
  *   dungeon footprints AND the surface village, and every locomotion
  *   path (desktop pan, VR teleport/smooth, adventurer/boss/guest
  *   camera) clamps through clampToBounds so nobody falls off.
- * - Comfort locomotion: arc point-and-teleport (off-hand stick
- *   forward, dominant ray aims, release to blink) + snap turn + vignette by default;
- *   smooth sliding is opt-in (settings.locomotionMode).
+ * - Comfort locomotion, Rec Room scheme (2027-01-01): hold A/X to
+ *   cast the teleport arc, release to blink; off-hand stick walks
+ *   (teleport / walk / both comfort setting); dominant stick
+ *   sideways snap-turns, flick down = 180° quick turn. Nothing
+ *   persistent floats in front of the eyes — objective, resources
+ *   and toasts live on the wrist watch (comfortUi.ts).
  * - The village sits on the surface plateau north of the entrance
  *   (entrance cell 0,-2; stair top at world z ~-20.4, y 2.64).
  */
@@ -278,13 +281,15 @@ export const WEATHER_PARTICLE_CAP = 220;
 /* Comfort locomotion                                                  */
 /* ------------------------------------------------------------------ */
 
-export type LocomotionMode = 'teleport' | 'smooth';
+export type LocomotionMode = 'teleport' | 'walk' | 'both';
 
 export interface LocomotionPlan {
   mode: LocomotionMode;
-  /** Blink/teleport allowed (always true; it is the comfort default). */
+  /** Arc teleport allowed (teleport or both). */
   teleport: boolean;
-  /** Continuous sliding allowed (only when the player opted in). */
+  /** Thumbstick walking allowed (walk or both). */
+  walk: boolean;
+  /** Back-compat alias for walk (older call sites/tests). */
   smooth: boolean;
   snapTurnDegrees: number;
   vignette: boolean;
@@ -293,18 +298,21 @@ export interface LocomotionPlan {
 }
 
 /**
- * Resolve comfort settings into the locomotion plan the scene enforces:
- * teleport/blink + snap + vignette unless smooth was chosen; seated
- * mode lowers the eye by SEATED_DROP_M on top of the height offset.
+ * Resolve comfort settings into the locomotion plan the scene
+ * enforces (Rec Room scheme): teleport is the comfort default,
+ * walking is opt-in, 'both' allows either; seated mode lowers the
+ * eye by SEATED_DROP_M on top of the height offset.
  */
 export const SEATED_DROP_M = 0.45;
 
 export function locomotionPlan(settings: ComfortSettings): LocomotionPlan {
-  const smooth = settings.locomotionMode === 'smooth';
+  const mode = settings.locomotionMode;
+  const walk = mode === 'walk' || mode === 'both';
   return {
-    mode: smooth ? 'smooth' : 'teleport',
-    teleport: true,
-    smooth,
+    mode,
+    teleport: mode === 'teleport' || mode === 'both',
+    walk,
+    smooth: walk,
     snapTurnDegrees: settings.snapTurnDegrees,
     vignette: settings.vignette,
     heightOffsetM: settings.heightOffsetM - (settings.seated ? SEATED_DROP_M : 0),
@@ -323,14 +331,8 @@ export function isBlinkDelta(dx: number, dz: number): boolean {
 }
 
 /* ------------------------------------------------------------------ */
-/* Wisp + terrain visual specs                                         */
+/* Terrain visual specs                                         */
 /* ------------------------------------------------------------------ */
-
-/** Wisp body radius by evolution stage 0..3 (Greater/Elder grow). */
-export function wispScale(evolutionStage: number): number {
-  const stage = Math.min(3, Math.max(0, Math.floor(evolutionStage) || 0));
-  return 0.16 + stage * 0.055;
-}
 
 export type TerrainVisualKind =
   'fire' | 'water' | 'ice' | 'lava' | 'oil' | 'spores' | 'steam' | 'rubble';

@@ -5,16 +5,21 @@
  * comfort locomotion enforcement, and barrier clamping. Runs after
  * InWorldControls each frame so body camera / clamp wins.
  *
- * VR entry: spawn as the wisp inside the Core chamber, facing the
- * Core. Primary locomotion is arc point-and-teleport (off-hand stick
- * forward, dominant ray aims, release blinks) in dungeon and body
- * modes alike; smooth sliding is opt-in comfort only. IWSDK stock
- * locomotion is disabled — this module + InWorldControls own it.
+ * VR entry: spawn inside the Core chamber, facing the Core — no
+ * avatar body, controllers/ray only (wisp removed 2027-01-01).
+ * Movement is the Rec Room scheme in dungeon and body modes alike:
+ * hold A/X arc teleport, off-hand stick walk, dominant stick turn
+ * (sideways snap, down = 180°). IWSDK stock locomotion is disabled
+ * — this module + InWorldControls own it.
  */
 import { Quaternion, Vector3, VisibilityState, type World } from '@iwsdk/core';
 import type { AdventurerClassId, AdventurerInput } from '../game/adventurer.js';
 import { CLASSES } from '../game/adventurer.js';
-import type { ComfortSettings } from '../game/settings.js';
+import {
+  type ComfortSettings,
+  locomotionAllowsTeleport,
+  locomotionAllowsWalk,
+} from '../game/settings.js';
 import { raidResultLink, shareLink } from '../game/share.js';
 import type { GameEngine, GameState } from '../game/types.js';
 import { calendarAt } from '../game/village.js';
@@ -34,7 +39,7 @@ import {
   type LandingResult,
   sampleArc,
   type TeleportSurface,
-  teleportGesture,
+  teleportButtonGesture,
 } from './arcTeleport.js';
 import { ArcTeleportVisual, controllerRayPose, pulseHaptics } from './arcTeleportVisual.js';
 import { roomCells, roomFloor } from './contract.js';
@@ -52,7 +57,15 @@ import {
 } from './modes.js';
 import { CELL_SIZE } from './scale.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
-import { initialTurnState, rotateRigAroundHead, type TurnState, turnStep } from './turning.js';
+import {
+  initialQuickTurnState,
+  initialTurnState,
+  type QuickTurnState,
+  quickTurnStep,
+  rotateRigAroundHead,
+  type TurnState,
+  turnStep,
+} from './turning.js';
 import { isVoiceSupported, VoiceInput } from './voice.js';
 import { hashString } from './voxel.js';
 
@@ -91,6 +104,7 @@ export class Session {
     right: null,
   };
   private turnState: TurnState = initialTurnState();
+  private quickTurnState: QuickTurnState = initialQuickTurnState();
   private possessed = false;
   private promptShownAt = -1;
   private promptCooldownUntil = 0;
@@ -119,7 +133,7 @@ export class Session {
   private readonly arcVisual: ArcTeleportVisual;
   private arcAiming = false;
   private arcFacingDeltaDeg = 0;
-  private prevNonDomStickX = 0;
+  private prevDomStickX = 0;
   private pendingTeleport: { x: number; z: number; floor: number } | null = null;
   private lastGuestSnapshot: SnapshotMessage | null = null;
   private readonly tmpVec = new Vector3();
@@ -194,7 +208,7 @@ export class Session {
       overlay.setHud(null);
       overlay.setTouchVisible(false);
       engine.setPlayerPresent(true);
-      toast('You are the Core. The wisp is you; build, spawn, bluff. (U for modes)');
+      toast('You are the Core. Build, spawn, bluff. (U for modes)');
     } else if (mode === 'adventurer') {
       this.raidDungeonName = 'your own dungeon';
       this.startRaid('adventurer');
@@ -503,7 +517,6 @@ export class Session {
   private buildSnapshot(): SnapshotMessage {
     const state = this.opts.engine.getState();
     const calendar = calendarAt(state.time);
-    const wisp = this.opts.scene.wispPosition;
     return {
       type: 'snapshot',
       tick: ++this.snapshotTick,
@@ -553,13 +566,6 @@ export class Session {
         })),
       coreHp: state.coreHp,
       coreMaxHp: state.coreMaxHp,
-      wisp: {
-        x: wisp.x,
-        y: wisp.y,
-        z: wisp.z,
-        floor: 0,
-        form: state.avatar.form,
-      },
       terrain: state.terrain.cells
         .filter((c) => c.kind !== 'none')
         .map((c) => ({ x: c.x, z: c.z, floor: c.floor, kind: c.kind })),
@@ -644,7 +650,7 @@ export class Session {
         this.opts.engine.setPlayerPresent(false);
         overlay.feed(`🏘 Welcome to ${msg.dungeonName}. Raid the Core!`);
         this.opts.toast(
-          'You are in — VR: off-hand stick forward aims the blink arc, release to move. Trigger attacks the Core.',
+          'You are in — VR: hold A/X to aim the blink arc, release to move. Trigger attacks the Core.',
         );
         break;
       case 'chat':
@@ -897,15 +903,15 @@ export class Session {
       const player = world.player as unknown as { rotation?: { y: number } };
       if (player.rotation) player.rotation.y = Math.atan2(fx, fz) + Math.PI;
       toast(
-        plan.mode === 'teleport'
-          ? 'You are the wisp. DIG is on: point at a wall, pull trigger to dig beyond it. Move: push off-hand stick forward, aim arc, release. Hold off-hand grip for tools.'
-          : 'You are the wisp. DIG is on: point at a wall, pull trigger to dig beyond it. Smooth slide: off-hand stick. Hold off-hand grip for tools.',
+        plan.walk && !plan.teleport
+          ? 'DIG is on: point at a wall, pull trigger to dig beyond it. Walk: off-hand stick. Turn: dominant stick. Raise your off-hand wrist for the watch; hold its grip for tools.'
+          : 'DIG is on: point at a wall, pull trigger to dig beyond it. Move: hold A/X, aim arc, release to blink. Turn: dominant stick. Raise your off-hand wrist for the watch; hold its grip for tools.',
       );
     } else {
       toast(
-        plan.mode === 'teleport'
-          ? 'Move: push off-hand stick forward, aim the arc with your dominant hand, release to blink. Trigger attacks; A/X ability; B/Y interact.'
-          : 'Smooth move: dominant stick. Trigger attacks; A/X ability; B/Y interact; off-hand stick sideways turns.',
+        plan.walk && !plan.teleport
+          ? 'Walk: off-hand stick (click = sprint). Turn: dominant stick, flick down = 180°. Trigger attacks; A/X ability; B/Y interact; dominant stick click jumps.'
+          : 'Move: hold A/X, aim the arc, release to blink. Turn: dominant stick, flick down = 180°. Trigger attacks; grip ability; B/Y interact; dominant stick click jumps.',
       );
     }
     engine.setPlayerPresent(this.mode === 'dungeon' || this.mode === 'host');
@@ -930,7 +936,7 @@ export class Session {
     if (this.disposed) return;
     this.elapsed = time;
     const dt = Math.min(Math.max(delta, 0), 0.1);
-    const { engine, scene, controls, overlay, world } = this.opts;
+    const { engine, controls, overlay, world } = this.opts;
     const state = engine.getState();
     const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
     const pads = immersive ? this.readPads() : { left: null, right: null };
@@ -971,6 +977,7 @@ export class Session {
         overlay.setPossessionPrompt(
           '👑 The boss offers its body — party locked in until boss or party dies. I / VR trigger accepts, X / VR grip declines.',
         );
+        this.opts.toast('👑 The boss offers its body. Trigger accepts, grip declines.');
       } else if (time - this.promptShownAt > 25) {
         // Let the prompt rest; it returns if the offer still stands.
         this.promptShownAt = -1;
@@ -1053,25 +1060,6 @@ export class Session {
     if (this.bodyActive()) {
       this.updateBody(dt, state, pads, immersive, plan.snapTurnDegrees);
     } else {
-      // Wisp hover: VR head/controller, desktop cursor/focus point.
-      if (this.mode === 'dungeon' || this.mode === 'host') {
-        if (immersive) {
-          const head = this.headPose();
-          if (head) {
-            const fx = Math.sin(head.yaw);
-            const fz = -Math.cos(head.yaw);
-            scene.setWispTarget({
-              x: head.pos.x + fx * 0.65 + fz * 0.3,
-              y: head.pos.y - 0.12,
-              z: head.pos.z + fz * 0.65 - fx * 0.3,
-            });
-          }
-        } else {
-          scene.setWispTarget(controls.focusPoint());
-        }
-      } else {
-        scene.setWispTarget(null);
-      }
       this.cancelBodyArc();
       this.enforceLocomotion(immersive);
     }
@@ -1238,34 +1226,35 @@ export class Session {
     prevDominant: PadState | null,
   ): boolean {
     const settings = this.opts.getSettings();
-    if (settings.locomotionMode !== 'teleport') {
+    if (!locomotionAllowsTeleport(settings.locomotionMode)) {
       this.cancelBodyArc();
       return false;
     }
-    const stickY = nonDominant?.stickY ?? 0;
-    const stickX = nonDominant?.stickX ?? 0;
+    // Hold A/X to aim (Rec Room), dominant stick sideways = facing.
+    const aimHeld = dominant?.a === true;
+    const stickX = dominant?.stickX ?? 0;
     if (!this.arcAiming) {
       const canStart =
         nonDominant?.grip !== true &&
         dominant?.trigger !== true &&
-        teleportGesture(stickY, false) === 'aiming';
+        teleportButtonGesture(aimHeld, false, false) === 'aiming';
       if (!canStart) {
-        this.prevNonDomStickX = stickX;
+        this.prevDomStickX = stickX;
         return false;
       }
       this.arcAiming = true;
       this.arcFacingDeltaDeg = 0;
-      this.prevNonDomStickX = stickX;
+      this.prevDomStickX = stickX;
     }
     if (nonDominant?.grip || (dominant?.b && !prevDominant?.b)) {
       this.cancelBodyArc(true);
       this.opts.toast('Blink cancelled.');
-      this.prevNonDomStickX = stickX;
+      this.prevDomStickX = stickX;
       return true;
     }
-    const step = facingStep(stickX, this.prevNonDomStickX);
+    const step = facingStep(stickX, this.prevDomStickX);
     if (step !== 0) this.arcFacingDeltaDeg += step * FACING_STEP_DEGREES;
-    this.prevNonDomStickX = stickX;
+    this.prevDomStickX = stickX;
 
     const context = this.bodyArcContext(state);
     const pose = controllerRayPose(this.opts.world, settings.leftHanded ? 'left' : 'right');
@@ -1301,7 +1290,7 @@ export class Session {
       landing,
       (player.rotation?.y ?? 0) + (this.arcFacingDeltaDeg * Math.PI) / 180,
     );
-    const gesture = teleportGesture(stickY, true);
+    const gesture = teleportButtonGesture(aimHeld, false, true);
     if (gesture === 'cancel') {
       this.cancelBodyArc(true);
       this.opts.toast('Blink cancelled.');
@@ -1361,20 +1350,21 @@ export class Session {
     if (immersive && dominant) {
       const aiming = this.updateBodyArc(state, dominant, nonDominant, prevDominant);
       if (!aiming) {
-        if (settings.locomotionMode === 'smooth') {
-          intentX += dominant.stickX;
-          intentZ += dominant.stickY;
+        // Walking: OFF-hand stick (Rec Room), click held = sprint.
+        if (locomotionAllowsWalk(settings.locomotionMode) && nonDominant) {
+          const sprint = nonDominant.stickClick ? 1.5 : 1;
+          intentX += nonDominant.stickX * sprint;
+          intentZ += nonDominant.stickY * sprint;
         }
-        // Turning: off-hand stick sideways (snap per comfort setting,
-        // smooth at 0°; hold to repeat) — same scheme as dungeon mode.
+        // Turning: DOMINANT stick sideways (snap/smooth), flick
+        // down = 180° — same scheme as dungeon mode.
         {
-          const step = turnStep(
-            this.turnState,
-            nonDominant?.stickX ?? 0,
-            snapDegrees,
-            performance.now(),
-            dt,
-          );
+          const quick = quickTurnStep(this.quickTurnState, dominant.stickY);
+          this.quickTurnState = quick.state;
+          const step =
+            quick.deltaRad !== 0
+              ? { state: this.turnState, deltaRad: quick.deltaRad, snapped: true }
+              : turnStep(this.turnState, dominant.stickX, snapDegrees, performance.now(), dt);
           this.turnState = step.state;
           if (step.deltaRad !== 0) {
             const head = headObject(world);
@@ -1384,7 +1374,7 @@ export class Session {
             rotateRigAroundHead(world.player, tmp, step.deltaRad);
             this.yaw += step.deltaRad;
             if (step.snapped) {
-              pulseHaptics(world, settings.leftHanded ? 'right' : 'left', 0.3, 25);
+              pulseHaptics(world, settings.leftHanded ? 'left' : 'right', 0.3, 25);
               this.opts.sessionLog?.input(
                 'turn',
                 `${step.deltaRad < 0 ? 'right' : 'left'} ${snapDegrees}° body yaw=${world.player.rotation.y.toFixed(2)}`,
@@ -1392,9 +1382,16 @@ export class Session {
             }
           }
         }
-        this.prevNonDomStickX = nonDominant?.stickX ?? 0;
+        this.prevDomStickX = dominant.stickX;
         if (dominant.trigger && !prevDominant?.trigger) this.pressQueue.attack = true;
-        if (dominant.a && !prevDominant?.a) this.pressQueue.ability = true;
+        // Ability: A/X in walk-only mode (A/X is teleport otherwise,
+        // where grip is ability — Rec Room grab/use).
+        if (
+          (!locomotionAllowsTeleport(settings.locomotionMode) && dominant.a && !prevDominant?.a) ||
+          (dominant.grip && !prevDominant?.grip && !nonDominant?.grip)
+        ) {
+          this.pressQueue.ability = true;
+        }
         if (dominant.b && !prevDominant?.b) this.pressQueue.interact = true;
         if (dominant.stickClick && !prevDominant?.stickClick) this.pressQueue.jump = true;
         if (dominant.grip && nonDominant?.grip && !(prevDominant?.grip && prevNonDominant?.grip)) {
@@ -1412,9 +1409,9 @@ export class Session {
     if (overlay.touch.interact && !this.prevTouch.interact) this.pressQueue.interact = true;
 
     const len = Math.hypot(intentX, intentZ);
-    if (len > 1) {
-      intentX /= len;
-      intentZ /= len;
+    if (len > 1.5) {
+      intentX = (intentX / len) * 1.5;
+      intentZ = (intentZ / len) * 1.5;
     }
     // Rotate camera-relative intent into world axes.
     const sin = Math.sin(this.yaw);
@@ -1499,12 +1496,11 @@ export class Session {
     rig.z = clamped.z;
     const player = world.player as unknown as { rotation?: { y: number } };
     if (player.rotation && !immersive) player.rotation.y = this.yaw;
-    scene.setWispTarget(null);
   }
 
   /**
    * Clear barrier for dungeon/host/guest-waiting. Locomotion itself is
-   * owned by InWorldControls (arc teleport / opt-in smooth slide) and
+   * owned by InWorldControls (Rec Room teleport/walk/turn) and
    * this module (body arc); IWSDK stock locomotion is disabled, so
    * there is no slide-revert hack fighting the rig. Overview eye may
    * sit outside the barrier; normal play may not.

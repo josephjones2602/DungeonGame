@@ -208,9 +208,12 @@ export interface VrPromptState {
 export function vrContextPrompt(state: VrPromptState): string | null {
   if (state.secondsInVr > 240) return null;
   if (!state.dug) return 'BUILD: point at a wall, pull trigger to dig beyond it.';
-  if (!state.turned) return 'Turn: push the off-hand stick sideways. Hold to keep turning.';
-  if (!state.teleported) return 'Move: push off-hand stick forward, aim arc, release.';
-  if (!state.wheelOpened) return 'Hold off-hand grip for choices. Point at a room for its menu.';
+  if (!state.turned)
+    return 'Turn: push the dominant stick sideways. Flick it down for a 180° turn.';
+  if (!state.teleported)
+    return 'Move: hold A/X, aim the arc, release to blink. Off-hand stick walks (comfort setting).';
+  if (!state.wheelOpened)
+    return 'Raise your off-hand wrist for the watch. Hold its grip for choices.';
   return null;
 }
 

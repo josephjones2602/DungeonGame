@@ -13,26 +13,29 @@
  *   axes[2] thumbstick X      axes[3] thumbstick Y (negative = pushed up)
  *
  * Hands: the DOMINANT hand (right unless ctx.leftHanded) points, pulls
- * the trigger, and flicks its thumbstick; its grip is left alone so
- * squeeze-grabbing items keeps working. The NON-DOMINANT grip is the
- * modifier / wheel hand. If only one controller is tracked, that one
- * takes both roles. The non-dominant thumbstick is unused here
- * (reserved for locomotion turning).
+ * the trigger, and turns with its thumbstick (Rec Room scheme); its
+ * grip is left alone so squeeze-grabbing items keeps working. The
+ * NON-DOMINANT grip is the modifier / watch hand and its thumbstick
+ * walks. If only one controller is tracked, that one takes both
+ * roles. Turning, walking and arc teleport are scene-owned; this
+ * machine only emits the discrete actions below.
  *
  * Mapping (everything the keyboard could do, without a keyboard):
- *   Dominant thumbstick flick left/right ......... cycle_tool -1 / +1
- *     (edge-triggered at |x| > 0.7, must re-centre below 0.4 to
- *     re-arm, 250 ms cooldown; while the wheel is open the scene may
- *     read this as "move the wheel highlight" instead)
- *   Non-dominant thumbstick flick up/down, stat open
- *     ........................................... stat_page -1 / +1
- *   Non-dominant thumbstick push forward + hold . arc teleport aim
- *     (scene-owned, arcTeleport.ts; release blinks. While aiming this
- *     machine emits nothing, so tool/stat/wheel inputs cannot
- *     double-fire mid-aim.)
- *   Dominant thumbstick flick up/down ........... cycle_selection
+ *   Dominant thumbstick sideways ................. snap/smooth turn
+ *     (scene-owned, turning.ts; while the watch wheel is open the
+ *     flick instead pages the wheel: cycle_tool -1 / +1)
+ *   Dominant thumbstick flick down ............... 180° quick turn
+ *     (scene-owned; reserved, so it never cycles selection)
+ *   Dominant thumbstick flick up ................. cycle_selection
  *     (wheel closed, ledger closed, no grip: room/species/phrase/
- *     element/trap-mode selection, the Q/E equivalent)
+ *     element/trap-mode selection, the Q equivalent; modes cycle
+ *     from the watch wheel instead)
+ *   Dominant thumbstick flick up/down, stat open . stat_page -1 / +1
+ *   Hold A/X ..................................... arc teleport aim
+ *     (scene-owned, arcTeleport.ts; release blinks, B/Y cancels.
+ *     While aiming the scene gates this machine, so tool/stat/wheel
+ *     inputs cannot double-fire mid-aim.)
+ *   Non-dominant thumbstick ...................... walk (scene-owned)
  *   Hold non-dominant grip >= 250 ms ............. open_wheel
  *   Release that grip ............................ close_wheel
  *     (point with the dominant hand while it is open; the scene turns
@@ -58,11 +61,11 @@
  *     verb / element wheels below; selecting a phrase item yields
  *     speak_phrase, any other item yields wheel_select.
  *
- * Conflicts avoided with the existing VR bindings in
- * inWorldControls.pollVrButtons (A/X = stat screen, B/Y or thumbstick
- * click = whole-dungeon overview): those stay scene-owned and this
- * machine emits NOTHING for a plain A/X, B/Y, or single thumbstick
- * click, so there is no double-handling. The grip combos reuse those
+ * Conflicts avoided with the scene-owned VR bindings in
+ * inWorldControls.pollVrButtons (hold A/X = teleport, B/Y = overview
+ * / cancel aim): those stay scene-owned and this machine emits
+ * NOTHING for a plain A/X, B/Y, or single thumbstick click, so there
+ * is no double-handling. The grip combos reuse those
  * buttons only while the modifier grip is down, so the scene MUST
  * gate its legacy A/X, B/Y, and thumbstick-click handling on "modifier
  * grip not held" (gripHeldSince === null and grip currently up),
@@ -277,34 +280,27 @@ export function vrInputStep(
     if (now >= stickCooldownUntil) {
       let action: VrAction | null = null;
       if (Math.abs(stickX) >= Math.abs(stickY)) {
-        action = { type: 'cycle_tool', dir: stickX > 0 ? 1 : -1 };
+        // Sideways is turning (scene-owned) — except while the watch
+        // wheel is open, where the flick pages the wheel instead.
+        if (ctx.wheelOpen) {
+          action = { type: 'cycle_tool', dir: stickX > 0 ? 1 : -1 };
+        }
       } else if (gripDown) {
         // Pushed up (negative Y) = focus one floor higher.
         action = { type: 'focus_floor', dir: stickY < 0 ? 1 : -1 };
         comboUsed = true;
-      } else if (!ctx.wheelOpen && !ctx.statScreenOpen) {
-        // Dominant stick up/down cycles the current tool's selection
-        // (Q/E equivalent). Arc aim lives on the OFF-hand stick, so
-        // this cannot fight locomotion.
-        action = { type: 'cycle_selection', dir: stickY < 0 ? -1 : 1 };
+      } else if (ctx.statScreenOpen) {
+        action = { type: 'stat_page', dir: stickY < 0 ? -1 : 1 };
+      } else if (!ctx.wheelOpen && stickY < 0) {
+        // Dominant stick flick UP cycles the current tool's selection
+        // (Q equivalent). Flick DOWN is the reserved 180° quick turn
+        // (scene-owned), so it emits nothing here.
+        action = { type: 'cycle_selection', dir: -1 };
       }
       if (action) {
         actions.push(action);
         stickCooldownUntil = now + STICK_COOLDOWN_MS;
       }
-    }
-  }
-
-  // Stat paging: non-dominant stick vertical flick while the ledger
-  // is open (dominant forward is teleport aim; grip+vertical is
-  // focus-floor, handled above).
-  if (ctx.statScreenOpen && !gripDown && now >= stickCooldownUntil) {
-    const pagePad = pads[1 - primary] ? 1 - primary : primary;
-    const pageY = axisValue(pads[pagePad], VR_AXIS.thumbstickY);
-    const prevY = state.prevAxes[pagePad]?.[VR_AXIS.thumbstickY] ?? 0;
-    if (Math.abs(pageY) > STICK_FLICK_THRESHOLD && Math.abs(prevY) <= STICK_REARM_THRESHOLD) {
-      actions.push({ type: 'stat_page', dir: pageY < 0 ? -1 : 1 });
-      stickCooldownUntil = now + STICK_COOLDOWN_MS;
     }
   }
 

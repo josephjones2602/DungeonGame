@@ -1,6 +1,7 @@
 /**
  * Guest rendering: draws the host's snapshot dungeon (rooms, monsters,
- * intruders, host wisp, terrain, village) for a joined adventurer.
+ * intruders, terrain, village) for a joined adventurer. The host
+ * has no avatar body (wisp removed); guests see the Core itself.
  * Room footprints arrive as bounding boxes, so polyomino rooms render
  * as their rectangle — a documented approximation; positions, HP, and
  * identities are exact. Rebuilt only when the room set changes;
@@ -28,7 +29,6 @@ import {
   InstanceBatch,
   voxelBox,
 } from './voxel.js';
-import { WispVisual } from './wisp.js';
 
 interface GuestCreature {
   group: Group;
@@ -46,7 +46,6 @@ export class GuestView {
   private village = new VillageVisuals();
   private terrain = new TerrainVisuals();
   private barrier = new BarrierVisual();
-  private wisp = new WispVisual();
   private roomSignature = '';
   bounds: WorldBounds = computeWorldBounds([]);
   private labelScale = 1;
@@ -56,7 +55,6 @@ export class GuestView {
     this.group.add(this.village.group);
     this.group.add(this.terrain.group);
     this.group.add(this.barrier.group);
-    this.group.add(this.wisp.group);
     this.group.visible = false;
   }
 
@@ -126,8 +124,6 @@ export class GuestView {
       }
     }
 
-    this.wisp.setForm(snapshot.wisp.form, 1, this.labelScale);
-    this.wisp.setTarget(snapshot.wisp.x, snapshot.wisp.y, snapshot.wisp.z);
     this.terrain.sync(
       snapshot.terrain.map((cell, i) => ({
         roomId: `guest-${i}`,
@@ -370,7 +366,6 @@ export class GuestView {
       }
       p.y += Math.abs(Math.sin(time * 3 + creature.phase)) * 0.002;
     }
-    this.wisp.update(dt, time, reducedFlashing);
     this.terrain.update(time, reducedFlashing);
     this.barrier.update(time, reducedFlashing);
     this.village.update(
@@ -387,6 +382,5 @@ export class GuestView {
     this.village.dispose();
     this.terrain.dispose();
     this.barrier.dispose();
-    this.wisp.dispose();
   }
 }

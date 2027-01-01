@@ -462,13 +462,11 @@ function avatarSection(state: GameState): StatScreenSection {
   const lines: string[] = [];
   const avatar = state.avatar;
   if (!avatar) {
-    lines.push('Wisp: a plain knot of core-light.');
-    return { heading: 'Wisp Avatar', lines };
+    lines.push('Attunement: none yet — the Core is plain light.');
+    return { heading: 'Biome Attunement', lines };
   }
   const def = wispFormDef(avatar.form);
-  lines.push(
-    `Form: ${avatar.formName} (${def.trailStyle} trail, evolution stage ${avatar.evolutionStage}). ${def.blurb}`,
-  );
+  lines.push(`Attunement: ${avatar.formName} (stage ${avatar.evolutionStage}). ${def.blurb}`);
   const top = Object.entries(avatar.interactions)
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
@@ -477,7 +475,7 @@ function avatarSection(state: GameState): StatScreenSection {
     top.length
       ? `Biomes learned: ${top.map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')} ` +
           `(next form progress ${Math.round(evolutionProgress(avatar) * 100)}%).`
-      : 'Biomes learned: none yet. Dig, build, and combine — the wisp is watching what you touch.',
+      : 'Biomes learned: none yet. Dig, build, and combine — the Core learns what you touch.',
   );
   if (state.mode === 'adventurer' && state.playerAdventurer) {
     const adv = state.playerAdventurer;
@@ -498,7 +496,7 @@ function avatarSection(state: GameState): StatScreenSection {
   } else if (state.possessionAvailable) {
     lines.push('Boss possession: available — intruders are in the boss room.');
   }
-  return { heading: 'Wisp Avatar', lines };
+  return { heading: 'Biome Attunement', lines };
 }
 
 function titlesSection(state: GameState): StatScreenSection {

@@ -688,12 +688,12 @@ export function createGameEngine(options: EngineOptions = {}): GameEngine {
     state.village = postNotice(state.village, notice);
   }
 
-  /** Feed the wisp avatar; whisper + event on evolution. */
+  /** Feed biome attunement; whisper + event on evolution. */
   function feedAvatar(biome: Parameters<typeof recordInteraction>[1], amount: number): void {
     const result = recordInteraction(state.avatar, biome, amount);
     state.avatar = result.state;
     if (result.evolved) {
-      const message = `The wisp changes. It is a ${state.avatar.formName} now, and it does not blink first anymore.`;
+      const message = `The Core changes. Its light is ${state.avatar.formName} now, and it does not blink first anymore.`;
       pushEvent('avatar_evolved', message, state.coreRoomId, { form: state.avatar.form });
       log(state, message, 'narrative');
       storyletDue = true;

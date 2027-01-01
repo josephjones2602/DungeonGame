@@ -2,19 +2,20 @@
  * InWorldControls: edit the dungeon from inside the dungeon.
  *
  * Desktop is keyboard-first (KEYMAP in keymap.ts; help lives in the
- * flat-page overlay/README). VR needs no keyboard and no placards:
- * DIG starts selected with glowing through-wall ghost footprints,
- * the dominant trigger edits/manipulates whatever the ray hovers
- * (hover label says what it will do), dominant stick flicks cycle
- * tools, holding the off-hand grip summons the wrist wheel
- * (tools/verbs/elements/phrases/guild/prestige-mercy/comfort),
- * grip combos cover boss/stair/shape/floor, A/X pulls up the modest
- * read-only ledger, B/Y toggles overview, double-click stick pauses,
- * and arc point-and-teleport is the primary locomotion: push the
- * off-hand stick forward, aim the arc with the dominant ray, flick
- * that stick sideways for landing facing, release to blink
- * (arcTeleport.ts). Smooth sliding is opt-in comfort only.
- * See vrControls.ts for the pure input state machine.
+ * flat-page overlay/README). VR needs no keyboard and no placards,
+ * and NOTHING floats in front of the eyes (Joseph, 2027-01-01):
+ * objective, mode/resources and toasts live on a Rec Room-style
+ * wrist watch (raise/rotate the off-hand wrist to read), hover
+ * boxes sit at the ray touch point, and on-demand panels (ledger,
+ * save choice, test report) open once at a low-periphery anchor.
+ * Movement is the Rec Room scheme: hold A/X to cast the teleport
+ * arc, release to blink; off-hand stick walks (teleport/walk/both
+ * comfort setting, click = sprint); dominant stick sideways
+ * snap/smooth-turns, flick down = 180°; trigger is the contextual
+ * verb; holding the off-hand grip summons the watch wheel
+ * (modes/verbs/elements/phrases/guild/prestige/comfort, plus
+ * ledger + overview); B/Y toggles overview; double-click stick
+ * pauses. See vrControls.ts / comfortUi.ts for the pure logic.
  *
  * Combine is discovery-gated: only state.discoveredElements are
  * selectable, pending combos cap at 3, undiscovered elements are
@@ -61,6 +62,9 @@ import {
   type ComfortSettings,
   cycleSnapTurn,
   DEFAULT_SETTINGS,
+  locomotionAllowsTeleport,
+  locomotionAllowsWalk,
+  nextLocomotionMode,
 } from '../game/settings.js';
 import { CORE_ROOM_ID, type GameEngine, type GameState, type Room } from '../game/types.js';
 import {
@@ -85,7 +89,7 @@ import {
   findArcLanding,
   type LandingResult,
   sampleArc,
-  teleportGesture,
+  teleportButtonGesture,
 } from './arcTeleport.js';
 import {
   ArcTeleportVisual,
@@ -95,6 +99,7 @@ import {
 } from './arcTeleportVisual.js';
 import type { DungeonAudio } from './audio.js';
 import { BehaviorSampler } from './behaviorSampler.js';
+import { lowPeripheryAnchor, walkVelocity, watchRaised } from './comfortUi.js';
 import {
   baseFloorOf,
   bossGateOf,
@@ -184,7 +189,15 @@ import {
 } from './scale.js';
 import { copyReportText, currentBuildId, type SessionLog } from './sessionLog.js';
 import { teleportSurfaces } from './teleportSurfaces.js';
-import { initialTurnState, rotateRigAroundHead, type TurnState, turnStep } from './turning.js';
+import {
+  initialQuickTurnState,
+  initialTurnState,
+  type QuickTurnState,
+  quickTurnStep,
+  rotateRigAroundHead,
+  type TurnState,
+  turnStep,
+} from './turning.js';
 import { VoiceInput } from './voice.js';
 import { disposeObject, phaseFor, voxelBox, voxelCone } from './voxel.js';
 import {
@@ -303,12 +316,18 @@ export class InWorldControls {
   private readonly tmpBox = new Box3();
   private readonly tmpBox2 = new Box3();
   private wristChip: TextSprite | null = null;
+  private watchToast: TextSprite | null = null;
+  private wristToastText = '';
+  private wristToastUntil = -1;
   private wristSelection = '';
   private contextPrompt: TextSprite | null = null;
   private readonly arcVisual: ArcTeleportVisual;
   private arcAiming = false;
   private arcFacingDeltaDeg = 0;
-  private prevNonDomStickX = 0;
+  private prevDomStickX = 0;
+  private quickTurnState: QuickTurnState = initialQuickTurnState();
+  private ledgerAnchor: Vector3 | null = null;
+  private saveChoiceAnchored = false;
   private vrEnteredAt: number | null = null;
   private promptFlags = { wheelOpened: false, dug: false, teleported: false, turned: false };
   private saveChoiceGroup: Group | null = null;
@@ -926,11 +945,11 @@ export class InWorldControls {
       this.tmpFwd2.y = 0;
       if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
       this.tmpFwd2.normalize();
-      this.reportLabel.sprite.position.set(
-        this.tmpPos.x + this.tmpFwd2.x * 1.0,
-        this.tmpPos.y - 0.1,
-        this.tmpPos.z + this.tmpFwd2.z * 1.0,
-      );
+      const anchor = lowPeripheryAnchor(this.tmpPos, this.tmpFwd2, {
+        distance: 1.3,
+        drop: 0.5,
+      });
+      this.reportLabel.sprite.position.set(anchor.x, anchor.y, anchor.z);
     }
     this.reportLabel.sprite.visible = true;
     this.reportUntil = this.elapsed + 20;
@@ -954,6 +973,7 @@ export class InWorldControls {
     this.hoverLabel = make(0.12, 2.4);
     this.wristChip = make(0.075, 0.9);
     this.contextPrompt = make(0.09, 1.6);
+    this.watchToast = make(0.08, 1.1);
   }
 
   /**
@@ -1037,23 +1057,54 @@ export class InWorldControls {
     this.hoverLabel.sprite.visible = true;
   }
 
+  /**
+   * Wrist watch (Rec Room style): objective, mode/resources and the
+   * latest toast live on the OFF-hand wrist and are only visible
+   * while the wrist is raised and turned toward the face. Nothing
+   * persistent ever floats in central vision.
+   */
   private updateWristAndPrompt(time: number, immersive: boolean): void {
-    const show = immersive && !this.bodyMode && !this.overviewOn && !this.vrPromptMode;
+    const hideAll = (): void => {
+      if (this.wristChip) this.wristChip.sprite.visible = false;
+      if (this.contextPrompt) this.contextPrompt.sprite.visible = false;
+      if (this.watchToast) this.watchToast.sprite.visible = false;
+    };
+    if (!immersive || this.overviewOn) {
+      hideAll();
+      return;
+    }
+    const head = headObject(this.world);
+    const pose = controllerGripPose(this.world, this.modifierSide());
+    if (!head || !pose) {
+      hideAll();
+      return;
+    }
+    head.getWorldPosition(this.tmpPos);
+    const normal = new Vector3(0, 1, 0).applyQuaternion(pose.quaternion);
+    const raised = watchRaised(this.tmpPos, pose.origin, normal);
+    if (!raised) {
+      hideAll();
+      return;
+    }
+    const base = pose.origin.clone().addScaledVector(normal, 0.1);
     if (this.wristChip) {
-      const pose = show ? controllerGripPose(this.world, this.dominantSide()) : null;
-      if (pose) {
-        this.wristChip.setText(wristChipLabel(this.modeName(), this.wristSelection));
-        this.wristChip.sprite.position.set(pose.origin.x, pose.origin.y + 0.14, pose.origin.z);
-        this.wristChip.sprite.visible = true;
-      } else {
-        this.wristChip.sprite.visible = false;
-      }
+      const text = this.bodyMode
+        ? locomotionAllowsTeleport(this.settings.locomotionMode)
+          ? 'BODY · hold A/X blink · trigger attack'
+          : 'BODY · stick walk · A/X ability · trigger attack'
+        : wristChipLabel(this.modeName(), this.wristSelection);
+      this.wristChip.setText(text);
+      this.wristChip.sprite.position.set(base.x, base.y + 0.08, base.z);
+      this.wristChip.sprite.visible = !this.wheelGroup;
     }
     if (this.contextPrompt) {
       const state = this.latestState;
       const objective = state ? objectiveFor(state) : null;
       const prompt =
-        show && !this.wheelGroup && !this.arcAiming && !(this.opts.saveChoice?.isPending() ?? false)
+        !this.bodyMode &&
+        !this.wheelGroup &&
+        !this.arcAiming &&
+        !(this.opts.saveChoice?.isPending() ?? false)
           ? (vrContextPrompt({
               ...this.promptFlags,
               secondsInVr: this.vrEnteredAt === null ? 999 : time - this.vrEnteredAt,
@@ -1062,24 +1113,21 @@ export class InWorldControls {
               ? `◎ ${objective.title}${objective.progress ? ` · ${objective.progress}` : ''}\n${objective.detail}`
               : null))
           : null;
-      const head = prompt ? headObject(this.world) : null;
-      if (prompt && head) {
-        head.getWorldPosition(this.tmpPos);
-        head.getWorldQuaternion(this.tmpQuat);
-        this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
-        this.tmpFwd2.y = 0;
-        if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
-        this.tmpFwd2.normalize();
+      if (prompt) {
         this.contextPrompt.setText(prompt);
-        this.contextPrompt.sprite.position.set(
-          this.tmpPos.x + this.tmpFwd2.x * 0.95,
-          this.tmpPos.y - 0.38,
-          this.tmpPos.z + this.tmpFwd2.z * 0.95,
-        );
+        this.contextPrompt.sprite.position.set(base.x, base.y + 0.3, base.z);
         this.contextPrompt.sprite.visible = true;
       } else {
         this.contextPrompt.sprite.visible = false;
       }
+    }
+    if (this.watchToast) {
+      const showToast = this.wristToastText !== '' && time < this.wristToastUntil;
+      if (showToast) {
+        this.watchToast.setText(truncateText(this.wristToastText, 160));
+        this.watchToast.sprite.position.set(base.x, base.y - 0.16, base.z);
+      }
+      this.watchToast.sprite.visible = showToast;
     }
   }
 
@@ -1141,7 +1189,11 @@ export class InWorldControls {
     if (!this.saveChoiceGroup) return;
     const show = immersive && !this.bodyMode && (this.opts.saveChoice?.isPending() ?? false);
     this.saveChoiceGroup.visible = show;
-    if (!show) return;
+    if (!show) {
+      this.saveChoiceAnchored = false;
+      return;
+    }
+    if (this.saveChoiceAnchored) return; // world-anchored; never follows the face
     const head = headObject(this.world);
     if (!head) return;
     head.getWorldPosition(this.tmpPos);
@@ -1150,14 +1202,16 @@ export class InWorldControls {
     this.tmpFwd2.y = 0;
     if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
     this.tmpFwd2.normalize();
-    const targetX = this.tmpPos.x + this.tmpFwd2.x * 1.05;
-    const targetZ = this.tmpPos.z + this.tmpFwd2.z * 1.05;
-    const pos = this.saveChoiceGroup.position;
-    if (pos.lengthSq() === 0) pos.set(targetX, this.tmpPos.y - 0.05, targetZ);
-    pos.x += (targetX - pos.x) * 0.18;
-    pos.y += (this.tmpPos.y - 0.05 - pos.y) * 0.18;
-    pos.z += (targetZ - pos.z) * 0.18;
-    this.saveChoiceGroup.rotation.y = Math.atan2(this.tmpPos.x - pos.x, this.tmpPos.z - pos.z);
+    const anchor = lowPeripheryAnchor(this.tmpPos, this.tmpFwd2, {
+      distance: 1.35,
+      drop: 0.42,
+    });
+    this.saveChoiceGroup.position.set(anchor.x, anchor.y, anchor.z);
+    this.saveChoiceGroup.rotation.y = Math.atan2(
+      this.tmpPos.x - anchor.x,
+      this.tmpPos.z - anchor.z,
+    );
+    this.saveChoiceAnchored = true;
   }
 
   /**
@@ -1245,7 +1299,10 @@ export class InWorldControls {
   /** Small tool label, Core proxy, and stat panel ride with the Core. */
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
+    // Tool label is desktop furniture; in VR the wrist watch carries
+    // mode/resources, so nothing floats by the Core in your face.
     if (this.ledger.toolLabel) {
+      this.ledger.toolLabel.sprite.visible = !this.immersive() && !this.bodyMode;
       this.ledger.toolLabel.sprite.position.set(
         anchor.x + anchor.facingX * 0.8,
         anchor.y + 2.6,
@@ -1253,6 +1310,7 @@ export class InWorldControls {
       );
     }
     if (this.toastLabel) {
+      this.toastLabel.sprite.visible = !this.immersive();
       this.toastLabel.sprite.position.set(
         anchor.x + anchor.facingX * 1.5,
         anchor.y + 0.9,
@@ -1267,8 +1325,9 @@ export class InWorldControls {
         anchor.z + anchor.facingZ * CORE_WALL_STANDOFF,
       );
     }
-    // Stat panel: pulls up in front of the viewer and follows smoothly
-    // (lerped, yaw-facing), readable at the new scale, read-only.
+    // Stat panel: on-demand only. In VR it opens once at a captured
+    // low-periphery anchor and stays in the world (never follows the
+    // face); on desktop it pulls up in front of the camera.
     if (this.ledger.statGroup) {
       const target = this.ledger.statModel.open ? this.settings.labelScale : 0;
       const current = this.ledger.statGroup.scale.x;
@@ -1293,9 +1352,10 @@ export class InWorldControls {
           this.tmpFwd2.normalize();
         }
         const dist = STAT_PANEL_DISTANCE;
-        const tx = hx + this.tmpFwd2.x * dist;
-        const tz = hz + this.tmpFwd2.z * dist;
-        const ty = Math.min(2.1, Math.max(0.95, hy - 0.08));
+        const captured = this.ledgerAnchor;
+        const tx = captured ? captured.x : hx + this.tmpFwd2.x * dist;
+        const tz = captured ? captured.z : hz + this.tmpFwd2.z * dist;
+        const ty = captured ? captured.y : Math.min(2.1, Math.max(0.95, hy - 0.08));
         const k = Math.min(1, dt * 5.5);
         const pos = this.ledger.statGroup.position;
         pos.x += (tx - pos.x) * k;
@@ -1311,21 +1371,41 @@ export class InWorldControls {
     }
   }
 
-  /** Tab/G, panel click, VR A/X. Opening marks the station. */
+  /** Tab/G, panel click, VR watch wheel. Opening marks the station. */
   toggleStatScreen(): void {
     this.cue();
     const opened = this.ledger.statModel.toggle();
     if (opened) {
+      // Capture a low-periphery anchor once; the ledger then stays
+      // in the world instead of floating in front of the eyes.
+      const head = headObject(this.world);
+      if (this.immersive() && head) {
+        head.getWorldPosition(this.tmpPos);
+        head.getWorldQuaternion(this.tmpQuat);
+        this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+        this.tmpFwd2.y = 0;
+        if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
+        this.tmpFwd2.normalize();
+        const anchor = lowPeripheryAnchor(this.tmpPos, this.tmpFwd2, {
+          distance: 1.25,
+          drop: 0.45,
+        });
+        this.ledgerAnchor = new Vector3(anchor.x, anchor.y, anchor.z);
+        this.ledger.statGroup?.position.copy(this.ledgerAnchor);
+      } else {
+        this.ledgerAnchor = null;
+      }
       this.ledger.refreshStatData();
       this.ledger.drawStatPanel();
       this.markTutorialStation('stat_screen');
       this.noteAction('stat_screen', ['stat_screen'], ['core']);
       this.toast(
         this.immersive()
-          ? 'Ledger up. Flick off-hand stick up/down to page; A/X puts it away.'
+          ? 'Ledger up, low in front of you. Dominant stick up/down pages it; watch wheel puts it away.'
           : 'The ledger rises. Q/E pages it; Tab/G puts it away.',
       );
     } else {
+      this.ledgerAnchor = null;
       this.toast('The ledger sinks back into the dark.');
     }
   }
@@ -1518,6 +1598,7 @@ export class InWorldControls {
     this.hoverLabel?.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
     this.contextPrompt?.setScaleFactor(next.labelScale);
+    this.watchToast?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
@@ -1531,6 +1612,7 @@ export class InWorldControls {
     this.hoverLabel?.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
     this.contextPrompt?.setScaleFactor(next.labelScale);
+    this.watchToast?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -1551,8 +1633,7 @@ export class InWorldControls {
     const visible = !on;
     if (this.ledger.toolLabel) this.ledger.toolLabel.sprite.visible = visible;
     if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
-    if (this.wristChip) this.wristChip.sprite.visible = false;
-    if (this.contextPrompt) this.contextPrompt.sprite.visible = false;
+    // Wrist watch stays live in body mode (toast + body controls).
     if (this.saveChoiceGroup && on) this.saveChoiceGroup.visible = false;
     if (this.ledger.statGroup && on) this.ledger.statGroup.visible = false;
     for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
@@ -1576,30 +1657,6 @@ export class InWorldControls {
       this.cancelArc();
       if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
     }
-  }
-
-  /** Wisp hover point: hovered ghost cell, else pointed room, else Core. */
-  focusPoint(): { x: number; y: number; z: number } {
-    const ghost = this.hoveredGhostKey ? this.ghosts.get(this.hoveredGhostKey) : undefined;
-    if (ghost) {
-      const p = ghost.group.position;
-      return { x: p.x, y: p.y + 2.2, z: p.z };
-    }
-    const state = this.latestState;
-    const room = state?.rooms.find((r) => r.id === this.lastRoomId);
-    if (room && state) {
-      return {
-        x: room.x * CELL_SIZE,
-        y: floorYOffset(roomFloor(room), baseFloorOf(state.rooms)) + 2.4,
-        z: room.z * CELL_SIZE,
-      };
-    }
-    const anchor = this.coreAnchor();
-    return {
-      x: anchor.x + anchor.facingX * CORE_WALL_STANDOFF,
-      y: anchor.y + CORE_CRYSTAL_HEIGHT,
-      z: anchor.z + anchor.facingZ * CORE_WALL_STANDOFF,
-    };
   }
 
   /** Barrier bounds: session/scene supplied, else computed from rooms. */
@@ -1648,14 +1705,13 @@ export class InWorldControls {
         const next = adjustVolume(this.settings, 0.2);
         this.applySettings(next, `Comfort: volume ${Math.round(next.masterVolume * 100)}%.`);
       },
-      () =>
+      () => {
+        const mode = nextLocomotionMode(this.settings.locomotionMode);
         this.applySettings(
-          {
-            ...this.settings,
-            locomotionMode: this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport',
-          },
-          `Comfort: VR locomotion ${this.settings.locomotionMode === 'teleport' ? 'smooth sliding' : 'teleport/blink (comfort)'}.`,
-        ),
+          { ...this.settings, locomotionMode: mode },
+          `Comfort: VR locomotion ${mode} (hold A/X blink, off-hand stick walk).`,
+        );
+      },
       () =>
         this.applySettings(
           { ...this.settings, seated: !this.settings.seated },
@@ -1748,7 +1804,7 @@ export class InWorldControls {
           { id: 'mute', label: this.settings.muted ? 'Unmute' : 'Mute', kind: 'action' },
           {
             id: 'locomotion',
-            label: `Move: ${this.settings.locomotionMode === 'teleport' ? 'teleport' : 'smooth'}`,
+            label: `Move: ${this.settings.locomotionMode}`,
             kind: 'action',
           },
           {
@@ -1777,6 +1833,8 @@ export class InWorldControls {
             : 'Undo dig (nothing to undo)',
         });
         modes.push({ id: 'test_report', label: 'Copy test report for Boblin' });
+        modes.push({ id: 'ledger', label: 'Ledger (stat screen)' });
+        modes.push({ id: 'overview', label: 'Overview (whole dungeon)' });
         const verbs = VERB_DEFS.filter((v) => state.resonance.unlockedVerbs.includes(v.id)).map(
           (v) => ({ id: v.id, label: v.name }),
         );
@@ -1790,7 +1848,7 @@ export class InWorldControls {
     this.closeWheel();
     const items = this.wheelItems();
     const group = new Group();
-    // Anchor in front of the head (or rig on desktop), facing the player.
+    // Head pose only orients the wheel; it anchors at the wrist.
     const head = headObject(this.world);
     const origin = new Vector3(
       this.world.player.position.x,
@@ -1806,7 +1864,18 @@ export class InWorldControls {
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
       forward.normalize();
     }
-    group.position.copy(origin).addScaledVector(forward, 0.72);
+    // Watch wheel: anchored at the off-hand wrist in VR (raise the
+    // wrist, point with the dominant hand) — never face-centre.
+    // Desktop opens it low in front of the camera instead.
+    const wrist = this.immersive() ? controllerGripPose(this.world, this.modifierSide()) : null;
+    if (wrist) {
+      const normal = new Vector3(0, 1, 0).applyQuaternion(wrist.quaternion);
+      group.position.copy(wrist.origin).addScaledVector(normal, 0.16).addScaledVector(forward, 0.1);
+      group.position.y += 0.12;
+    } else {
+      const anchor = lowPeripheryAnchor(origin, forward, { distance: 1.1, drop: 0.3 });
+      group.position.set(anchor.x, anchor.y, anchor.z);
+    }
     // Room menu opens at the point the ray touched the wall/room,
     // pulled toward the viewer so items never clip into the wall.
     if (this.wheelPage === 'room' && this.lastHoverHit) {
@@ -1879,6 +1948,8 @@ export class InWorldControls {
       const toolId = item.id.replace(/^tool:/, '') as ToolId;
       if (toolId === ('undo_dig' as ToolId)) this.undoDig();
       else if (toolId === ('test_report' as ToolId)) this.copyTestReport();
+      else if (toolId === ('ledger' as ToolId)) this.toggleStatScreen();
+      else if (toolId === ('overview' as ToolId)) this.toggleOverview();
       else if (toolId === 'pause') this.togglePause();
       else {
         // Mode select: contextual clicking stays primary.
@@ -1959,12 +2030,10 @@ export class InWorldControls {
           this.settings.muted ? 'Sound on.' : 'Muted.',
         );
       } else if (item.id === 'locomotion') {
+        const mode = nextLocomotionMode(this.settings.locomotionMode);
         this.applySettings(
-          {
-            ...this.settings,
-            locomotionMode: this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport',
-          },
-          `VR locomotion: ${this.settings.locomotionMode === 'teleport' ? 'smooth' : 'teleport/blink'}.`,
+          { ...this.settings, locomotionMode: mode },
+          `VR locomotion: ${mode} (hold A/X blink, off-hand stick walk).`,
         );
       } else if (item.id === 'seated') {
         this.applySettings(
@@ -2057,16 +2126,15 @@ export class InWorldControls {
   }
 
   /**
-   * VR input owner. One gesture per input, nothing double-fires:
-   * - dominant trigger: edit/manipulate/wheel-select (clickables)
-   * - dominant stick flick L/R: cycle tool (pause excluded) / wheel page
-   * - dominant stick flick U/D: cycle selection (Q/E equivalent)
-   * - off-hand grip hold: wrist wheel; grip combos boss/stair/shape/floor
-   * - off-hand stick forward + hold: arc teleport aim (teleport mode);
-   *   release blinks, pull back or B/Y cancels, flick sideways facing
-   * - off-hand stick flick L/R (teleport mode, not aiming): snap turn
-   * - off-hand stick (smooth mode only): slide; arc is teleport-mode
-   * - A/X ledger, B/Y overview, double-click stick pause
+   * VR input owner — Rec Room scheme, one gesture per input:
+   * - dominant trigger: contextual verb (edit/manipulate/wheel select)
+   * - hold A/X: arc teleport aim; release blinks, B/Y cancels,
+   *   dominant stick sideways sets landing facing
+   * - off-hand stick: walk (walk/both modes), click held = sprint
+   * - dominant stick sideways: snap/smooth turn; flick down: 180°
+   * - dominant stick flick up: cycle selection; wheel open: page
+   * - off-hand grip hold: watch wheel; grip combos boss/stair/shape/floor
+   * - B/Y overview, double-click stick pause, ledger on watch wheel
    */
   private pollVrButtons(dt: number): void {
     try {
@@ -2165,23 +2233,37 @@ export class InWorldControls {
       this.vrInput = step.state;
       for (const action of step.actions) this.dispatchVrAction(action);
 
+      // B/Y: overview (A/X is the teleport button now; the ledger
+      // lives on the watch wheel).
       if (!modifierGrip && !this.vrPromptMode && !this.wheelGroup) {
-        if (edge('right', right, 4) || edge('left', left, 4)) this.toggleStatScreen();
-        else if (edge('right', right, 5) || edge('left', left, 5)) this.toggleOverview();
+        if (edge('right', right, 5) || edge('left', left, 5)) this.toggleOverview();
       }
 
-      // Turning: off-hand stick sideways, in BOTH locomotion modes
-      // (snap per comfort setting, or smooth when set to 0°). In
-      // smooth mode the same stick's vertical axis slides; sideways
-      // is always turn, never strafe, so the gesture is one thing.
-      if (!this.wheelGroup && !this.vrPromptMode && !modifierGrip && !this.overviewOn) {
-        const step = turnStep(
-          this.turnState,
-          modifier?.axes[2] ?? 0,
-          this.settings.snapTurnDegrees,
-          performance.now(),
-          dt,
-        );
+      // Turning: DOMINANT stick sideways (Rec Room), snap per comfort
+      // setting or smooth at 0°; flick it fully down for a 180°
+      // quick turn. Modal states (wheel/ledger/overview/prompt/grip
+      // combos) own the stick instead.
+      const turnLive =
+        !this.wheelGroup &&
+        !this.vrPromptMode &&
+        !modifierGrip &&
+        !this.overviewOn &&
+        !this.ledger.statModel.open;
+      if (turnLive) {
+        const stickX = dominant?.axes[2] ?? 0;
+        const stickY = dominant?.axes[3] ?? 0;
+        const quick = quickTurnStep(this.quickTurnState, stickY);
+        this.quickTurnState = quick.state;
+        const step =
+          quick.deltaRad !== 0
+            ? { state: this.turnState, deltaRad: quick.deltaRad, snapped: true }
+            : turnStep(
+                this.turnState,
+                stickX,
+                this.settings.snapTurnDegrees,
+                performance.now(),
+                dt,
+              );
         this.turnState = step.state;
         if (step.deltaRad !== 0) {
           const head = headObject(this.world);
@@ -2190,18 +2272,19 @@ export class InWorldControls {
           rotateRigAroundHead(this.world.player, this.tmpPos, step.deltaRad);
           if (step.snapped) {
             this.promptFlags.turned = true;
-            pulseHaptics(this.world, this.modifierSide(), 0.3, 25);
+            pulseHaptics(this.world, this.dominantSide(), 0.3, 25);
             this.sessionLog?.input(
               'turn',
-              `${step.deltaRad < 0 ? 'right' : 'left'} ${this.settings.snapTurnDegrees}° yaw=${this.world.player.rotation.y.toFixed(2)}`,
+              `${quick.deltaRad !== 0 ? '180° quick' : `${step.deltaRad < 0 ? 'right' : 'left'} ${this.settings.snapTurnDegrees}°`} yaw=${this.world.player.rotation.y.toFixed(2)}`,
             );
           }
         }
       } else {
         this.turnState = initialTurnState();
+        this.quickTurnState = initialQuickTurnState();
       }
-      if (this.settings.locomotionMode === 'smooth') {
-        this.smoothSlide(dt, modifier, modifierGrip);
+      if (locomotionAllowsWalk(this.settings.locomotionMode)) {
+        this.walkSlide(dt, modifier, modifierGrip);
       }
       finish();
     } catch {
@@ -2217,12 +2300,17 @@ export class InWorldControls {
     modifier: VrPadSnapshot | null,
     edge: (side: 'left' | 'right', pad: VrPadSnapshot | null, button: number) => boolean,
   ): boolean {
-    if (this.settings.locomotionMode !== 'teleport' || this.bodyMode || this.vrPromptMode) {
+    if (
+      !locomotionAllowsTeleport(this.settings.locomotionMode) ||
+      this.bodyMode ||
+      this.vrPromptMode
+    ) {
       this.cancelArc();
       return false;
     }
-    const stickY = modifier?.axes[3] ?? 0;
-    const stickX = modifier?.axes[2] ?? 0;
+    // Hold A/X (dominant face button) to aim; release to blink.
+    const aimHeld = dominant?.buttons[4] === true;
+    const stickX = dominant?.axes[2] ?? 0;
     if (!this.arcAiming) {
       const canStart =
         !this.overviewOn &&
@@ -2230,14 +2318,14 @@ export class InWorldControls {
         !this.ledger.statModel.open &&
         modifier?.buttons[1] !== true &&
         dominant?.buttons[0] !== true &&
-        teleportGesture(stickY, false) === 'aiming';
+        teleportButtonGesture(aimHeld, false, false) === 'aiming';
       if (!canStart) {
-        this.prevNonDomStickX = stickX;
+        this.prevDomStickX = stickX;
         return false;
       }
       this.arcAiming = true;
       this.arcFacingDeltaDeg = 0;
-      this.prevNonDomStickX = stickX;
+      this.prevDomStickX = stickX;
       this.cue();
     }
 
@@ -2251,16 +2339,16 @@ export class InWorldControls {
     ) {
       this.cancelArc(true);
       this.toast('Blink cancelled.');
-      this.prevNonDomStickX = stickX;
+      this.prevDomStickX = stickX;
       return true;
     }
 
-    const step = facingStep(stickX, this.prevNonDomStickX);
+    const step = facingStep(stickX, this.prevDomStickX);
     if (step !== 0) {
       this.arcFacingDeltaDeg += step * FACING_STEP_DEGREES;
-      pulseHaptics(this.world, this.modifierSide(), 0.35, 30);
+      pulseHaptics(this.world, this.dominantSide(), 0.35, 30);
     }
-    this.prevNonDomStickX = stickX;
+    this.prevDomStickX = stickX;
 
     const pose = controllerRayPose(this.world, this.dominantSide());
     if (!pose) {
@@ -2277,7 +2365,7 @@ export class InWorldControls {
     const rigYaw = player.rotation?.y ?? 0;
     this.arcVisual.show(points, landing, rigYaw + (this.arcFacingDeltaDeg * Math.PI) / 180);
 
-    const gesture = teleportGesture(stickY, true);
+    const gesture = teleportButtonGesture(aimHeld, false, true);
     if (gesture === 'cancel') {
       this.cancelArc(true);
       this.toast('Blink cancelled.');
@@ -2339,8 +2427,12 @@ export class InWorldControls {
     this.opts.onTeleport?.();
   }
 
-  /** Smooth sliding (opt-in only): off-hand stick, head-relative. */
-  private smoothSlide(dt: number, modifier: VrPadSnapshot | null, modifierGrip: boolean): void {
+  /**
+   * Thumbstick walking (Rec Room): off-hand stick, head-relative,
+   * proportional speed with strafe; stick click held = sprint.
+   * No head-bob, stable horizon; vignette covers the motion.
+   */
+  private walkSlide(dt: number, modifier: VrPadSnapshot | null, modifierGrip: boolean): void {
     if (
       !modifier ||
       modifierGrip ||
@@ -2351,26 +2443,25 @@ export class InWorldControls {
     ) {
       return;
     }
-    // Sideways is turning (handled by turnStep); slide is vertical.
-    const stickY = modifier.axes[3] ?? 0;
-    if (Math.abs(stickY) < 0.18) return;
     const head = headObject(this.world);
-    let forwardX = 0;
-    let forwardZ = -1;
+    let headYaw = this.world.player.rotation.y;
     if (head) {
       head.getWorldQuaternion(this.tmpQuat);
       this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
       this.tmpFwd2.y = 0;
       if (this.tmpFwd2.lengthSq() > 0.01) {
         this.tmpFwd2.normalize();
-        forwardX = this.tmpFwd2.x;
-        forwardZ = this.tmpFwd2.z;
+        headYaw = Math.atan2(-this.tmpFwd2.x, -this.tmpFwd2.z);
       }
     }
-    const speed = 3.6 * dt;
+    const velocity = walkVelocity(modifier.axes[2] ?? 0, modifier.axes[3] ?? 0, headYaw, {
+      speed: 3.2,
+      sprint: modifier.buttons[3] === true,
+    });
+    if (velocity.magnitude === 0) return;
     const rig = this.world.player.position;
-    rig.x += -forwardX * stickY * speed;
-    rig.z += -forwardZ * stickY * speed;
+    rig.x += velocity.x * dt;
+    rig.z += velocity.z * dt;
     const clamped = clampToBounds(rig, this.bounds());
     rig.x = clamped.x;
     rig.z = clamped.z;
@@ -2880,6 +2971,11 @@ export class InWorldControls {
   private toast(message: string): void {
     if (!message) return;
     message = plainText(message);
+    // Always record for the wrist watch; in VR that is the ONLY toast
+    // surface (nothing floats in front of the eyes).
+    this.wristToastText = message;
+    this.wristToastUntil = this.elapsed + 6;
+    if (this.immersive()) return;
     if (this.opts.onToast) {
       this.opts.onToast(message);
     } else if (this.toastLabel) {
@@ -2887,6 +2983,16 @@ export class InWorldControls {
       this.toastLabel.setOpacity(1);
       this.toastUntil = this.elapsed + 4.5;
     }
+  }
+
+  /**
+   * Scene/session toasts in VR land here (wrist watch) instead of a
+   * face-floating label. Desktop toasts keep their existing route.
+   */
+  showWristToast(message: string): void {
+    if (!message) return;
+    this.wristToastText = plainText(message);
+    this.wristToastUntil = this.elapsed + 6;
   }
 
   private cue(): void {

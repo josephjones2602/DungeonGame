@@ -706,7 +706,7 @@ describe('reset / NG+ legacy and stat screen', () => {
     const headings = screen.sections.map((s) => s.heading);
     for (const heading of [
       'Village & Seasons',
-      'Wisp Avatar',
+      'Biome Attunement',
       'Titles & Achievements',
       'Nemesis',
       'Terrain',

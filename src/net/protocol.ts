@@ -105,7 +105,7 @@ export interface IntruderSnapshot {
   guest: boolean;
 }
 
-/** The host player's in-dungeon presence, as guests see it. */
+/** Legacy host-avatar snapshot (ignored; kept for wire compat). */
 export interface WispSnapshot {
   x: number;
   y: number;
@@ -145,7 +145,11 @@ export interface SnapshotMessage {
   intruders: IntruderSnapshot[];
   coreHp: number;
   coreMaxHp?: number;
-  wisp: WispSnapshot;
+  /**
+   * Legacy host-avatar field (wisp removed 2027-01-01). New hosts do
+   * not send it; old hosts may, and it is accepted and ignored.
+   */
+  wisp?: WispSnapshot;
   terrain: TerrainCell[];
   village: VillageSnapshot;
 }
@@ -367,12 +371,13 @@ export function validateMessage(value: unknown): NetMessage | null {
       const intruders = arrayOf(value.intruders, MAX_INTRUDERS, parseIntruder);
       const coreHp = num(value.coreHp);
       const coreMaxHp = value.coreMaxHp === undefined ? undefined : num(value.coreMaxHp);
-      const wisp = parseWisp(value.wisp);
+      // Legacy wisp: accepted if well-formed, ignored either way.
+      const wisp = value.wisp === undefined ? undefined : (parseWisp(value.wisp) ?? undefined);
       const terrain = arrayOf(value.terrain, MAX_TERRAIN_CELLS, parseTerrainCell);
       const village = parseVillage(value.village);
       if (tick === null || time === null || coreHp === null || coreMaxHp === null) return null;
       if (rooms === null || monsters === null || intruders === null) return null;
-      if (wisp === null || terrain === null || village === null) return null;
+      if (terrain === null || village === null) return null;
       const snapshot: SnapshotMessage = {
         type: 'snapshot',
         tick,
@@ -381,7 +386,7 @@ export function validateMessage(value: unknown): NetMessage | null {
         monsters,
         intruders,
         coreHp,
-        wisp,
+        ...(wisp ? { wisp } : {}),
         terrain,
         village,
       };

@@ -27,8 +27,8 @@ export interface ComfortSettings {
   /** 0..1 master volume. */
   masterVolume: number;
   muted: boolean;
-  /** VR movement: teleport/blink (comfort default) or smooth sliding. */
-  locomotionMode: 'teleport' | 'smooth';
+  /** VR movement (Rec Room): arc teleport (default), thumbstick walk, or both. */
+  locomotionMode: 'teleport' | 'walk' | 'both';
   /** Seated play: lowers the eye height (scene applies the drop). */
   seated: boolean;
 }
@@ -117,7 +117,13 @@ export function normalizeSettings(raw: unknown): ComfortSettings {
       VOLUME_MAX,
     ),
     muted: boolOr(source.muted, DEFAULT_SETTINGS.muted),
-    locomotionMode: source.locomotionMode === 'smooth' ? 'smooth' : 'teleport',
+    // Legacy saves used 'smooth' for what is now 'walk'.
+    locomotionMode:
+      source.locomotionMode === 'walk' || source.locomotionMode === 'smooth'
+        ? 'walk'
+        : source.locomotionMode === 'both'
+          ? 'both'
+          : 'teleport',
     seated: boolOr(source.seated, DEFAULT_SETTINGS.seated),
   };
 }
@@ -160,4 +166,21 @@ export function adjustVolume(s: ComfortSettings, delta: number): ComfortSettings
     ...current,
     masterVolume: round2(clamp(current.masterVolume + step, VOLUME_MIN, VOLUME_MAX)),
   };
+}
+
+/** Cycle teleport -> walk -> both -> teleport (comfort setting). */
+export function nextLocomotionMode(
+  mode: ComfortSettings['locomotionMode'],
+): ComfortSettings['locomotionMode'] {
+  return mode === 'teleport' ? 'walk' : mode === 'walk' ? 'both' : 'teleport';
+}
+
+/** Can the player arc-teleport under this locomotion setting? */
+export function locomotionAllowsTeleport(mode: ComfortSettings['locomotionMode']): boolean {
+  return mode === 'teleport' || mode === 'both';
+}
+
+/** Can the player thumbstick-walk under this locomotion setting? */
+export function locomotionAllowsWalk(mode: ComfortSettings['locomotionMode']): boolean {
+  return mode === 'walk' || mode === 'both';
 }
