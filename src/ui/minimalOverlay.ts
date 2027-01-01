@@ -3,8 +3,8 @@
  *
  * Joseph's redesign edits the dungeon from inside the dungeon — tools are
  * keyboard-first (KEYMAP in src/scene/keymap.ts; desktop help here and
- * in README, VR help is small contextual prompts; no placard), and stats, narrative, and toasts are in-world 3D
- * (see src/scene/inWorldControls.ts and the labels in dungeonScene.ts). The
+ * in README, VR help is small contextual prompts; no placard), and stats, narrative, and toasts are a HUD on the player screen
+ * (src/scene/hud.ts, driven by inWorldControls; DOM panel here). The
  * only things that must live on the flat page are the Enter VR button
  * (a headset user needs a way in), a freeform whisper input (no VR
  * keyboard), session toggles, and the desktop-only save-file actions

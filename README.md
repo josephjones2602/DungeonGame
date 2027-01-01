@@ -22,11 +22,12 @@ objective at a time; keyboard keys are shortcuts only — and **pointing manipul
 anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, and ghost
 cells. There are **no giant key-instruction placards**: desktop help
-lives in the overlay/README; in VR **nothing floats in front of your
-eyes** — objective, mode/resources and toasts live on a Rec Room-style
-**wrist watch** (raise/rotate your off-hand wrist to read), hover
-description boxes sit at the exact point your ray touches the wall or
-object, and on-demand panels (ledger, save choice, test report) open
+lives in the overlay/README; **all description boxes are a HUD on
+the player screen** — one small panel low in view (head-locked in
+VR, DOM bottom-centre on desktop) carrying hover, dialogue,
+refusals, toasts, objective and status by priority. The wrist watch
+remains for mode/selection and the wheel menu, and on-demand panels
+(ledger, save choice, test report) open
 once low in your periphery and stay in the world. **Tab/G** (desktop)
 or the watch wheel (VR) pulls up the read-only stat ledger. The dungeon is continual (real-time, not
 turn-based), has a physical entrance adventurers walk in through, locks
@@ -159,7 +160,7 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    room (green = diggable now, glowing through the wall). Blocked
    walls explain why. Desktop click on a wall does the same thing.
 3. **Point your dominant controller** at a wall (or its ghost). The
-   hover label says exactly what will happen, e.g. “Pull trigger to
+   HUD hover line says exactly what will happen, e.g. “Pull trigger to
    dig — Corridor, 10 mana”. **Pull trigger** to dig exactly that
    preview. Locked rooms explain why in one
    short line, only while you point at them.
@@ -168,8 +169,9 @@ Quest 2: open the live URL above in Quest Browser and press **Enter VR**
    Speak, Combine once unlocked) live on the watch wheel; **flick
    dominant stick up** cycles the choice (room purpose, species,
    element, phrase). Dominant stick sideways turns you.
-5. **Raise your off-hand wrist** to read the watch (objective, mode,
-   resources, latest toast). **Hold off-hand grip** (≥250 ms) for the
+5. **Descriptions live on the HUD** low on your screen (hover,
+   dialogue, toasts, objective, status). Raise your off-hand wrist
+   for the watch chip (mode/selection). **Hold off-hand grip** (≥250 ms) for the
    watch wheel, anchored at that wrist; flick dominant stick
    left/right to change page — only unlocked pages exist (modes,
    elements, phrases, guild, prestige/mercy, comfort, ledger,
@@ -364,7 +366,7 @@ guild hall → market stalls → shrine → notice board + watchtower**
 (Bare Hill → Camp → Hamlet → Village → Market Village → Pilgrim Village →
 Threshold Town). Villagers and tourists wander the square and lantern
 path; parties visibly **walk in from the village** down the stairs, and
-their leader label says where they came from. The **graveyard** raises
+pointing at their leader shows name/intent on the HUD. The **graveyard** raises
 labelled grave markers for your victims (render-capped; full epitaphs are
 in the stat screen), and the **notice board** pins village notices plus
 the title the dungeon currently answers to. Days run dawn → day → dusk →
@@ -384,7 +386,7 @@ Elder) recorded in the ledger. Guests see the host's Core, not a body;
 legacy snapshot/save wisp fields are accepted and ignored.
 
 > **VR entry:** spawn inside the Core chamber, facing the Core, DIG
-> selected, arc teleport ready. Raise your off-hand wrist for the watch.
+> selected, arc teleport ready. Descriptions on the low HUD; wrist for the watch chip.
 
 ### Adventurer solo / raid shared / challenge
 
@@ -732,8 +734,9 @@ persisted).
   wind by room theme; arrival horns, boss/inspector/event/level-up/save
   stingers from deterministic motifs. Starts only after a user gesture,
   node-capped, mute/volume respected.
-- **Comfort**: nothing persistent in front of your eyes (wrist watch,
-  touch-point hover boxes, low-periphery panels); Rec Room movement —
+- **Comfort**: description HUD small and low on the player screen
+  (head-follow lag/deadzone in VR, DOM panel on desktop), wrist
+  watch for mode/menu, low-periphery panels; Rec Room movement —
   hold A/X arc teleport by default, off-hand stick walk opt-in
   (teleport/walk/both), dominant stick snap/smooth turn + flick-down
   180°, sprint on stick click, motion-only vignette, seated height

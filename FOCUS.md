@@ -22,6 +22,20 @@ explained at the moment, refusals carry remedies, plain mode menu
 terrain seeded by room kinds/traps, resonance near-unlock callbacks.
 Needs Joseph's headset verdict before calling it intuitive.
 
+## Description HUD (2027-01-01, Joseph: "Make all description boxes a hud on the player screen")
+
+Latest instruction wins for description boxes: hover, dialogue,
+refusals, toasts, objective and status route into one small low
+player-screen HUD (VR head-locked with lag/deadzone at ~1.35 m,
+desktop DOM bottom-centre; priority dialogue > refusal > hover >
+toast > objective > status). World description sprites for those
+categories are removed (hover, speaker dialogue, status/toast/tool
+labels, ghost idle, creature badges, arc landing label); world
+markers/signage (ghost preview, chevrons, rings, HP bars, room and
+village signs, overview beacons) stay. Wrist watch remains for
+mode/selection + wheel menu; ledger/save/report panels unchanged.
+Headset verdict: HUD size/placement/readability, follow feel.
+
 ## Comfort pass (2027-01-01, Joseph: "things float right in front of my eyes")
 
 Applied: nothing persistent in central vision — objective/mode/

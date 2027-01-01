@@ -1,9 +1,11 @@
 /**
  * Description-box sizing + touch-point anchoring (pure, no Three/DOM).
  *
- * Joseph's direction (2027-01-01): every description/dialogue/hover
- * box much smaller, located at the point the ray touches the wall or
- * object — not floating at a room centre or a fixed HUD spot.
+ * Joseph's direction (2027-01-01): every description box much
+ * smaller. Placement was later superseded: descriptions are a HUD
+ * on the player screen (hud.ts). The touch-point helpers below now
+ * serve room-menu placement only; the size scale still applies to
+ * remaining world signage/panels.
  *
  * One linear scale drives every TextSprite (labels.ts multiplies its
  * line height and width cap by it), so no box can quietly stay giant:

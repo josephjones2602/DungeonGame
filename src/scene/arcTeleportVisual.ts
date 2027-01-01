@@ -1,8 +1,8 @@
 /**
  * Arc teleport visual: dotted parabolic arc, landing ring + facing
- * arrow + one-line label, and a blink fade. Preallocated meshes,
- * updated in place; no per-frame allocation beyond label text when
- * the landing label changes.
+ * arrow, and a blink fade. The landing description is HUD text on
+ * the player screen (hud.ts), not a world sprite. Preallocated
+ * meshes, updated in place.
  */
 import {
   AdditiveBlending,
@@ -16,7 +16,6 @@ import {
   type World,
 } from '@iwsdk/core';
 import type { LandingResult, Vec3Like } from './arcTeleport.js';
-import { makeTextSprite, type TextSprite } from './labels.js';
 
 const ARC_DOTS = 28;
 
@@ -27,8 +26,6 @@ export class ArcTeleportVisual {
   private readonly marker = new Group();
   private readonly markerMat: MeshBasicMaterial;
   private readonly arrowMat: MeshBasicMaterial;
-  private readonly label: TextSprite;
-  private lastLabel = '';
   private readonly fade: Mesh;
   private readonly fadeMat: MeshBasicMaterial;
   private fadeUntil = -1;
@@ -89,16 +86,6 @@ export class ArcTeleportVisual {
     this.marker.visible = false;
     this.group.add(this.marker);
 
-    this.label = makeTextSprite('', {
-      lineHeight: 0.13,
-      maxWorldWidth: 2.2,
-      depthTest: false,
-      background: 'rgba(8, 20, 18, 0.82)',
-      borderColor: 'rgba(89, 255, 192, 0.6)',
-    });
-    this.label.sprite.visible = false;
-    this.group.add(this.label.sprite);
-
     // Blink fade: a dark plane held just in front of the head.
     this.fadeMat = new MeshBasicMaterial({
       color: '#000000',
@@ -149,31 +136,14 @@ export class ArcTeleportVisual {
       this.marker.visible = true;
       this.marker.position.set(landing.point.x, landing.point.y + 0.03, landing.point.z);
       this.marker.rotation.y = facingYaw;
-      this.label.sprite.visible = true;
-      this.label.sprite.position.set(landing.point.x, landing.point.y + 1.05, landing.point.z);
-      if (landing.label !== this.lastLabel) {
-        this.lastLabel = landing.label;
-        this.label.setText(landing.label);
-      }
     } else {
       this.marker.visible = false;
-      const end = points[points.length - 1];
-      if (end) {
-        this.label.sprite.visible = true;
-        this.label.sprite.position.set(end.x, Math.max(end.y, 0.6), end.z);
-        if (landing.label !== this.lastLabel) {
-          this.lastLabel = landing.label;
-          this.label.setText(landing.label);
-        }
-      }
     }
   }
 
   hide(): void {
     for (const dot of this.dots) dot.visible = false;
     this.marker.visible = false;
-    this.label.sprite.visible = false;
-    this.lastLabel = '';
   }
 
   /** Start the blink fade (skipped entirely when reduced flashing). */

@@ -1290,6 +1290,7 @@ export class Session {
       landing,
       (player.rotation?.y ?? 0) + (this.arcFacingDeltaDeg * Math.PI) / 180,
     );
+    this.opts.controls.showDescription(landing.valid ? 'hover' : 'refusal', landing.label);
     const gesture = teleportButtonGesture(aimHeld, false, true);
     if (gesture === 'cancel') {
       this.cancelBodyArc(true);

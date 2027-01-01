@@ -1,12 +1,8 @@
 /**
- * LedgerVisuals: the small diegetic tool label and the pull-up
- * read-only stat panel (canvas texture + pagination model).
- *
- * There is deliberately NO in-world key-instruction placard here:
- * Joseph's Quest playtest asked for the giant carved rune tablets to
- * go. Desktop keyboard help lives in the flat-page overlay/README
- * (generated from KEYMAP), VR help is the wrist chip + contextual
- * prompts + wheel, and this panel is a modest pull-up ledger only.
+ * LedgerVisuals: the pull-up read-only stat panel only (canvas
+ * texture + pagination model). Tool/status/objective descriptions
+ * live on the player-screen HUD (hud.ts), not as world labels.
+ * Desktop keyboard help lives in the flat-page overlay/README.
  */
 import {
   CanvasTexture,
@@ -21,7 +17,6 @@ import {
 import type { ComfortSettings } from '../game/settings.js';
 import { buildStatScreen } from '../game/statScreen.js';
 import type { GameEngine } from '../game/types.js';
-import { makeTextSprite, type TextSprite } from './labels.js';
 import { STAT_PANEL_SIZE } from './modes.js';
 import {
   fallbackStatScreen,
@@ -47,27 +42,12 @@ export interface LedgerVisualsHost {
 export class LedgerVisuals {
   constructor(private readonly host: LedgerVisualsHost) {}
 
-  toolLabel: TextSprite | null = null;
   readonly statModel = new StatScreenModel();
   statGroup: Group | null = null;
   statCanvas: HTMLCanvasElement | null = null;
   statTexture: CanvasTexture | null = null;
   statData: StatScreenData | null = null;
   statRefreshAt = -1;
-
-  /** Diegetic tool/selection label floating west of the Core (follows it). */
-  buildToolLabel(): void {
-    this.toolLabel = makeTextSprite('', {
-      lineHeight: 0.11,
-      maxWorldWidth: 1.6,
-      wrapWidthPx: 620,
-      align: 'left',
-      background: 'rgba(10, 8, 20, 0.62)',
-      borderColor: 'rgba(255, 217, 77, 0.45)',
-    });
-    this.toolLabel.sprite.position.set(-1.4, 3.15, -0.5);
-    this.host.staticEntities.push(this.host.world.createTransformEntity(this.toolLabel.sprite));
-  }
 
   buildStatPanel(): void {
     const canvas = document.createElement('canvas');

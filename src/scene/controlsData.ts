@@ -8,7 +8,6 @@ import type { Entity, Group, Mesh, MeshBasicMaterial } from '@iwsdk/core';
 import { COMBINE_ELEMENTS } from '../game/catalog.js';
 import type { DigHint, GameState, Room } from '../game/types.js';
 import { discoveredOnly, type ToolId, VERB_BINDINGS, type VerbId } from './keymap.js';
-import type { TextSprite } from './labels.js';
 
 export const TOOL_NAMES: Record<ToolId, string> = {
   dig: 'DIG',
@@ -124,7 +123,6 @@ export interface GhostVisual {
   group: Group;
   material: MeshBasicMaterial;
   crystal: Mesh;
-  label: TextSprite;
   x: number;
   z: number;
   floor: number;

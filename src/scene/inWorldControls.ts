@@ -3,10 +3,12 @@
  *
  * Desktop is keyboard-first (KEYMAP in keymap.ts; help lives in the
  * flat-page overlay/README). VR needs no keyboard and no placards,
- * and NOTHING floats in front of the eyes (Joseph, 2027-01-01):
- * objective, mode/resources and toasts live on a Rec Room-style
- * wrist watch (raise/rotate the off-hand wrist to read), hover
- * boxes sit at the ray touch point, and on-demand panels (ledger,
+ * and ALL DESCRIPTION BOXES ARE A HUD ON THE PLAYER SCREEN
+ * (Joseph, 2027-01-01, latest instruction wins): hover, dialogue,
+ * refusals, toasts, objective and status route into one small
+ * low panel (hud.ts) — head-locked in VR, DOM bottom-centre on
+ * desktop. The wrist watch remains for mode/selection + wheel;
+ * on-demand panels (ledger,
  * save choice, test report) open once at a low-periphery anchor.
  * Movement is the Rec Room scheme: hold A/X to cast the teleport
  * arc, release to blink; off-hand stick walks (teleport/walk/both
@@ -133,11 +135,10 @@ import {
   type WallVisual,
 } from './controlsData.js';
 import { CORE_CRYSTAL_HEIGHT, CORE_WALL_STANDOFF, computeCoreMount } from './coreMount.js';
-import { anchorAtHitPoint, rayBoxHit, smoothAnchor } from './descriptionBox.js';
+import { anchorAtHitPoint, rayBoxHit } from './descriptionBox.js';
 import {
   chooseGhostReroll,
   ghostHoverLabel,
-  ghostIdleLabel,
   ghostVisualState,
   proxyHoverLabel,
   roomHoverLabel,
@@ -146,6 +147,15 @@ import {
   wristChipLabel,
 } from './editAffordances.js';
 import { headObject } from './headPose.js';
+import {
+  DomHud,
+  HUD_LINE_HEIGHT_M,
+  HUD_MAX_WIDTH_M,
+  type HudCategory,
+  HudFollower,
+  HudModel,
+  hudWorldPosition,
+} from './hud.js';
 import { type FeedbackAction, feedbackFor } from './juice.js';
 import {
   bindingForKey,
@@ -160,7 +170,7 @@ import {
   toolBinding,
   type VerbId,
 } from './keymap.js';
-import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import { disposeLabelsIn, makeTextSprite, type TextSprite } from './labels.js';
 import { LedgerVisuals } from './ledgerVisuals.js';
 import {
   type ClickKind,
@@ -215,7 +225,6 @@ import {
 import { computeWallTargets, type WallTarget, wallGhostKey } from './wallTargets.js';
 
 export interface InWorldControlsOptions {
-  onToast?: (message: string) => void;
   audio?: DungeonAudio;
   /** Animated Core room centre from DungeonScene (stat anchor). */
   getCoreAnchor?: () => { x: number; y: number; z: number };
@@ -294,11 +303,14 @@ export class InWorldControls {
   private readonly plates = new Map<string, PlateVisual>();
   private readonly walls = new Map<string, WallVisual>();
   private readonly staticEntities: Entity[] = [];
-  private toastLabel: TextSprite | null = null;
   private readonly sessionLog: SessionLog | null;
   private reportLabel: TextSprite | null = null;
   private reportUntil = -1;
-  private hoverLabel: TextSprite | null = null;
+  /** Unified description HUD: model + VR sprite + desktop DOM panel. */
+  private readonly hud = new HudModel();
+  private readonly hudFollower = new HudFollower();
+  private hudLabel: TextSprite | null = null;
+  private domHud: DomHud | null = null;
   /** Desktop mouse NDC for the hover ray (VR uses controller rays). */
   private mouseNdc: { x: number; y: number } | null = null;
   private readonly onHoverPointerMove = (event: PointerEvent): void => {
@@ -309,18 +321,12 @@ export class InWorldControls {
       };
     }
   };
-  /** Smoothed description-box anchor + last exact ray touch point. */
-  private hoverAnchor: Vector3 | null = null;
-  private hoverTarget: Clickable | null = null;
+  /** Last exact ray touch point (room-menu placement only, not text). */
   private lastHoverHit: Vector3 | null = null;
   private readonly tmpBox = new Box3();
   private readonly tmpBox2 = new Box3();
   private wristChip: TextSprite | null = null;
-  private watchToast: TextSprite | null = null;
-  private wristToastText = '';
-  private wristToastUntil = -1;
   private wristSelection = '';
-  private contextPrompt: TextSprite | null = null;
   private readonly arcVisual: ArcTeleportVisual;
   private arcAiming = false;
   private arcFacingDeltaDeg = 0;
@@ -332,7 +338,6 @@ export class InWorldControls {
   private promptFlags = { wheelOpened: false, dug: false, teleported: false, turned: false };
   private saveChoiceGroup: Group | null = null;
   private prevPadButtons: { left: boolean[]; right: boolean[] } = { left: [], right: [] };
-  private toastUntil = -1;
   private voice: VoiceInput | null = null;
   private bodyMode = false;
   private vrPromptMode = false;
@@ -416,11 +421,8 @@ export class InWorldControls {
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
 
     this.ledger.buildStatPanel();
-    this.ledger.buildToolLabel();
-    this.ledger.toolLabel?.setScaleFactor(this.settings.labelScale);
-    this.buildHoverWristPromptLabels();
+    this.buildHudAndWristLabels();
     this.buildSaveChoicePanel();
-    if (!opts.onToast) this.buildToastLabel();
 
     const state = engine.getState();
     this.latestState = state;
@@ -526,11 +528,12 @@ export class InWorldControls {
         hoveredClickable = clickable;
       }
     }
-    // Description box sits at the exact point the ray touches the
-    // wall/object (hoverPos is only a fallback when no ray resolves).
+    // Hover description goes to the player-screen HUD; the ray touch
+    // point is still tracked for room-menu placement only.
     const hoverHit = hoveredClickable ? this.rayHitPoint(hoveredClickable) : null;
     if (hoverHit) this.lastHoverHit = hoverHit.clone();
-    this.updateHoverLabel(hoverText, hoverHit ?? hoverAt, dt, hoveredClickable);
+    void hoverAt;
+    this.updateHoverHud(hoverText);
 
     // Ghost cells glow through walls while DIG/RESHAPE is selected,
     // so dig sites are visible from inside a room in VR.
@@ -672,7 +675,8 @@ export class InWorldControls {
 
     if (!this.bodyMode) this.followCoreAnchors(dt, time);
     if (!this.bodyMode) this.pollVrButtons(dt);
-    this.updateWristAndPrompt(time, immersive);
+    this.updateWristChip(immersive);
+    this.updateHud(dt, time, immersive);
     this.updateSaveChoicePanel(immersive);
     const head = headObject(this.world);
     if (head) {
@@ -691,11 +695,6 @@ export class InWorldControls {
     }
 
     this.sampler.sample(dt, time);
-
-    // Internal toast fade (only when no external onToast was wired).
-    if (this.toastLabel && this.toastLabel.opacity > 0 && time > this.toastUntil) {
-      this.toastLabel.setOpacity(Math.max(0, this.toastLabel.opacity - dt * 1.4));
-    }
   }
 
   dispose(): void {
@@ -735,7 +734,7 @@ export class InWorldControls {
     this.clickables.length = 0;
     this.ghosts.clear();
     this.plates.clear();
-    this.ledger.toolLabel = null;
+    this.domHud?.dispose();
     this.arcVisual.dispose();
   }
 
@@ -884,7 +883,10 @@ export class InWorldControls {
     const result = this.engine.undoLastDig();
     this.recordResult('undo_dig', result);
     this.resultFeedback(result.ok, 'undo');
-    this.toast(result.ok ? result.message : explainRefusal(result.message, this.engine.getState()));
+    this.toast(
+      result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
+      result.ok ? 'toast' : 'refusal',
+    );
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -955,25 +957,113 @@ export class InWorldControls {
     this.reportUntil = this.elapsed + 20;
   }
 
-  private buildHoverWristPromptLabels(): void {
-    const make = (lineHeight: number, maxWorldWidth: number): TextSprite => {
-      const label = makeTextSprite('', {
-        lineHeight,
-        maxWorldWidth,
-        wrapWidthPx: 760,
-        depthTest: false,
-        background: 'rgba(8, 20, 18, 0.86)',
-        borderColor: 'rgba(89, 255, 192, 0.65)',
-      });
-      label.sprite.visible = false;
-      label.setScaleFactor(this.settings.labelScale);
-      this.staticEntities.push(this.world.createTransformEntity(label.sprite));
-      return label;
-    };
-    this.hoverLabel = make(0.12, 2.4);
-    this.wristChip = make(0.075, 0.9);
-    this.contextPrompt = make(0.09, 1.6);
-    this.watchToast = make(0.08, 1.1);
+  private buildHudAndWristLabels(): void {
+    // VR HUD sprite: authored sizes undo the 0.68 description shrink
+    // so effective size is HUD_LINE_HEIGHT_M / HUD_MAX_WIDTH_M.
+    this.hudLabel = makeTextSprite('', {
+      lineHeight: HUD_LINE_HEIGHT_M / 0.68,
+      maxWorldWidth: HUD_MAX_WIDTH_M / 0.68,
+      wrapWidthPx: 640,
+      depthTest: false,
+      background: 'rgba(8, 20, 18, 0.88)',
+      borderColor: 'rgba(89, 255, 192, 0.55)',
+      renderOrder: 95,
+    });
+    this.hudLabel.sprite.visible = false;
+    this.hudLabel.setScaleFactor(this.settings.labelScale);
+    this.staticEntities.push(this.world.createTransformEntity(this.hudLabel.sprite));
+    // Desktop/mobile: identical HUD content as a DOM panel.
+    if (typeof document !== 'undefined') this.domHud = new DomHud();
+    // Wrist chip stays: mode/selection only (menu furniture, not a
+    // description box — descriptions live on the HUD).
+    this.wristChip = makeTextSprite('', {
+      lineHeight: 0.075,
+      maxWorldWidth: 0.9,
+      wrapWidthPx: 760,
+      depthTest: false,
+      background: 'rgba(8, 20, 18, 0.86)',
+      borderColor: 'rgba(89, 255, 192, 0.65)',
+    });
+    this.wristChip.sprite.visible = false;
+    this.wristChip.setScaleFactor(this.settings.labelScale);
+    this.staticEntities.push(this.world.createTransformEntity(this.wristChip.sprite));
+  }
+
+  /** Route a description into the unified player-screen HUD. */
+  showDescription(category: HudCategory, text: string, ttl?: number): void {
+    this.hud.set(category, plainText(text), this.elapsed, ttl);
+  }
+
+  private updateHoverHud(text: string | null): void {
+    if (!text || this.bodyMode || this.vrPromptMode || this.arcAiming) {
+      this.hud.clear('hover');
+      return;
+    }
+    // Blocked/locked hover explanations are refusals (higher priority).
+    const refusal = /^(🔒|Cannot|✕)/.test(text) || /cannot|locked|need \d+ more/i.test(text);
+    this.hud.set(refusal ? 'refusal' : 'hover', plainText(text), this.elapsed);
+    if (!refusal) this.hud.clear('refusal');
+  }
+
+  /**
+   * Render the HUD: VR sprite low in view following the head with
+   * lag/deadzone; desktop DOM panel bottom-centre. Same model text.
+   * Fades when only the objective/status footer remains.
+   */
+  private updateHud(dt: number, time: number, immersive: boolean): void {
+    // Objective + context prompt descriptions (were wrist/contextual).
+    const state = this.latestState;
+    const objective = state ? objectiveFor(state) : null;
+    const prompt =
+      immersive &&
+      !this.bodyMode &&
+      !this.wheelGroup &&
+      !this.arcAiming &&
+      !(this.opts.saveChoice?.isPending() ?? false)
+        ? vrContextPrompt({
+            ...this.promptFlags,
+            secondsInVr: this.vrEnteredAt === null ? 999 : time - this.vrEnteredAt,
+          })
+        : null;
+    if (prompt) {
+      this.hud.set('objective', prompt, time);
+    } else if (objective && objective.id !== this.objectiveDismissedId && !this.bodyMode) {
+      this.hud.set(
+        'objective',
+        `${objective.title}${objective.progress ? ` · ${objective.progress}` : ''} — ${objective.detail}`,
+        time,
+      );
+    } else {
+      this.hud.clear('objective');
+    }
+    if (this.bodyMode) this.hud.clear('status');
+    const frame = this.hud.compose(time, { reducedFlashing: this.settings.reducedFlashing });
+    if (immersive) {
+      this.domHud?.update({ lines: [], opacity: 0, text: '' }, this.settings.labelScale, true);
+      if (!this.hudLabel) return;
+      if (frame.opacity <= 0) {
+        this.hudLabel.sprite.visible = false;
+        return;
+      }
+      this.hudLabel.setText(frame.text);
+      this.hudLabel.setOpacity(frame.opacity);
+      const head = headObject(this.world);
+      if (head) {
+        head.getWorldPosition(this.tmpPos);
+        head.getWorldQuaternion(this.tmpQuat);
+        const fwd = this.tmpFwd2.set(0, 0, -1).applyQuaternion(this.tmpQuat);
+        const yaw = Math.atan2(-fwd.x, -fwd.z);
+        const pitch = Math.asin(Math.min(1, Math.max(-1, fwd.y)));
+        const followed = this.hudFollower.follow(yaw, pitch, dt);
+        const pos = hudWorldPosition(this.tmpPos, followed.yaw, followed.pitch);
+        this.hudLabel.sprite.position.set(pos.x, pos.y, pos.z);
+      }
+      this.hudLabel.sprite.visible = true;
+    } else {
+      if (this.hudLabel) this.hudLabel.sprite.visible = false;
+      this.hudFollower.reset();
+      this.domHud?.update(frame, this.settings.labelScale, this.settings.reducedFlashing);
+    }
   }
 
   /**
@@ -1024,111 +1114,37 @@ export class InWorldControls {
     return best;
   }
 
-  private updateHoverLabel(
-    text: string | null,
-    at: { x: number; y: number; z: number } | null,
-    dt = 0.016,
-    target: Clickable | null = null,
-  ): void {
-    if (!this.hoverLabel) return;
-    if (!text || !at || this.bodyMode || this.vrPromptMode || this.arcAiming) {
-      this.hoverLabel.sprite.visible = false;
-      this.hoverAnchor = null;
-      this.hoverTarget = null;
-      return;
-    }
-    this.hoverLabel.setText(truncateText(text, 140));
-    // Anchor at the touch point, nudged toward the viewer so the box
-    // never clips into the wall; lower edge sits at the touch point.
-    const head = headObject(this.world);
-    const viewer = new Vector3(this.world.player.position.x, 1.6, this.world.player.position.z);
-    if (head) head.getWorldPosition(viewer);
-    const lift = this.hoverLabel.sprite.scale.y * 0.55;
-    const anchor = anchorAtHitPoint(at, viewer, { towardViewer: 0.07, lift });
-    const anchorVec = new Vector3(anchor.x, anchor.y, anchor.z);
-    if (!this.hoverAnchor || this.hoverTarget !== target) {
-      this.hoverAnchor = anchorVec; // new target: snap, no streak
-    } else {
-      const next = smoothAnchor(this.hoverAnchor, anchorVec, dt);
-      this.hoverAnchor.set(next.x, next.y, next.z);
-    }
-    this.hoverTarget = target;
-    this.hoverLabel.sprite.position.copy(this.hoverAnchor);
-    this.hoverLabel.sprite.visible = true;
-  }
-
   /**
-   * Wrist watch (Rec Room style): objective, mode/resources and the
-   * latest toast live on the OFF-hand wrist and are only visible
-   * while the wrist is raised and turned toward the face. Nothing
-   * persistent ever floats in central vision.
+   * Wrist watch chip: mode/selection only, visible while the wrist
+   * is raised and turned toward the face. Descriptions (objective,
+   * toasts, hover, dialogue) live on the player-screen HUD instead.
    */
-  private updateWristAndPrompt(time: number, immersive: boolean): void {
-    const hideAll = (): void => {
+  private updateWristChip(immersive: boolean): void {
+    if (!immersive || this.overviewOn || !this.wristChip) {
       if (this.wristChip) this.wristChip.sprite.visible = false;
-      if (this.contextPrompt) this.contextPrompt.sprite.visible = false;
-      if (this.watchToast) this.watchToast.sprite.visible = false;
-    };
-    if (!immersive || this.overviewOn) {
-      hideAll();
       return;
     }
     const head = headObject(this.world);
     const pose = controllerGripPose(this.world, this.modifierSide());
     if (!head || !pose) {
-      hideAll();
+      this.wristChip.sprite.visible = false;
       return;
     }
     head.getWorldPosition(this.tmpPos);
     const normal = new Vector3(0, 1, 0).applyQuaternion(pose.quaternion);
-    const raised = watchRaised(this.tmpPos, pose.origin, normal);
-    if (!raised) {
-      hideAll();
+    if (!watchRaised(this.tmpPos, pose.origin, normal)) {
+      this.wristChip.sprite.visible = false;
       return;
     }
     const base = pose.origin.clone().addScaledVector(normal, 0.1);
-    if (this.wristChip) {
-      const text = this.bodyMode
-        ? locomotionAllowsTeleport(this.settings.locomotionMode)
-          ? 'BODY · hold A/X blink · trigger attack'
-          : 'BODY · stick walk · A/X ability · trigger attack'
-        : wristChipLabel(this.modeName(), this.wristSelection);
-      this.wristChip.setText(text);
-      this.wristChip.sprite.position.set(base.x, base.y + 0.08, base.z);
-      this.wristChip.sprite.visible = !this.wheelGroup;
-    }
-    if (this.contextPrompt) {
-      const state = this.latestState;
-      const objective = state ? objectiveFor(state) : null;
-      const prompt =
-        !this.bodyMode &&
-        !this.wheelGroup &&
-        !this.arcAiming &&
-        !(this.opts.saveChoice?.isPending() ?? false)
-          ? (vrContextPrompt({
-              ...this.promptFlags,
-              secondsInVr: this.vrEnteredAt === null ? 999 : time - this.vrEnteredAt,
-            }) ??
-            (objective && objective.id !== this.objectiveDismissedId
-              ? `◎ ${objective.title}${objective.progress ? ` · ${objective.progress}` : ''}\n${objective.detail}`
-              : null))
-          : null;
-      if (prompt) {
-        this.contextPrompt.setText(prompt);
-        this.contextPrompt.sprite.position.set(base.x, base.y + 0.3, base.z);
-        this.contextPrompt.sprite.visible = true;
-      } else {
-        this.contextPrompt.sprite.visible = false;
-      }
-    }
-    if (this.watchToast) {
-      const showToast = this.wristToastText !== '' && time < this.wristToastUntil;
-      if (showToast) {
-        this.watchToast.setText(truncateText(this.wristToastText, 160));
-        this.watchToast.sprite.position.set(base.x, base.y - 0.16, base.z);
-      }
-      this.watchToast.sprite.visible = showToast;
-    }
+    const text = this.bodyMode
+      ? locomotionAllowsTeleport(this.settings.locomotionMode)
+        ? 'BODY · hold A/X blink · trigger attack'
+        : 'BODY · stick walk · A/X ability · trigger attack'
+      : wristChipLabel(this.modeName(), this.wristSelection);
+    this.wristChip.setText(text);
+    this.wristChip.sprite.position.set(base.x, base.y + 0.08, base.z);
+    this.wristChip.sprite.visible = !this.wheelGroup;
   }
 
   private buildSaveChoicePanel(): void {
@@ -1296,27 +1312,9 @@ export class InWorldControls {
     };
   }
 
-  /** Small tool label, Core proxy, and stat panel ride with the Core. */
+  /** Core proxy and stat panel ride with the Core (text is HUD). */
   private followCoreAnchors(dt: number, time: number): void {
     const anchor = this.coreAnchor();
-    // Tool label is desktop furniture; in VR the wrist watch carries
-    // mode/resources, so nothing floats by the Core in your face.
-    if (this.ledger.toolLabel) {
-      this.ledger.toolLabel.sprite.visible = !this.immersive() && !this.bodyMode;
-      this.ledger.toolLabel.sprite.position.set(
-        anchor.x + anchor.facingX * 0.8,
-        anchor.y + 2.6,
-        anchor.z + anchor.facingZ * 0.8,
-      );
-    }
-    if (this.toastLabel) {
-      this.toastLabel.sprite.visible = !this.immersive();
-      this.toastLabel.sprite.position.set(
-        anchor.x + anchor.facingX * 1.5,
-        anchor.y + 0.9,
-        anchor.z + anchor.facingZ * 1.5,
-      );
-    }
     const coreProxy = this.proxies.get('core');
     if (coreProxy) {
       coreProxy.group.position.set(
@@ -1594,11 +1592,8 @@ export class InWorldControls {
 
   private applySettings(next: ComfortSettings, announce: string): void {
     this.settings = next;
-    this.ledger.toolLabel?.setScaleFactor(next.labelScale);
-    this.hoverLabel?.setScaleFactor(next.labelScale);
+    this.hudLabel?.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
-    this.contextPrompt?.setScaleFactor(next.labelScale);
-    this.watchToast?.setScaleFactor(next.labelScale);
     this.opts.onSettingsChange?.(next);
     this.opts.audio?.setMuted(next.muted);
     this.toast(announce);
@@ -1608,11 +1603,8 @@ export class InWorldControls {
   /** Host-driven settings sync (overlay mute, imported save); no callback. */
   setSettings(next: ComfortSettings): void {
     this.settings = next;
-    this.ledger.toolLabel?.setScaleFactor(next.labelScale);
-    this.hoverLabel?.setScaleFactor(next.labelScale);
+    this.hudLabel?.setScaleFactor(next.labelScale);
     this.wristChip?.setScaleFactor(next.labelScale);
-    this.contextPrompt?.setScaleFactor(next.labelScale);
-    this.watchToast?.setScaleFactor(next.labelScale);
     this.refreshToolLabel(this.engine.getState());
   }
 
@@ -1631,9 +1623,8 @@ export class InWorldControls {
       this.cancelArc();
     }
     const visible = !on;
-    if (this.ledger.toolLabel) this.ledger.toolLabel.sprite.visible = visible;
-    if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
-    // Wrist watch stays live in body mode (toast + body controls).
+    this.hud.clear('hover');
+    // Wrist chip + HUD stay live in body mode (body controls/toasts).
     if (this.saveChoiceGroup && on) this.saveChoiceGroup.visible = false;
     if (this.ledger.statGroup && on) this.ledger.statGroup.visible = false;
     for (const ghost of this.ghosts.values()) ghost.group.visible = visible;
@@ -1655,7 +1646,7 @@ export class InWorldControls {
     this.vrPromptMode = on;
     if (on) {
       this.cancelArc();
-      if (this.hoverLabel) this.hoverLabel.sprite.visible = false;
+      this.hud.clear('hover');
     }
   }
 
@@ -2364,6 +2355,7 @@ export class InWorldControls {
     const player = this.world.player as unknown as { rotation?: { y: number } };
     const rigYaw = player.rotation?.y ?? 0;
     this.arcVisual.show(points, landing, rigYaw + (this.arcFacingDeltaDeg * Math.PI) / 180);
+    this.hud.set(landing.valid ? 'hover' : 'refusal', landing.label, this.elapsed);
 
     const gesture = teleportButtonGesture(aimHeld, false, true);
     if (gesture === 'cancel') {
@@ -2950,49 +2942,16 @@ export class InWorldControls {
     this.sampler.noteAction(event, actionTags, interactedTags);
   }
 
-  private buildToastLabel(): void {
-    this.toastLabel = makeTextSprite('', {
-      lineHeight: 0.18,
-      maxWorldWidth: 3.0,
-      wrapWidthPx: 760,
-      depthTest: false,
-      background: 'rgba(8, 20, 18, 0.82)',
-      borderColor: 'rgba(89, 255, 192, 0.5)',
-    });
-    this.toastLabel.sprite.position.set(0, 2.35, 0.5);
-    this.toastLabel.setOpacity(0);
-    this.staticEntities.push(this.world.createTransformEntity(this.toastLabel.sprite));
-  }
+  /* Toast / audio: toasts are HUD descriptions on the player screen. */
 
-  /* ---------------------------------------------------------------- */
-  /* Toast / audio                                                     */
-  /* ---------------------------------------------------------------- */
-
-  private toast(message: string): void {
+  private toast(message: string, category: HudCategory = 'toast'): void {
     if (!message) return;
-    message = plainText(message);
-    // Always record for the wrist watch; in VR that is the ONLY toast
-    // surface (nothing floats in front of the eyes).
-    this.wristToastText = message;
-    this.wristToastUntil = this.elapsed + 6;
-    if (this.immersive()) return;
-    if (this.opts.onToast) {
-      this.opts.onToast(message);
-    } else if (this.toastLabel) {
-      this.toastLabel.setText(truncateText(message, 160));
-      this.toastLabel.setOpacity(1);
-      this.toastUntil = this.elapsed + 4.5;
-    }
+    this.hud.set(category, plainText(message), this.elapsed);
   }
 
-  /**
-   * Scene/session toasts in VR land here (wrist watch) instead of a
-   * face-floating label. Desktop toasts keep their existing route.
-   */
+  /** Scene/session toasts land on the HUD (was wrist watch). */
   showWristToast(message: string): void {
-    if (!message) return;
-    this.wristToastText = plainText(message);
-    this.wristToastUntil = this.elapsed + 6;
+    this.toast(message);
   }
 
   private cue(): void {
@@ -3029,7 +2988,6 @@ export class InWorldControls {
     }
     this.tool = tool;
     this.refreshToolLabel(this.engine.getState());
-    this.refreshGhostLabels();
   }
 
   /**
@@ -3122,7 +3080,6 @@ export class InWorldControls {
         this.toast(
           `${roomPurpose(this.selectedBuild.kind).plainName} — ${roomPurpose(this.selectedBuild.kind).effect} From ${levelScaledManaCost(this.selectedBuild.manaCost, state.dungeonLevel)} mana · ${levelScaledDpCost(this.selectedBuild.dpCost, state.dungeonLevel)} mana (bigger footprint costs more).`,
         );
-        this.refreshGhostLabels();
         this.syncGhosts(state);
         break;
       case 'spawn':
@@ -3533,6 +3490,7 @@ export class InWorldControls {
       this.resultFeedback(result.ok, cue);
       this.toast(
         result.ok ? result.message : explainRefusal(result.message, this.engine.getState()),
+        result.ok ? 'toast' : 'refusal',
       );
       this.refreshToolLabel(this.engine.getState());
     };
@@ -3792,14 +3750,7 @@ export class InWorldControls {
         crystal.rotation.x = Math.PI; // point down at the dig site
         crystal.renderOrder = 9;
         group.add(crystal);
-        const label = makeTextSprite('', {
-          lineHeight: 0.16,
-          maxWorldWidth: 2.4,
-          depthTest: false,
-          borderColor: HINT_COLORS[candidate.hint.kind],
-        });
-        label.sprite.position.set(0, 2.55, 0);
-        group.add(label.sprite);
+        // No ghost description sprite: dig cost/hint is HUD hover text.
         const entity = this.makeClickable(
           group,
           () => {
@@ -3812,7 +3763,6 @@ export class InWorldControls {
             const current = this.ghosts.get(key);
             if (current) {
               current.hovered = hovered;
-              this.refreshGhostLabel(current);
             }
           },
           {
@@ -3850,7 +3800,6 @@ export class InWorldControls {
           group,
           material,
           crystal,
-          label,
           x: candidate.x,
           z: candidate.z,
           floor,
@@ -3892,7 +3841,6 @@ export class InWorldControls {
           ghost.cellsGroup.add(voxelBox(ghost.material, 0.2, 0.13, 4.9, ox + 2.45, 1.7, oz));
         }
       }
-      this.refreshGhostLabel(ghost);
     }
     for (const [key, ghost] of [...this.ghosts]) {
       if (!seen.has(key)) {
@@ -3958,7 +3906,6 @@ export class InWorldControls {
               if (ghost) {
                 ghost.hovered = true;
                 this.hoveredGhostKey = ghostKey;
-                this.refreshGhostLabel(ghost);
               }
               current.material.color.set(
                 current.target.kind === 'blocked' || (ghost && !ghost.ok) ? '#ff4455' : '#57d977',
@@ -3969,7 +3916,6 @@ export class InWorldControls {
               if (ghost && this.hoveredGhostKey === ghostKey) {
                 ghost.hovered = false;
                 this.hoveredGhostKey = null;
-                this.refreshGhostLabel(ghost);
               }
             }
           },
@@ -4053,28 +3999,12 @@ export class InWorldControls {
       this.sessionLog?.input('wall_click', target.roomName);
       this.sessionLog?.refusal('wall_dig', target.reason ?? 'solid rock');
       this.resultFeedback(false);
-      this.toast(target.reason ?? 'Solid rock — no dig site beyond this wall.');
+      this.toast(target.reason ?? 'Solid rock — no dig site beyond this wall.', 'refusal');
       return;
     }
     const ghost = this.ghosts.get(wallGhostKey(target));
     // Preview = charge: dig with the exact reroll the ghost previewed.
     this.digAt(target.targetX, target.targetZ, target.floor, ghost?.reroll ?? this.rerollSeed);
-  }
-
-  private refreshGhostLabels(): void {
-    for (const ghost of this.ghosts.values()) this.refreshGhostLabel(ghost);
-  }
-
-  private refreshGhostLabel(ghost: GhostVisual): void {
-    const pips = Math.round(Math.min(1, Math.max(0, ghost.hint.strength)) * 3);
-    const pipText = '●'.repeat(pips) + '○'.repeat(3 - pips);
-    ghost.label.setText(
-      `${ghostIdleLabel({
-        hintLabel: ghost.hint.label,
-        ok: ghost.ok,
-        manaCost: ghost.manaCost ?? this.selectedBuild.manaCost,
-      })} ${pipText}`,
-    );
   }
 
   private digAt(
@@ -4226,7 +4156,6 @@ export class InWorldControls {
       }
     }
     this.wristSelection = selection;
-    if (!this.ledger.toolLabel) return;
     const resonance = state.resonance;
     const awake = VERB_DEFS.filter((d) => resonance.unlockedVerbs.includes(d.id)).map((d) =>
       d.name.toLowerCase(),
@@ -4240,34 +4169,26 @@ export class InWorldControls {
       : gate.bossRoomId
         ? ' · 👑 stair down ready'
         : '';
-    const objective = objectiveFor(state);
-    const resources =
-      `Mana ${Math.floor(state.mana)} (dig/build) · mana ${Math.floor(state.dp)} (traps/monsters) · ` +
-      `Core HP ${Math.ceil(state.coreHp)}/${state.coreMaxHp}`;
-    const objectiveLine =
-      objective.id === this.objectiveDismissedId
-        ? ''
-        : `\n◎ ${objective.title}${objective.progress ? ` · ${objective.progress}` : ''}`;
-    if (this.immersive()) {
-      const vrHint =
-        this.tool === 'dig'
-          ? 'Point at green ghost · trigger digs · room = menu'
-          : this.tool === 'combine'
-            ? 'Hold off-hand grip · ELEMENTS page · trigger fires'
-            : 'Point + trigger · stick ↔ Build/Defend/Speak · ↑↓ choice';
-      this.ledger.toolLabel.setText(
-        `${this.modeName()} · ${selection}${paused}\n${vrHint}\n${resources}${objectiveLine}\n${emissionMeter(state).label} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
-          (awake.length > 0 ? ` · verbs: ${awake.join(', ')}` : ''),
-      );
-    } else {
-      this.ledger.toolLabel.setText(
-        `${this.modeName()} · ${selection}${paused}\n${hint} · keys 1-9 shortcuts\n${resources}${objectiveLine}\n${emissionMeter(state).label} · floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
-          (awake.length > 0 ? ` · verbs awake: ${awake.join(', ')}` : ''),
-      );
-    }
+    // Status description: one compact HUD footer line (was the big
+    // tool/status label floating by the Core). Objective is its own
+    // HUD line, set in updateHud — no duplication.
+    this.hud.set(
+      'status',
+      `${this.modeName()} · ${selection}${paused} · Mana ${Math.floor(state.mana)} · ` +
+        `Core ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · ${emissionMeter(state).label} · ` +
+        `floor ${this.viewFloor + 1} · LV ${level}${gateText}` +
+        (state.guild.inspectorPresent
+          ? ' · ⚖ INSPECTOR INSIDE'
+          : state.guild.enforcementActive
+            ? ' · ⚔ ENFORCEMENT COMING'
+            : '') +
+        (awake.length > 0 ? ` · verbs: ${awake.join(', ')}` : ''),
+      this.elapsed,
+    );
     void toolName;
     void key;
     void glow;
+    void hint;
   }
 
   /* ---------------------------------------------------------------- */

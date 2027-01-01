@@ -51,10 +51,12 @@ Maud's rules are the guild immune response.
 ## Modes
 Be the Dungeon is primary. Adventurer and share-raid are secondary
 and plainly experimental; multiplayer is frozen as-is; voice is
-optional. Rec Room movement, wrist watch, nothing floating in
-front of the eyes, no wisp avatar, small description boxes at the
-wall touch point, wall-click digging, Core on the furthest wall,
-contextual point+trigger — all preserved.
+optional. Rec Room movement, wrist watch for mode/menu, no wisp
+avatar, wall-click digging, Core on the furthest wall, contextual
+point+trigger — all preserved. Description boxes are a HUD on the
+player screen (Joseph, 2027-01-01, superseding wall-touch/wrist
+placement for descriptions): one small low panel, priority
+dialogue > refusal > hover > toast > objective > status.
 
 ## First ten minutes
 Objectives script the loop: dig a corridor → grow teeth or a

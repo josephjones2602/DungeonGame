@@ -4,14 +4,12 @@
  *
  * Pure geometry only — no Three.js — so the rules are unit-testable:
  *
- * - Persistent information (objective, mode/resources, latest toast)
- *   lives on a Rec Room-style wrist watch and is only readable while
- *   the wrist is raised and turned toward the face.
+ * - Mode/selection lives on a Rec Room-style wrist watch, readable
+ *   while the wrist is raised and turned toward the face.
  * - On-demand panels (ledger, save choice, test report) open once at
- *   a low-periphery anchor and stay in the world; they never follow
- *   the head or sit in central vision.
- * - Hover/description boxes stay at the ray touch point (existing
- *   descriptionBox.ts behaviour, unchanged).
+ *   a low-periphery anchor and stay in the world.
+ * - Description boxes are a HUD on the player screen (hud.ts,
+ *   Joseph's later instruction superseding touch-point/wrist text).
  */
 
 export interface Vec3Like {

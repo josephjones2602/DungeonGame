@@ -5,10 +5,11 @@
  * locomotion disabled, grabbing kept), the deterministic real-time
  * game engine, the procedural voxel dungeon scene, and the in-dungeon
  * controls. No giant placards: desktop help lives in the overlay /
- * README, VR help lives on the wrist watch (nothing floats in
- * front of the eyes). Editing happens inside the dungeon: DIG
- * ghosts glow through walls, hover labels at the touch point say
- * what trigger will do, hold off-hand grip for the watch wheel,
+ * README; all description boxes are a HUD on the player screen
+ * (small, low; head-locked in VR, DOM bottom-centre on desktop).
+ * Editing happens inside the dungeon: DIG ghosts glow through
+ * walls, HUD hover text says what trigger will do, hold off-hand
+ * grip for the watch wheel,
  * and movement is Rec Room style (hold A/X arc teleport, off-hand
  * stick walk, dominant stick turn / flick-down 180°).
  *
@@ -205,7 +206,6 @@ World.create(sceneContainer, projectOptions).then((world) => {
     onObjectiveComplete: () => scene.burstObjective(),
     audio,
     settings,
-    onToast: (message) => scene.showToast(message),
     getCoreAnchor: () => scene.coreRoomAnchor,
     onOverviewChange: (on) => scene.setOverview(on),
     onSettingsChange: (next) => applySettings(next),
@@ -229,8 +229,8 @@ World.create(sceneContainer, projectOptions).then((world) => {
       else if (id === 'possess-decline') session.possessDecline();
     },
   });
-  // VR toasts go to the wrist watch; desktop keeps the Core label.
-  scene.setToastSink((message) => controls.showWristToast(message));
+  // Scene descriptions (dialogue/toasts) go to the player-screen HUD.
+  scene.setDescriptionSink((category, text) => controls.showDescription(category, text));
 
   const modeOverlay = new ModeOverlay({
     onMode: (mode) => session?.setMode(mode),

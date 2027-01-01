@@ -101,7 +101,6 @@ import {
 } from '@iwsdk/core';
 import { CLASSES } from '../game/adventurer.js';
 import { type ComfortSettings, DEFAULT_SETTINGS, normalizeSettings } from '../game/settings.js';
-import { DISCOVERY_MANA_GATE } from '../game/story.js';
 import type { GameEngine, GameState, ResonanceState, ResonanceVectorState } from '../game/types.js';
 import type { SnapshotMessage } from '../net/protocol.js';
 import { ambienceParams, DungeonAmbience, type StingerKind } from './ambience.js';
@@ -109,13 +108,11 @@ import { DungeonAudio } from './audio.js';
 import { BarrierVisual, buildDoorSeals } from './barrier.js';
 import {
   baseFloorOf,
-  bossGateOf,
   cellKey,
   creatureFloor,
   droppedItemsOf,
   dungeonLevelOf,
   floorYOffset,
-  loreCountOf,
   roomCells,
   roomFloor,
 } from './contract.js';
@@ -133,9 +130,10 @@ import {
 } from './creatures.js';
 import { GuestView } from './guestView.js';
 import { headObject } from './headPose.js';
+import type { HudCategory } from './hud.js';
 import { BurstPool, feedbackFor, indicatorOpacity } from './juice.js';
 import { emissionFactor } from './keymap.js';
-import { disposeLabelsIn, makeTextSprite, type TextSprite, truncateText } from './labels.js';
+import { disposeLabelsIn, makeTextSprite, truncateText } from './labels.js';
 import { TUTORIAL_STATIONS } from './manipulation.js';
 import { computeWorldBounds, VILLAGE_PATH, VILLAGE_Y, type WorldBounds } from './modes.js';
 import {
@@ -379,7 +377,6 @@ export class DungeonScene {
   private burstCol: Float32Array | null = null;
   private partyIndicator: Group | null = null;
   private partyIndicatorMat: MeshBasicMaterial | null = null;
-  private partyIndicatorLabel: TextSprite | null = null;
   private partyIndicatorUntil = -1;
   private seenCoreRoom = false;
   private particles: Points | null = null;
@@ -409,14 +406,10 @@ export class DungeonScene {
     this.ambience.start();
   };
 
-  // Floating in-world labels (no external screen).
-  private statusLabel: TextSprite | null = null;
-  private narrativeLabel: TextSprite | null = null;
-  private toastLabel: TextSprite | null = null;
-  private toastUntil = -1;
+  // Description text lives on the player-screen HUD (hud.ts via
+  // InWorldControls); no status/narrative/toast sprites in the world.
   private labelTimer = 0;
   private lastNarrativeKey = '';
-  private narrativeAnchorKey: string | null = null;
   /** Cursor into state.recentEvents for cues/toasts (object identity). */
   private lastEvent: GameState['recentEvents'][number] | null = null;
 
@@ -460,8 +453,8 @@ export class DungeonScene {
   private dirLight: DirectionalLight | null = null;
   private hemiLight: HemisphereLight | null = null;
   private ambientLight: AmbientLight | null = null;
-  /** VR toast sink: wrist watch (nothing floats in front of eyes). */
-  private toastSink: ((message: string) => void) | null = null;
+  /** Description sink: player-screen HUD (InWorldControls.showDescription). */
+  private descriptionSink: ((category: HudCategory, text: string) => void) | null = null;
   private lastPlayerYaw: number | null = null;
   /** Village walk-ins: creature key -> progress + formation offset. */
   private readonly walkIns = new Map<string, { t: number; fx: number; fz: number }>();
@@ -518,7 +511,6 @@ export class DungeonScene {
     this.buildCoreAssembly();
     this.buildEmissionVisuals();
     this.buildResonanceVisuals();
-    this.buildLabels();
     this.buildVignette();
     this.applySettings(this.settings);
     window.addEventListener('pointerdown', this.onFirstGesture);
@@ -531,29 +523,15 @@ export class DungeonScene {
   /* Public API                                                        */
   /* ---------------------------------------------------------------- */
 
-  /** Wire the VR wrist-watch toast sink (InWorldControls). */
-  setToastSink(sink: ((message: string) => void) | null): void {
-    this.toastSink = sink;
+  /** Wire the player-screen HUD description sink (InWorldControls). */
+  setDescriptionSink(sink: ((category: HudCategory, text: string) => void) | null): void {
+    this.descriptionSink = sink;
   }
 
-  private immersive(): boolean {
-    return this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-  }
-
-  /**
-   * Toasts: desktop shows a fading label near the Core; in VR they go
-   * to the wrist watch only — nothing floats in front of the eyes.
-   */
+  /** Toasts are HUD descriptions on the player screen (VR + desktop). */
   showToast(message: string): void {
     if (!message) return;
-    if (this.immersive()) {
-      this.toastSink?.(message);
-      return;
-    }
-    if (!this.toastLabel) return;
-    this.toastLabel.setText(truncateText(message, 160));
-    this.toastLabel.setOpacity(1);
-    this.toastUntil = this.elapsed + 4.5;
+    this.descriptionSink?.('toast', message);
   }
 
   /** Apply comfort settings live: audio, ambience, labels, vignette. */
@@ -563,9 +541,6 @@ export class DungeonScene {
     this.audio.setVolume(this.settings.masterVolume);
     this.ambience.setMuted(this.settings.muted);
     this.ambience.setVolume(this.settings.masterVolume);
-    for (const label of [this.statusLabel, this.narrativeLabel, this.toastLabel]) {
-      label?.setScaleFactor(this.settings.labelScale);
-    }
     if (this.vignetteMesh) this.vignetteMesh.visible = this.settings.vignette;
   }
 
@@ -717,9 +692,6 @@ export class DungeonScene {
     this.terrainVis.group.visible = visible;
     this.barrierVis.group.visible = visible;
     if (this.coreGroup) this.coreGroup.visible = visible;
-    if (this.statusLabel) this.statusLabel.sprite.visible = visible;
-    if (this.narrativeLabel) this.narrativeLabel.sprite.visible = visible;
-    if (this.toastLabel) this.toastLabel.sprite.visible = visible;
     if (this.doorSeals) this.doorSeals.visible = visible;
   }
   /**
@@ -740,46 +712,6 @@ export class DungeonScene {
     const fog = this.world.scene.fog as FogExp2 | null;
     if (fog) fog.density = on ? 0.005 : 0.02;
     if (on && this.latestState) this.syncMarkers(this.latestState);
-  }
-
-  private buildLabels(): void {
-    // Core status: desktop furniture. In VR resources live on the
-    // wrist watch, so this never floats in front of the eyes.
-    this.statusLabel = makeTextSprite('Mana – (dig/build) · mana – (traps/monsters)', {
-      lineHeight: 0.3,
-      maxWorldWidth: 3.8,
-      depthTest: false,
-      borderColor: 'rgba(127, 231, 255, 0.65)',
-    });
-    this.statusLabel.sprite.position.set(0, 3.6, 0);
-    this.staticEntities.push(this.world.createTransformEntity(this.statusLabel.sprite));
-
-    // Narrative speech: world-anchored above the speaker, depth-tested
-    // so it never renders through walls into central vision.
-    this.narrativeLabel = makeTextSprite('', {
-      lineHeight: 0.27,
-      maxWorldWidth: 4.4,
-      wrapWidthPx: 760,
-      depthTest: true,
-      background: 'rgba(24, 14, 38, 0.82)',
-      borderColor: 'rgba(255, 217, 77, 0.55)',
-    });
-    this.narrativeLabel.sprite.position.set(0, 4.7, 0);
-    this.narrativeLabel.setOpacity(0);
-    this.staticEntities.push(this.world.createTransformEntity(this.narrativeLabel.sprite));
-
-    // Toast: last action result / event, fades out.
-    this.toastLabel = makeTextSprite('', {
-      lineHeight: 0.26,
-      maxWorldWidth: 4.3,
-      wrapWidthPx: 760,
-      depthTest: false,
-      background: 'rgba(8, 20, 18, 0.82)',
-      borderColor: 'rgba(89, 255, 192, 0.5)',
-    });
-    this.toastLabel.sprite.position.set(0, 0.85, 1.1);
-    this.toastLabel.setOpacity(0);
-    this.staticEntities.push(this.world.createTransformEntity(this.toastLabel.sprite));
   }
 
   update(delta: number, time: number): void {
@@ -820,7 +752,6 @@ export class DungeonScene {
         const bob = this.settings.reducedFlashing ? 0 : Math.sin(time * 3.2) * 0.18;
         this.partyIndicator.position.set(ex, 5.6 + bob, ez);
         this.partyIndicatorMat.opacity = opacity;
-        this.partyIndicatorLabel?.setOpacity(opacity);
       }
     }
 
@@ -874,24 +805,6 @@ export class DungeonScene {
       (this.coreGroup?.position.y ?? this.coreAnchor.y) + CORE_CRYSTAL_HEIGHT,
       this.coreAnchor.z + facingZ * CORE_WALL_STANDOFF,
     );
-    // Status/toast labels ride in front of the wall-mounted Core on
-    // desktop only; VR reads the wrist watch instead.
-    if (this.statusLabel) {
-      this.statusLabel.sprite.visible = !this.immersive() && !this.guestMode;
-      this.statusLabel.sprite.position.set(
-        this.coreAnchor.x + facingX * 0.65,
-        this.coreAnchor.y + 2.7,
-        this.coreAnchor.z + facingZ * 0.65,
-      );
-    }
-    if (this.toastLabel) {
-      this.toastLabel.sprite.visible = !this.immersive() && !this.guestMode;
-      this.toastLabel.sprite.position.set(
-        this.coreAnchor.x + facingX * 1.6,
-        this.coreAnchor.y + 0.7,
-        this.coreAnchor.z + facingZ * 1.6,
-      );
-    }
     if (this.resMotes) this.resMotes.position.copy(this.corePos);
 
     // Mana emission: smooth toward the engine value so spending mana
@@ -1084,52 +997,6 @@ export class DungeonScene {
           visual.earthLabel.setText(`⛏ EXCAVATING ${Math.round((1 - frac) * 100)}%`);
         }
       }
-      if (refreshLabels && this.statusLabel) {
-        const paused = state.paused ? ' · ⏸ PAUSED' : '';
-        const ending = state.ending ? `\n${truncateText(state.ending, 60)}` : '';
-        const contract = state;
-        const discoveryLine = contract.dungeonDiscovered
-          ? '⚠ Discovered — louder glow = more parties'
-          : `Discovery ${Math.floor(contract.manaSpentTotal)}/${DISCOVERY_MANA_GATE} — spending mana draws parties`;
-        const guildLine = contract.guild.inspectorPresent
-          ? '\n⚖ GUILD INSPECTOR INSIDE'
-          : contract.guild.enforcementActive
-            ? '\n⚔ GUILD ENFORCEMENT COMING'
-            : '';
-        const level = dungeonLevelOf(state);
-        const gate = bossGateOf(state);
-        const lore = loreCountOf(state);
-        const levelLine =
-          `\n⬆ DUNGEON LV ${level}` +
-          (gate.required
-            ? ` · 👑 designate a boss room (B) for floor ${gate.nextFloor}`
-            : gate.bossRoomId
-              ? ` · 👑 ${gate.bossName ?? 'boss'} guards the stair (N)`
-              : '') +
-          (lore > 0 ? ` · ✉ lore ${lore}` : '');
-        this.statusLabel.setText(
-          `Mana ${Math.floor(state.mana)} (dig/build) · mana ${Math.floor(state.dp)} (traps/monsters)\nCore ${Math.ceil(state.coreHp)}/${state.coreMaxHp} · Threat ${Math.round(state.threat)}${paused}${ending}\n${discoveryLine}${guildLine}${levelLine}`,
-        );
-      }
-    }
-
-    // Narrative speech follows the active intruder, else hovers at Core.
-    if (this.narrativeLabel && this.narrativeLabel.opacity > 0) {
-      const anchor = this.narrativeAnchorKey
-        ? this.creatures.get(this.narrativeAnchorKey)
-        : undefined;
-      const tx = anchor ? anchor.group.position.x : this.corePos.x;
-      const ty = anchor ? anchor.baseY + anchor.topY + 0.3 : this.coreAnchor.y + 2.9;
-      const tz = anchor ? anchor.group.position.z : this.corePos.z;
-      const pos = this.narrativeLabel.sprite.position;
-      pos.x += (tx - pos.x) * moveT;
-      pos.y += (ty - pos.y) * moveT;
-      pos.z += (tz - pos.z) * moveT;
-    }
-
-    // Toast fade.
-    if (this.toastLabel && this.toastLabel.opacity > 0 && time > this.toastUntil) {
-      this.toastLabel.setOpacity(Math.max(0, this.toastLabel.opacity - dt * 1.4));
     }
 
     // Plot drops: hover, spin slowly, glow pulse via scale.
@@ -1250,9 +1117,6 @@ export class DungeonScene {
     this.terrainVis.dispose();
     this.barrierVis.dispose();
     this.guestView.dispose();
-    this.statusLabel = null;
-    this.narrativeLabel = null;
-    this.toastLabel = null;
     this.rooms.clear();
     this.creatures.clear();
     this.items.clear();
@@ -1505,14 +1369,11 @@ export class DungeonScene {
     this.staticEntities.push(this.world.createTransformEntity(this.doorSeals));
   }
 
-  /** Latest narrative beat as a speech sprite (title + line, truncated). */
+  /** Latest narrative beat as HUD dialogue on the player screen. */
   private syncNarrativeLabel(state: GameState): void {
-    if (!this.narrativeLabel) return;
     const entry = state.narrativeFeed[state.narrativeFeed.length - 1];
     if (!entry) {
-      this.narrativeLabel.setOpacity(0);
       this.lastNarrativeKey = '';
-      this.narrativeAnchorKey = null;
       return;
     }
     const key = `${entry.storyletId}|${entry.time}|${state.narrativeFeed.length}`;
@@ -1521,13 +1382,8 @@ export class DungeonScene {
       const line = entry.dialogue[0]
         ? `${entry.dialogue[0].speakerName}: “${entry.dialogue[0].text}”`
         : entry.narration;
-      this.narrativeLabel.setText(`${entry.title}\n${truncateText(line, 130)}`);
-      this.narrativeLabel.setOpacity(1);
+      this.descriptionSink?.('dialogue', `${entry.title} — ${truncateText(line, 140)}`);
     }
-    const active = state.activeCharacterId
-      ? state.intruders.find((i) => i.alive && i.characterId === state.activeCharacterId)
-      : undefined;
-    this.narrativeAnchorKey = active ? `i:${active.id}` : null;
   }
 
   /**
@@ -1893,15 +1749,7 @@ export class DungeonScene {
             Math.PI / 4,
           );
           group.add(ring);
-          const label = makeTextSprite('⚔ RIVAL', {
-            lineHeight: 0.15,
-            maxWorldWidth: 1.1,
-            color: '#ffb3ba',
-            borderColor: 'rgba(255, 60, 80, 0.7)',
-          });
-          label.sprite.position.set(0, authoredTopY + 0.72, 0);
-          label.sprite.scale.multiplyScalar(1.7);
-          group.add(label.sprite);
+          // No RIVAL text sprite: hover HUD describes it.
         }
         if (extra.partyId) {
           // Shared party colour disc at the feet: who walks together.
@@ -1922,18 +1770,7 @@ export class DungeonScene {
           );
           group.add(disc);
         }
-        if (extra.leaderLabel || extra.bossLabel) {
-          const label = makeTextSprite((extra.bossLabel ?? extra.leaderLabel) as string, {
-            lineHeight: 0.15,
-            maxWorldWidth: 2.4,
-            color: extra.bossLabel ? '#ffe9a8' : '#ffd9c8',
-            borderColor: extra.bossLabel ? 'rgba(255, 184, 77, 0.85)' : 'rgba(255, 85, 34, 0.75)',
-            depthTest: false,
-          });
-          label.sprite.position.set(0, authoredTopY + 0.95, 0);
-          label.sprite.scale.multiplyScalar(1.7);
-          group.add(label.sprite);
-        }
+        // Leader/boss text is HUD hover/toast, not a world sprite.
         if (extra.badgeLabel) {
           const ring = voxelBox(
             colorMaterial(extra.badgeColor ?? '#ffd76b', {
@@ -1950,31 +1787,24 @@ export class DungeonScene {
             Math.PI / 4,
           );
           group.add(ring);
-          const label = makeTextSprite(extra.badgeLabel, {
-            lineHeight: 0.16,
-            maxWorldWidth: 2.6,
-            color: '#ffffff',
-            borderColor: extra.badgeColor ?? '#ffd76b',
-            depthTest: false,
-          });
-          label.sprite.position.set(0, authoredTopY + 1.15, 0);
-          label.sprite.scale.multiplyScalar(1.7);
-          group.add(label.sprite);
         }
         if (extra.inspector || extra.enforcement) {
-          const label = makeTextSprite(
-            extra.inspector ? '⚖ GUILD INSPECTOR' : '⚔ GUILD ENFORCEMENT',
-            {
-              lineHeight: 0.17,
-              maxWorldWidth: 2.2,
-              color: extra.inspector ? '#ffe9a8' : '#ffb3ba',
-              borderColor: extra.inspector ? 'rgba(255, 217, 77, 0.8)' : 'rgba(255, 60, 80, 0.8)',
-              depthTest: false,
-            },
+          // Ring marker only; name/role is HUD hover + arrival toast.
+          const ring = voxelBox(
+            colorMaterial(extra.inspector ? '#ffd94d' : '#ff5566', {
+              basic: true,
+              transparent: true,
+              opacity: 0.75,
+            }),
+            1.3,
+            0.06,
+            1.3,
+            0,
+            0.04,
+            0,
+            Math.PI / 4,
           );
-          label.sprite.position.set(0, authoredTopY + 0.95, 0);
-          label.sprite.scale.multiplyScalar(1.7);
-          group.add(label.sprite);
+          group.add(ring);
         }
         // Spawn exactly at the sim position (no lerp in from origin),
         // on the creature's floor plane.
@@ -2476,15 +2306,7 @@ export class DungeonScene {
     chevronMesh.renderOrder = 20;
     this.partyIndicator = new Group();
     this.partyIndicator.add(chevronMesh);
-    this.partyIndicatorLabel = makeTextSprite('⚔ PARTY ENTERING', {
-      lineHeight: 0.22,
-      maxWorldWidth: 2.6,
-      depthTest: false,
-      background: 'rgba(40, 24, 4, 0.85)',
-      borderColor: 'rgba(255, 217, 77, 0.8)',
-    });
-    this.partyIndicatorLabel.sprite.position.set(0, 0.85, 0);
-    this.partyIndicator.add(this.partyIndicatorLabel.sprite);
+    // Chevron only; 'party entering' text is the HUD arrival toast.
     this.partyIndicator.visible = false;
     this.staticEntities.push(this.world.createTransformEntity(this.partyIndicator));
   }
