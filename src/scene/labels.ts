@@ -17,6 +17,7 @@ import {
   SpriteMaterial,
   SRGBColorSpace,
 } from '@iwsdk/core';
+import { DESCRIPTION_BOX_LINEAR_SCALE } from './descriptionBox.js';
 
 export interface TextSpriteOptions {
   /** World height of one text line, in metres. Default 0.22. */
@@ -102,9 +103,11 @@ export class TextSprite {
   private disposed = false;
 
   constructor(text: string, options: TextSpriteOptions = {}) {
+    // Every description box shrinks by the same linear factor
+    // (~46% area); comfort label-scale multiplies on top.
     this.opts = {
-      lineHeight: options.lineHeight ?? 0.22,
-      maxWorldWidth: options.maxWorldWidth ?? 3.4,
+      lineHeight: (options.lineHeight ?? 0.22) * DESCRIPTION_BOX_LINEAR_SCALE,
+      maxWorldWidth: (options.maxWorldWidth ?? 3.4) * DESCRIPTION_BOX_LINEAR_SCALE,
       wrapWidthPx: options.wrapWidthPx ?? 720,
       ...options,
     };

@@ -29,6 +29,7 @@
  * resonance/emission readout and no giant instruction signs.
  */
 import {
+  Box3,
   type Entity,
   Group,
   Hovered,
@@ -127,6 +128,7 @@ import {
   type WallVisual,
 } from './controlsData.js';
 import { CORE_CRYSTAL_HEIGHT, CORE_WALL_STANDOFF, computeCoreMount } from './coreMount.js';
+import { anchorAtHitPoint, rayBoxHit, smoothAnchor } from './descriptionBox.js';
 import {
   chooseGhostReroll,
   ghostHoverLabel,
@@ -284,6 +286,22 @@ export class InWorldControls {
   private reportLabel: TextSprite | null = null;
   private reportUntil = -1;
   private hoverLabel: TextSprite | null = null;
+  /** Desktop mouse NDC for the hover ray (VR uses controller rays). */
+  private mouseNdc: { x: number; y: number } | null = null;
+  private readonly onHoverPointerMove = (event: PointerEvent): void => {
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+      this.mouseNdc = {
+        x: (event.clientX / window.innerWidth) * 2 - 1,
+        y: -(event.clientY / window.innerHeight) * 2 + 1,
+      };
+    }
+  };
+  /** Smoothed description-box anchor + last exact ray touch point. */
+  private hoverAnchor: Vector3 | null = null;
+  private hoverTarget: Clickable | null = null;
+  private lastHoverHit: Vector3 | null = null;
+  private readonly tmpBox = new Box3();
+  private readonly tmpBox2 = new Box3();
   private wristChip: TextSprite | null = null;
   private wristSelection = '';
   private contextPrompt: TextSprite | null = null;
@@ -450,6 +468,7 @@ export class InWorldControls {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('pointermove', this.sampler.onPointerMove);
+    window.addEventListener('pointermove', this.onHoverPointerMove);
   }
 
   /* ---------------------------------------------------------------- */
@@ -472,6 +491,7 @@ export class InWorldControls {
     const clicksLive = !this.bodyMode && !this.vrPromptMode && !this.arcAiming;
     let hoverText: string | null = null;
     let hoverAt: { x: number; y: number; z: number } | null = null;
+    let hoveredClickable: Clickable | null = null;
     for (const clickable of clicksLive ? this.clickables : []) {
       const pressed = clickable.entity.hasComponent(Pressed);
       if (pressed && !clickable.wasPressed) clickable.onClick();
@@ -484,9 +504,14 @@ export class InWorldControls {
       if (hovered && clickable.hoverLabel && !hoverText) {
         hoverText = clickable.hoverLabel();
         hoverAt = clickable.hoverPos?.() ?? null;
+        hoveredClickable = clickable;
       }
     }
-    this.updateHoverLabel(hoverText, hoverAt);
+    // Description box sits at the exact point the ray touches the
+    // wall/object (hoverPos is only a fallback when no ray resolves).
+    const hoverHit = hoveredClickable ? this.rayHitPoint(hoveredClickable) : null;
+    if (hoverHit) this.lastHoverHit = hoverHit.clone();
+    this.updateHoverLabel(hoverText, hoverHit ?? hoverAt, dt, hoveredClickable);
 
     // Ghost cells glow through walls while DIG/RESHAPE is selected,
     // so dig sites are visible from inside a room in VR.
@@ -662,6 +687,7 @@ export class InWorldControls {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('pointermove', this.sampler.onPointerMove);
+    window.removeEventListener('pointermove', this.onHoverPointerMove);
     this.voice?.abort();
     for (const clickable of this.clickables) {
       this.destroyGroup(clickable.entity, clickable.group);
@@ -890,7 +916,7 @@ export class InWorldControls {
       this.reportLabel.setScaleFactor(this.settings.labelScale);
       this.staticEntities.push(this.world.createTransformEntity(this.reportLabel.sprite));
     }
-    const head = text.split('\n').slice(0, 14).join('\n');
+    const head = text.split('\n').slice(0, 8).join('\n');
     this.reportLabel.setText(`TEST REPORT (full text in desktop bar — copy there)\n${head}\n…`);
     const headObj = headObject(this.world);
     if (headObj) {
@@ -901,9 +927,9 @@ export class InWorldControls {
       if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
       this.tmpFwd2.normalize();
       this.reportLabel.sprite.position.set(
-        this.tmpPos.x + this.tmpFwd2.x * 1.3,
+        this.tmpPos.x + this.tmpFwd2.x * 1.0,
         this.tmpPos.y - 0.1,
-        this.tmpPos.z + this.tmpFwd2.z * 1.3,
+        this.tmpPos.z + this.tmpFwd2.z * 1.0,
       );
     }
     this.reportLabel.sprite.visible = true;
@@ -930,17 +956,84 @@ export class InWorldControls {
     this.contextPrompt = make(0.09, 1.6);
   }
 
+  /**
+   * Exact ray touch point on a hovered clickable: VR controller rays
+   * (either hand) or the desktop mouse ray, intersected with the
+   * clickable's mesh bounds. Hover/press stays IWSDK RayInteractable;
+   * this only locates where the ray touches, so the description box
+   * can sit there. Null when no ray resolves (caller falls back).
+   */
+  private rayHitPoint(clickable: Clickable): Vector3 | null {
+    // Mesh-only bounds: label sprites in the group must not inflate it.
+    this.tmpBox.makeEmpty();
+    clickable.group.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (mesh.isMesh) this.tmpBox.union(this.tmpBox2.setFromObject(mesh));
+    });
+    if (this.tmpBox.isEmpty()) return null;
+    const rays: Array<{ origin: Vector3; direction: Vector3 }> = [];
+    if (this.immersive()) {
+      for (const side of ['right', 'left'] as const) {
+        const pose = controllerRayPose(this.world, side);
+        if (pose) rays.push(pose);
+      }
+    } else if (this.mouseNdc) {
+      const camera = (this.world as unknown as { camera?: unknown }).camera as
+        | { getWorldPosition(v: Vector3): Vector3 }
+        | undefined;
+      if (camera) {
+        const origin = new Vector3();
+        camera.getWorldPosition(origin);
+        const target = new Vector3(this.mouseNdc.x, this.mouseNdc.y, 0.5).unproject(
+          camera as never,
+        );
+        rays.push({ origin, direction: target.sub(origin).normalize() });
+      }
+    }
+    let best: Vector3 | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const ray of rays) {
+      const hit = rayBoxHit(ray.origin, ray.direction, this.tmpBox.min, this.tmpBox.max);
+      if (!hit) continue;
+      const dist = Math.hypot(hit.x - ray.origin.x, hit.y - ray.origin.y, hit.z - ray.origin.z);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = new Vector3(hit.x, hit.y, hit.z);
+      }
+    }
+    return best;
+  }
+
   private updateHoverLabel(
     text: string | null,
     at: { x: number; y: number; z: number } | null,
+    dt = 0.016,
+    target: Clickable | null = null,
   ): void {
     if (!this.hoverLabel) return;
     if (!text || !at || this.bodyMode || this.vrPromptMode || this.arcAiming) {
       this.hoverLabel.sprite.visible = false;
+      this.hoverAnchor = null;
+      this.hoverTarget = null;
       return;
     }
-    this.hoverLabel.setText(truncateText(text, 180));
-    this.hoverLabel.sprite.position.set(at.x, at.y, at.z);
+    this.hoverLabel.setText(truncateText(text, 140));
+    // Anchor at the touch point, nudged toward the viewer so the box
+    // never clips into the wall; lower edge sits at the touch point.
+    const head = headObject(this.world);
+    const viewer = new Vector3(this.world.player.position.x, 1.6, this.world.player.position.z);
+    if (head) head.getWorldPosition(viewer);
+    const lift = this.hoverLabel.sprite.scale.y * 0.55;
+    const anchor = anchorAtHitPoint(at, viewer, { towardViewer: 0.07, lift });
+    const anchorVec = new Vector3(anchor.x, anchor.y, anchor.z);
+    if (!this.hoverAnchor || this.hoverTarget !== target) {
+      this.hoverAnchor = anchorVec; // new target: snap, no streak
+    } else {
+      const next = smoothAnchor(this.hoverAnchor, anchorVec, dt);
+      this.hoverAnchor.set(next.x, next.y, next.z);
+    }
+    this.hoverTarget = target;
+    this.hoverLabel.sprite.position.copy(this.hoverAnchor);
     this.hoverLabel.sprite.visible = true;
   }
 
@@ -979,9 +1072,9 @@ export class InWorldControls {
         this.tmpFwd2.normalize();
         this.contextPrompt.setText(prompt);
         this.contextPrompt.sprite.position.set(
-          this.tmpPos.x + this.tmpFwd2.x * 1.25,
-          this.tmpPos.y - 0.48,
-          this.tmpPos.z + this.tmpFwd2.z * 1.25,
+          this.tmpPos.x + this.tmpFwd2.x * 0.95,
+          this.tmpPos.y - 0.38,
+          this.tmpPos.z + this.tmpFwd2.z * 0.95,
         );
         this.contextPrompt.sprite.visible = true;
       } else {
@@ -1003,7 +1096,7 @@ export class InWorldControls {
       background: 'rgba(8, 20, 18, 0.9)',
       borderColor: 'rgba(255, 217, 77, 0.7)',
     });
-    title.sprite.position.set(0, 0.34, 0);
+    title.sprite.position.set(0, 0.24, 0);
     group.add(title.sprite);
     const button = (label: string, x: number, onClick: () => void): void => {
       const holder = new Group();
@@ -1019,7 +1112,7 @@ export class InWorldControls {
       holder.add(text.sprite);
       const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0.08, depthWrite: false });
       hitMat.userData.owned = true;
-      holder.add(voxelBox(hitMat, 0.62, 0.28, 0.06, 0, 0, 0));
+      holder.add(voxelBox(hitMat, 0.44, 0.2, 0.06, 0, 0, 0));
       group.add(holder);
       this.makeClickable(
         holder,
@@ -1038,8 +1131,8 @@ export class InWorldControls {
         },
       );
     };
-    button('CONTINUE', -0.38, choice.onContinue);
-    button('NEW DUNGEON', 0.38, choice.onNew);
+    button('CONTINUE', -0.27, choice.onContinue);
+    button('NEW DUNGEON', 0.27, choice.onNew);
     this.saveChoiceGroup = group;
     this.staticEntities.push(this.world.createTransformEntity(group));
   }
@@ -1057,8 +1150,8 @@ export class InWorldControls {
     this.tmpFwd2.y = 0;
     if (this.tmpFwd2.lengthSq() < 0.01) this.tmpFwd2.set(0, 0, -1);
     this.tmpFwd2.normalize();
-    const targetX = this.tmpPos.x + this.tmpFwd2.x * 1.35;
-    const targetZ = this.tmpPos.z + this.tmpFwd2.z * 1.35;
+    const targetX = this.tmpPos.x + this.tmpFwd2.x * 1.05;
+    const targetZ = this.tmpPos.z + this.tmpFwd2.z * 1.05;
     const pos = this.saveChoiceGroup.position;
     if (pos.lengthSq() === 0) pos.set(targetX, this.tmpPos.y - 0.05, targetZ);
     pos.x += (targetX - pos.x) * 0.18;
@@ -1154,16 +1247,16 @@ export class InWorldControls {
     const anchor = this.coreAnchor();
     if (this.ledger.toolLabel) {
       this.ledger.toolLabel.sprite.position.set(
-        anchor.x + anchor.facingX * 1.2,
-        anchor.y + 3.3,
-        anchor.z + anchor.facingZ * 1.2,
+        anchor.x + anchor.facingX * 0.8,
+        anchor.y + 2.6,
+        anchor.z + anchor.facingZ * 0.8,
       );
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(
-        anchor.x + anchor.facingX * 2.2,
-        anchor.y + 1.1,
-        anchor.z + anchor.facingZ * 2.2,
+        anchor.x + anchor.facingX * 1.5,
+        anchor.y + 0.9,
+        anchor.z + anchor.facingZ * 1.5,
       );
     }
     const coreProxy = this.proxies.get('core');
@@ -1713,13 +1806,22 @@ export class InWorldControls {
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
       forward.normalize();
     }
-    group.position.copy(origin).addScaledVector(forward, 0.95);
+    group.position.copy(origin).addScaledVector(forward, 0.72);
+    // Room menu opens at the point the ray touched the wall/room,
+    // pulled toward the viewer so items never clip into the wall.
+    if (this.wheelPage === 'room' && this.lastHoverHit) {
+      const anchored = anchorAtHitPoint(this.lastHoverHit, origin, {
+        towardViewer: 0.55,
+        lift: 0.1,
+      });
+      group.position.set(anchored.x, anchored.y, anchored.z);
+    }
     group.lookAt(origin.x, group.position.y, origin.z);
     const title = makeTextSprite(
       `✦ ${this.wheelPage === 'tools' ? 'WHAT NOW?' : this.wheelPage === 'room' ? 'THIS ROOM' : this.wheelPage.toUpperCase()} · flick = page · point + trigger ✦`,
       { lineHeight: 0.09 * this.settings.labelScale, maxWorldWidth: 1.6 },
     );
-    title.sprite.position.set(0, 0.52, 0);
+    title.sprite.position.set(0, 0.38, 0);
     group.add(title.sprite);
     const positions = wheelItemPositions(items.length, WHEEL_RADIUS);
     items.forEach((item, i) => {
@@ -1732,7 +1834,7 @@ export class InWorldControls {
       holder.add(label.sprite);
       const hitMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       hitMat.userData.owned = true;
-      holder.add(voxelBox(hitMat, 0.27, 0.16, 0.05, 0, 0, 0));
+      holder.add(voxelBox(hitMat, 0.2, 0.12, 0.05, 0, 0, 0));
       holder.position.set(positions[i].x, positions[i].y, 0);
       label.sprite.position.set(0, 0, 0.03);
       group.add(holder);
@@ -2781,7 +2883,7 @@ export class InWorldControls {
     if (this.opts.onToast) {
       this.opts.onToast(message);
     } else if (this.toastLabel) {
-      this.toastLabel.setText(truncateText(message, 240));
+      this.toastLabel.setText(truncateText(message, 160));
       this.toastLabel.setOpacity(1);
       this.toastUntil = this.elapsed + 4.5;
     }
@@ -3590,7 +3692,7 @@ export class InWorldControls {
           depthTest: false,
           borderColor: HINT_COLORS[candidate.hint.kind],
         });
-        label.sprite.position.set(0, 2.95, 0);
+        label.sprite.position.set(0, 2.55, 0);
         group.add(label.sprite);
         const entity = this.makeClickable(
           group,

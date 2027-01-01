@@ -23,7 +23,8 @@ anything it lands on** — creatures, traps, gates, rooms, discoveries, the
 Core, the entrance, items, decorations, tutorial stations, and ghost
 cells. There are **no giant key-instruction placards**: desktop help
 lives in the overlay/README, VR help is small contextual prompts, a
-wrist tool chip, and hover labels that say what trigger will do. **Tab/G pulls up a read-only stat
+wrist tool chip, and small hover description boxes that say what trigger will do —
+anchored at the exact point your ray touches the wall or object, following your aim. **Tab/G pulls up a read-only stat
 screen** in front of you. The dungeon is continual (real-time, not
 turn-based), has a physical entrance adventurers walk in through, locks
 rooms against editing while adventurers are at or beyond them (rooms deeper
@@ -313,8 +314,8 @@ itself is the feedback, and the lock lifts as they retreat or leave.
 
 ### Stat screen (read-only)
 
-`Tab`/`G` or VR A/X pulls a modest diegetic ledger (0.78×0.98 m at
-1.15 m) up in
+`Tab`/`G` or VR A/X pulls a small diegetic ledger (0.55×0.69 m at
+1.0 m) up in
 front of you; it follows smoothly and the dungeon keeps running behind it.
 It shows the engine's `buildStatScreen(state)` sections — **Combinations**
 (discovered elements, known recipes, undiscovered count), **Names**
@@ -342,7 +343,7 @@ station.
 
 Press `U` (or the small **Modes** button) for the mode menu. It is
 deliberately compact, like the modest stat ledger, wrist wheel, and
-bottom bar (~0.7×).
+bottom bar (~0.5×).
 
 ### The surface village + seasons
 

@@ -6,7 +6,7 @@
  *
  * Joseph's directives folded in here:
  * - Menus smaller: stat screen / wrist wheel / overlays render at
- *   MENU_SCALE (~0.7x); label-scale comfort still multiplies. There
+ *   MENU_SCALE (~0.5x); label-scale comfort still multiplies. There
  *   are no giant in-world key placards (removed after VR playtest).
  * - A clear barrier at the map edge: computeWorldBounds covers the
  *   dungeon footprints AND the surface village, and every locomotion
@@ -28,14 +28,14 @@ import { CELL_SIZE } from './scale.js';
 /* Menus                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Stat screen / wrist wheel / overlay scale (was 1). */
-export const MENU_SCALE = 0.7;
+/** Stat screen / wrist wheel / overlay scale (was 1, then 0.7). */
+export const MENU_SCALE = 0.5;
 /** Stat panel face size in metres: modest pull-up ledger, not a placard. */
-export const STAT_PANEL_SIZE = { w: 0.78, h: 0.98 } as const;
-/** Wrist wheel item ring radius at MENU_SCALE (was 0.52). */
+export const STAT_PANEL_SIZE = { w: 0.55, h: 0.69 } as const;
+/** Wrist wheel item ring radius at MENU_SCALE (was 0.52, then 0.364). */
 export const WHEEL_RADIUS = 0.52 * MENU_SCALE;
 /** Pull-up distance for the stat panel; closer because it is smaller. */
-export const STAT_PANEL_DISTANCE = 1.15;
+export const STAT_PANEL_DISTANCE = 1.0;
 
 /* ------------------------------------------------------------------ */
 /* Play modes                                                          */

@@ -51,17 +51,17 @@ export interface MinimalOverlayOptions {
 
 const STYLE = `
 .dc-min-bar{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;
- display:flex;align-items:center;gap:4px;max-width:min(96vw,760px);flex-wrap:wrap;justify-content:center;
- padding:4px 6px;border-radius:12px;background:rgba(10,8,20,.62);border:1px solid rgba(127,231,255,.28);
- backdrop-filter:blur(6px);font:11px/1.3 system-ui,"Segoe UI",Roboto,sans-serif;color:#f4ecd8}
+ display:flex;align-items:center;gap:4px;max-width:min(96vw,540px);flex-wrap:wrap;justify-content:center;
+ padding:3px 5px;border-radius:9px;background:rgba(10,8,20,.62);border:1px solid rgba(127,231,255,.28);
+ backdrop-filter:blur(6px);font:9.5px/1.25 system-ui,"Segoe UI",Roboto,sans-serif;color:#f4ecd8}
 .dc-min-bar button{cursor:pointer;border:1px solid rgba(127,231,255,.35);background:rgba(38,30,64,.85);
  color:#f4ecd8;border-radius:8px;padding:3px 7px;font:inherit;white-space:nowrap}
 .dc-min-bar button:hover{background:rgba(64,48,104,.9)}
 .dc-min-bar button.dc-min-primary{background:rgba(94,43,110,.92);border-color:rgba(255,217,77,.55);font-weight:700}
-.dc-min-bar input{flex:1 1 150px;min-width:110px;background:rgba(5,6,10,.75);color:#f4ecd8;
+.dc-min-bar input{flex:1 1 105px;min-width:80px;background:rgba(5,6,10,.75);color:#f4ecd8;
  border:1px solid rgba(127,231,255,.3);border-radius:8px;padding:3px 7px;font:inherit;outline:none}
 .dc-min-bar input:focus{border-color:rgba(255,217,77,.7)}
-.dc-min-keys{flex-basis:100%;text-align:center;font-size:9.5px;color:rgba(244,236,216,.55)}
+.dc-min-keys{flex-basis:100%;text-align:center;font-size:8.5px;color:rgba(244,236,216,.55)}
 `;
 
 export function mountMinimalOverlay(
@@ -308,14 +308,14 @@ export function mountMinimalOverlay(
   const reportPanel = document.createElement('div');
   reportPanel.style.cssText =
     'position:fixed;left:50%;transform:translateX(-50%);bottom:74px;z-index:40;display:none;' +
-    'width:min(96vw,720px);background:rgba(8,20,18,.97);border:1px solid #ffd94d;' +
-    'border-radius:10px;padding:10px;font:12px system-ui;color:#ffe9b0;';
+    'width:min(96vw,500px);background:rgba(8,20,18,.97);border:1px solid #ffd94d;' +
+    'border-radius:8px;padding:7px;font:10px system-ui;color:#ffe9b0;';
   const reportTitle = document.createElement('div');
   reportTitle.textContent =
     'Test report — clipboard was denied here, so copy this text and paste it to Boblin:';
   const reportArea = document.createElement('textarea');
   reportArea.readOnly = true;
-  reportArea.rows = 12;
+  reportArea.rows = 8;
   reportArea.setAttribute('aria-label', 'Test report text');
   reportArea.style.cssText =
     'width:100%;box-sizing:border-box;margin:6px 0;background:#0b0814;color:#e8f2ec;' +

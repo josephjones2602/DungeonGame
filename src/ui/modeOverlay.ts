@@ -60,19 +60,19 @@ const CSS = `
 .dg-mode button { background: rgba(24,18,40,.88); color: #f4ecd8; border: 1px solid rgba(255,217,77,.45); border-radius: 6px; padding: 3px 7px; font-size: 11px; cursor: pointer; }
 .dg-mode button:hover { border-color: #ffd94d; }
 .dg-mode button.active { background: rgba(89,255,192,.25); border-color: #59ffc0; }
-.dg-panel { margin-top: 6px; width: 292px; max-height: 78vh; overflow: auto; background: rgba(12,9,24,.92); border: 1px solid rgba(127,231,255,.4); border-radius: 10px; padding: 8px; display: none; }
+.dg-panel { margin-top: 5px; width: 210px; max-height: 78vh; overflow: auto; background: rgba(12,9,24,.92); border: 1px solid rgba(127,231,255,.4); border-radius: 8px; padding: 6px; display: none; }
 .dg-panel.open { display: block; }
 .dg-panel h3 { margin: 7px 0 4px; font-size: 11px; color: #7fe7ff; letter-spacing: .04em; }
 .dg-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
 .dg-panel textarea, .dg-panel input, .dg-panel select { width: 100%; box-sizing: border-box; background: rgba(255,255,255,.07); color: #f4ecd8; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; font-size: 10px; padding: 4px; }
 .dg-panel textarea { height: 44px; resize: vertical; word-break: break-all; }
 .dg-note { color: rgba(244,236,216,.72); font-size: 10px; margin: 3px 0; }
-.dg-feed { height: 74px; overflow: auto; background: rgba(255,255,255,.05); border-radius: 6px; padding: 4px 6px; font-size: 10px; }
-.dg-hud { position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 39; background: rgba(12,9,24,.85); border: 1px solid rgba(255,217,77,.5); border-radius: 8px; padding: 4px 10px; font: 12px system-ui, sans-serif; color: #f4ecd8; display: none; text-align: center; max-width: 92vw; }
-.dg-banner { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 45; background: rgba(16,10,30,.94); border: 1px solid #ffd94d; border-radius: 12px; padding: 12px 16px; font: 13px/1.45 system-ui, sans-serif; color: #f4ecd8; display: none; text-align: center; max-width: min(520px, 92vw); }
-.dg-banner h2 { margin: 0 0 6px; font-size: 17px; color: #ffd94d; }
+.dg-feed { height: 54px; overflow: auto; background: rgba(255,255,255,.05); border-radius: 6px; padding: 4px 6px; font-size: 10px; }
+.dg-hud { position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 39; background: rgba(12,9,24,.85); border: 1px solid rgba(255,217,77,.5); border-radius: 8px; padding: 3px 8px; font: 10px system-ui, sans-serif; color: #f4ecd8; display: none; text-align: center; max-width: 80vw; }
+.dg-banner { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 45; background: rgba(16,10,30,.94); border: 1px solid #ffd94d; border-radius: 9px; padding: 8px 11px; font: 11px/1.4 system-ui, sans-serif; color: #f4ecd8; display: none; text-align: center; max-width: min(370px, 92vw); }
+.dg-banner h2 { margin: 0 0 4px; font-size: 13px; color: #ffd94d; }
 .dg-banner textarea { width: 100%; box-sizing: border-box; height: 40px; font-size: 10px; background: rgba(255,255,255,.07); color: #f4ecd8; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; }
-.dg-voice { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 39; background: rgba(24,14,38,.88); border: 1px solid rgba(255,122,217,.6); border-radius: 8px; padding: 4px 10px; font: italic 12px system-ui, sans-serif; color: #ffd9f2; display: none; max-width: 92vw; }
+.dg-voice { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 39; background: rgba(24,14,38,.88); border: 1px solid rgba(255,122,217,.6); border-radius: 8px; padding: 3px 8px; font: italic 10px system-ui, sans-serif; color: #ffd9f2; display: none; max-width: 92vw; }
 .dg-touch { position: fixed; inset: auto 0 0 0; z-index: 38; display: none; justify-content: space-between; padding: 0 14px 74px; pointer-events: none; }
 .dg-touch.on { display: flex; }
 .dg-stick { width: 104px; height: 104px; border-radius: 50%; border: 2px solid rgba(127,231,255,.55); background: rgba(12,9,24,.45); position: relative; pointer-events: auto; touch-action: none; }

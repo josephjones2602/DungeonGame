@@ -758,13 +758,14 @@ describe('expansion: modes, menus, barrier, locomotion, share routing', () => {
     }
   });
 
-  it('menus are ~0.7x and the stat panel is a modest pull-up ledger', () => {
-    expect(MENU_SCALE).toBeCloseTo(0.7);
-    expect(STAT_PANEL_SIZE.w).toBeCloseTo(0.78);
-    expect(STAT_PANEL_SIZE.h).toBeCloseTo(0.98);
-    expect(STAT_PANEL_SIZE.w).toBeLessThan(0.9);
-    expect(WHEEL_RADIUS).toBeCloseTo(0.52 * 0.7);
-    expect(STAT_PANEL_DISTANCE).toBeCloseTo(1.15);
+  it('menus are ~0.5x and the stat panel is a small pull-up ledger', () => {
+    expect(MENU_SCALE).toBeCloseTo(0.5);
+    expect(STAT_PANEL_SIZE.w).toBeCloseTo(0.55);
+    expect(STAT_PANEL_SIZE.h).toBeCloseTo(0.69);
+    // ~50% of the previous 0.78x0.98 panel area.
+    expect(STAT_PANEL_SIZE.w * STAT_PANEL_SIZE.h).toBeLessThan(0.78 * 0.98 * 0.55);
+    expect(WHEEL_RADIUS).toBeCloseTo(0.52 * 0.5);
+    expect(STAT_PANEL_DISTANCE).toBeCloseTo(1.0);
   });
 
   it('play modes cover dungeon/adventurer/raid/host/join; body modes flagged', () => {

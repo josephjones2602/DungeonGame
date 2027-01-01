@@ -32,7 +32,7 @@ import {
 import { getVoxelMaterials, voxelBox } from './voxel.js';
 
 /** Rows per ledger page at the modest panel size. */
-export const STAT_ROWS_PER_PAGE = 15;
+export const STAT_ROWS_PER_PAGE = 10;
 
 export interface LedgerVisualsHost {
   world: World;
@@ -137,38 +137,38 @@ export class LedgerVisuals {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd94d';
-    ctx.font = '700 52px Georgia, serif';
+    ctx.font = '700 58px Georgia, serif';
     ctx.fillText(this.statData.title, W / 2, 84);
     ctx.fillStyle = 'rgba(244,236,216,0.65)';
-    ctx.font = 'italic 27px Georgia, serif';
+    ctx.font = 'italic 30px Georgia, serif';
     ctx.fillText(`read-only ledger · page ${this.statModel.page + 1}/${pages.length}`, W / 2, 128);
     let y = 188;
     for (const section of page) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#7fe7ff';
-      ctx.font = '700 38px Georgia, serif';
+      ctx.font = '700 44px Georgia, serif';
       ctx.fillText(section.heading.toUpperCase(), 72, y);
       ctx.fillStyle = 'rgba(127,231,255,0.35)';
       ctx.fillRect(72, y + 24, W - 144, 2);
-      y += 52;
-      ctx.font = '34px system-ui, sans-serif';
+      y += 62;
+      ctx.font = '40px system-ui, sans-serif';
       for (const line of section.lines) {
         ctx.fillStyle = 'rgba(244,236,216,0.94)';
         // Shrink long lines to fit rather than clipping them.
-        let size = 34;
+        let size = 40;
         ctx.font = `${size}px system-ui, sans-serif`;
-        while (size > 22 && ctx.measureText(line).width > W - 144) {
+        while (size > 26 && ctx.measureText(line).width > W - 144) {
           size -= 2;
           ctx.font = `${size}px system-ui, sans-serif`;
         }
         ctx.fillText(line, 72, y);
-        y += 46;
+        y += 56;
       }
-      y += 22;
+      y += 26;
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(244,236,216,0.6)';
-    ctx.font = 'italic 26px Georgia, serif';
+    ctx.font = 'italic 29px Georgia, serif';
     ctx.fillText('Q/E or stick page · Tab/G / A/X put away', W / 2, H - 64);
     if (this.statTexture) this.statTexture.needsUpdate = true;
   }

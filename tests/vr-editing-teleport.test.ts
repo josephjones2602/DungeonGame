@@ -226,8 +226,12 @@ describe('hover affordances + wrist chip + prompts', () => {
     const base = { secondsInVr: 10, dug: false, teleported: false, wheelOpened: false };
     expect(vrContextPrompt(base)).toMatch(/point at a wall/i);
     expect(vrContextPrompt({ ...base, dug: true })).toMatch(/off-hand stick sideways/i);
-    expect(vrContextPrompt({ ...base, dug: true, turned: true })).toMatch(/off-hand stick forward/i);
-    expect(vrContextPrompt({ ...base, dug: true, turned: true, teleported: true })).toMatch(/grip/i);
+    expect(vrContextPrompt({ ...base, dug: true, turned: true })).toMatch(
+      /off-hand stick forward/i,
+    );
+    expect(vrContextPrompt({ ...base, dug: true, turned: true, teleported: true })).toMatch(
+      /grip/i,
+    );
     expect(
       vrContextPrompt({ ...base, dug: true, turned: true, teleported: true, wheelOpened: true }),
     ).toBeNull();

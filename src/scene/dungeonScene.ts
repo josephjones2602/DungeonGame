@@ -539,7 +539,7 @@ export class DungeonScene {
    */
   showToast(message: string): void {
     if (!this.toastLabel || !message) return;
-    this.toastLabel.setText(truncateText(message, 240));
+    this.toastLabel.setText(truncateText(message, 160));
     this.toastLabel.setOpacity(1);
     this.toastUntil = this.elapsed + 4.5;
   }
@@ -867,16 +867,16 @@ export class DungeonScene {
     // Status/toast labels ride in front of the wall-mounted Core.
     if (this.statusLabel) {
       this.statusLabel.sprite.position.set(
-        this.coreAnchor.x + facingX * 0.9,
-        this.coreAnchor.y + 3.6,
-        this.coreAnchor.z + facingZ * 0.9,
+        this.coreAnchor.x + facingX * 0.65,
+        this.coreAnchor.y + 2.7,
+        this.coreAnchor.z + facingZ * 0.65,
       );
     }
     if (this.toastLabel) {
       this.toastLabel.sprite.position.set(
-        this.coreAnchor.x + facingX * 2.4,
-        this.coreAnchor.y + 0.85,
-        this.coreAnchor.z + facingZ * 2.4,
+        this.coreAnchor.x + facingX * 1.6,
+        this.coreAnchor.y + 0.7,
+        this.coreAnchor.z + facingZ * 1.6,
       );
     }
     if (this.resMotes) this.resMotes.position.copy(this.corePos);
@@ -1106,7 +1106,7 @@ export class DungeonScene {
         ? this.creatures.get(this.narrativeAnchorKey)
         : undefined;
       const tx = anchor ? anchor.group.position.x : this.corePos.x;
-      const ty = anchor ? anchor.baseY + anchor.topY + 0.85 : this.coreAnchor.y + 4.7;
+      const ty = anchor ? anchor.baseY + anchor.topY + 0.45 : this.coreAnchor.y + 3.2;
       const tz = anchor ? anchor.group.position.z : this.corePos.z;
       const pos = this.narrativeLabel.sprite.position;
       pos.x += (tx - pos.x) * moveT;
@@ -1522,7 +1522,7 @@ export class DungeonScene {
       const line = entry.dialogue[0]
         ? `${entry.dialogue[0].speakerName}: “${entry.dialogue[0].text}”`
         : entry.narration;
-      this.narrativeLabel.setText(`${entry.title}\n${truncateText(line, 170)}`);
+      this.narrativeLabel.setText(`${entry.title}\n${truncateText(line, 130)}`);
       this.narrativeLabel.setOpacity(1);
     }
     const active = state.activeCharacterId
