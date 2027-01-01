@@ -2,19 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { CHARACTER_COUNT, choiceForRaid, STORYLET_COUNT } from '../src/game/content.js';
 import {
   attachChoice,
+  cleansingRate,
+  clickPressure,
+  craftCards,
   createDiorama,
   type DioramaState,
   delve,
   detectLegacySave,
+  exposureTolerance,
+  inviteTourists,
   legalTargets,
+  manaCap,
   parseSave,
   playCard,
+  poisoningStage,
   previewPath,
   raidStep,
+  rearrangeRoom,
+  rerollHand,
   resolveChoice,
   ringBell,
+  roomAt,
   selectCard,
   serializeSave,
+  setLure,
+  touristStep,
   usePower,
 } from '../src/game/diorama.js';
 
@@ -57,7 +69,7 @@ describe('diorama phase loop', () => {
     expect(floating.ok).toBe(false);
     expect(floating.message).toMatch(/touch the dungeon/);
     state.mana = 1;
-    expect(playCard(state, 0, { x: 2, y: 1 }).message).toMatch(/more mana/);
+    expect(playCard(state, 0, { x: 2, y: 1 }).message).toMatch(/more cleansed mana/);
   });
 
   it('legal targets respect adjacency and room-only upgrades', () => {
@@ -96,8 +108,9 @@ describe('diorama phase loop', () => {
     expect(usePower(state, 'slam').ok).toBe(true);
     expect(state.party?.slow).toBeGreaterThan(0);
     expect(usePower(state, 'slam').ok).toBe(false);
-    expect(usePower(state, 'surge').ok).toBe(true);
-    expect(state.surgeArmed).toBe(true);
+    expect(usePower(state, 'stir').ok).toBe(true);
+    expect(state.party?.stirTicks).toBe(2);
+    expect(usePower(state, 'vent').ok).toBe(true);
   });
 
   it('choice consequences move reputation and personality', () => {
@@ -148,7 +161,140 @@ describe('diorama phase loop', () => {
   });
 });
 
-describe('save v5 and legacy detection', () => {
+describe('mana cleansing, poisoning, death release', () => {
+  it('cleansing scales with visitor count and strength', () => {
+    const state = createDiorama(42);
+    connectPath(state);
+    ringBell(state);
+    const room = roomAt(state, 2, 2) as never;
+    const member = state.party?.members[0] as never;
+    const weak = { ...(member as object), strength: 1, exposure: 0 } as never;
+    const strong = { ...(member as object), strength: 4, exposure: 0 } as never;
+    expect(cleansingRate(strong, room)).toBeGreaterThan(cleansingRate(weak, room) * 3.9);
+    const manaBefore = state.mana;
+    const rawBefore = state.rawMana;
+    raidStep(state);
+    expect(state.mana).toBeGreaterThan(manaBefore);
+    expect(state.rawMana).toBeLessThan(rawBefore);
+    expect(state.party?.cleansed).toBeGreaterThan(0);
+    expect(state.party?.members.every((m) => m.exposure > 0)).toBe(true);
+  });
+
+  it('poisoning thresholds damage, sicken, and drive exit', () => {
+    const state = createDiorama(42);
+    connectPath(state);
+    ringBell(state);
+    const party = state.party as NonNullable<typeof state.party>;
+    for (const m of party.members) m.exposure = exposureTolerance(m) + 4;
+    expect(poisoningStage(party.members[0] as never)).toBe('poisoned');
+    const hpBefore = party.members.reduce((s, m) => s + m.hp, 0);
+    raidStep(state);
+    expect(party.members.reduce((s, m) => s + Math.max(0, m.hp), 0)).toBeLessThan(hpBefore);
+    // Vent is the counterplay.
+    const exposureBefore = party.members[0]?.exposure ?? 0;
+    if (state.phase === 'raid') {
+      expect(usePower(state, 'vent').ok).toBe(true);
+      expect(party.members[0]?.exposure).toBeLessThan(exposureBefore);
+    }
+  });
+
+  it('death releases mana scaled by strength and exposure', () => {
+    const state = createDiorama(42);
+    connectPath(state);
+    // Make the den lethal and the party fragile and saturated.
+    const den = roomAt(state, 2, 2) as NonNullable<ReturnType<typeof roomAt>>;
+    den.guardian = 60;
+    ringBell(state);
+    const party = state.party as NonNullable<typeof state.party>;
+    for (const m of party.members) {
+      m.hp = 3;
+      m.maxHp = 3;
+      m.exposure = 6;
+    }
+    const manaBefore = state.mana;
+    let guard = 0;
+    while (state.phase === 'raid' && guard++ < 20) {
+      party.morale = 100;
+      raidStep(state);
+    }
+    expect(state.kills).toBeGreaterThan(0);
+    expect(state.deathManaTotal).toBeGreaterThan(0);
+    expect(state.mana).toBeGreaterThan(manaBefore);
+    expect(state.mana).toBeLessThanOrEqual(manaCap(state));
+  });
+
+  it('mid-raid building spends freshly cleansed mana', () => {
+    const state = createDiorama(42);
+    connectPath(state);
+    ringBell(state);
+    raidStep(state);
+    raidStep(state);
+    expect(state.phase).toBe('raid');
+    state.mana = 20;
+    const index = state.hand.findIndex((id) => id === 'trap' || id === 'vault');
+    expect(index).toBeGreaterThanOrEqual(0);
+    const targets = legalTargets(state, state.hand[index] as string);
+    expect(targets.length).toBeGreaterThan(0);
+    expect(playCard(state, index, targets[0]).ok).toBe(true);
+    expect(state.phase).toBe('raid');
+  });
+
+  it('scout, lure, craft, reroll, rearrange, tourists, pressure', () => {
+    const state = createDiorama(11);
+    expect(state.nextParty.size).toBeGreaterThanOrEqual(3);
+    expect(state.nextParty.totalStrength).toBeGreaterThan(0);
+    expect(state.request.text.length).toBeGreaterThan(0);
+    state.mana = 30;
+    expect(setLure(state, 'glory').ok).toBe(true);
+    expect(state.lure).toBe('glory');
+    const handBefore = state.hand.length;
+    expect(craftCards(state, 0, 1).ok).toBe(true);
+    expect(state.hand.length).toBe(handBefore - 1);
+    expect(rerollHand(state).ok).toBe(true);
+    state.hand = ['den', 'corridor', 'trap', 'vault', 'delve'];
+    state.mana = 30;
+    connectPath(state);
+    expect(rearrangeRoom(state, { x: 2, y: 2 }, { x: 2, y: 3 }).ok).toBe(true);
+    expect(roomAt(state, 2, 3)?.kind).toBe('den');
+    expect(rearrangeRoom(state, { x: 2, y: 3 }, { x: 2, y: 2 }).ok).toBe(true);
+    state.reputation = 30;
+    expect(inviteTourists(state).ok).toBe(true);
+    const manaBefore = state.mana;
+    let guard = 0;
+    while (state.tourists && guard++ < 10) touristStep(state);
+    expect(state.mana).toBeGreaterThan(manaBefore);
+    expect(state.reputation).toBe(32);
+    state.pressure = { kind: 'vent', x: 1, y: 1, amount: 5, stepsLeft: 3 };
+    const beforeVent = state.mana;
+    expect(clickPressure(state).ok).toBe(true);
+    expect(state.mana).toBeGreaterThan(beforeVent);
+    state.pressure = { kind: 'leak', x: 1, y: 1, amount: 5, stepsLeft: 3 };
+    expect(clickPressure(state).ok).toBe(true);
+    expect(state.pressure).toBeNull();
+  });
+
+  it('stalling farms diminishing cleansing and guild heat', () => {
+    const state = createDiorama(42);
+    connectPath(state);
+    ringBell(state);
+    const party = state.party as NonNullable<typeof state.party>;
+    for (const m of party.members) {
+      m.hp = 500;
+      m.maxHp = 500;
+    }
+    party.morale = 100;
+    let guard = 0;
+    while (state.phase === 'raid' && guard++ < 40) {
+      party.slow += 1;
+      party.morale = 100;
+      raidStep(state);
+    }
+    expect(guard).toBeLessThan(40);
+    expect(state.phase).not.toBe('raid');
+  });
+});
+
+describe('save v6, v5 migration and legacy detection', () => {
   it('round-trips and reloads a mid-raid save as build', () => {
     const state = createDiorama(42);
     connectPath(state);
@@ -163,6 +309,14 @@ describe('save v5 and legacy detection', () => {
     expect(parseSave(null)).toBeNull();
     expect(parseSave('not json')).toBeNull();
     expect(parseSave(JSON.stringify({ version: 4, rooms: [], hand: [] }))).toBeNull();
+    const v5 = createDiorama(9) as unknown as Record<string, unknown>;
+    v5.version = 5;
+    v5.mana = 80;
+    const migrated = parseSave(JSON.stringify(v5));
+    expect(migrated?.version).toBe(6);
+    expect(migrated?.mana).toBe(30);
+    expect(migrated?.rawMana).toBe(90);
+    expect(migrated?.rooms.length).toBeGreaterThan(0);
   });
 
   it('detects a legacy save without touching it', () => {

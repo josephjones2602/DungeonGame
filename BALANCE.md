@@ -6,24 +6,31 @@ Bots build greedily toward the Core, then strengthen rooms on the
 previewed path, and use one power per raid. 40 runs each, up to 20
 raids. Bot-simulated only — human/headset pacing is Joseph's verdict.
 
-Latest run (2027-01-01 redesign):
+Latest run (2027-01-01 mana-cleansing mechanic; bots scout, lure,
+host tourists, craft, collect pressure, build mid-raid, Vent/Stir):
 
 ```
-cruel:    raids survived avg 14.7/20, core deaths 31/40,
-          outcomes {fled 350, core 267, tolled 3},
-          mana avg 14.4, rep avg -98.8, kills avg 12.4, depth avg 2.4
-merciful: raids survived avg 19.1/20, core deaths 4/40,
-          outcomes {fled 350, core 158, tolled 259},
-          mana avg 144.9, rep avg 98.7, kills avg 5.5, depth avg 3.8
-greedy:   raids survived avg 17.4/20, core deaths 16/40,
-          outcomes {fled 236, core 207, tolled 267},
-          mana avg 163.2, rep avg 54.4, kills avg 9.9, depth avg 3.2
+cruel:    raids survived avg 12.3/20, core deaths 21/40,
+          outcomes {core 136, tolled 149, fled 229},
+          cleansed-bank 41.0, raw 101.5, cleansed-total 354.6,
+          death-mana 45.2, rep -66.0, kills 3.8, depth 2.1
+merciful: raids survived avg 19.2/20, core deaths 5/40,
+          outcomes {core 118, tolled 439, fled 215},
+          cleansed-bank 56.1, raw 55.0, cleansed-total 438.1,
+          death-mana 47.7, rep 100.0, kills 6.0, depth 3.8
+greedy:   raids survived avg 17.9/20, core deaths 10/40,
+          outcomes {core 100, tolled 489, fled 135},
+          cleansed-bank 53.5, raw 70.7, cleansed-total 407.9,
+          death-mana 15.9, rep 91.8, kills 1.7, depth 3.5
 ```
 
-Reading: cruelty is the hard path (guild fines, Maud, no tolls),
-mercy is survivable but not free, greed sits between. Known soft
-spots: late-game mana hoards once the grid is full (bots run out of
-hand before targets), and wipes are rare — parties usually flee or
-reach the Core rather than die outright. First tuning pass moved
-party HP/morale and room damage until raids stopped being a
-procession to the Core (initial sim: death by raid ~2.3 for all).
+Reading: all three temperaments are viable; cruelty is the hard
+path (guild fines, Maud, raw mana hoards unspent because visitors
+die or flee before cleansing it), mercy compounds (tourists, tolls,
+requests), greed sits between. Cleansing funds ~18–22 mana per
+raid; death release is a meaningful cruel supplement, not the
+economy. Anti-stall checks: sick visitors cleanse at 55%,
+overstay guild heat sours cleansing and costs reputation, cleansed
+cap + hoard evaporation bound the bank. Economy invariants
+(mana ≤ cap, raw ≥ 0) are asserted in the sim. Soft spot: late
+banks still sit near cap once the grid fills and hands empty.

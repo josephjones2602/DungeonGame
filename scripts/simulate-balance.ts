@@ -9,15 +9,21 @@ import {
   attachChoice,
   CARD_DEFS,
   type ChoiceId,
+  clickPressure,
+  craftCards,
   createDiorama,
   type DioramaState,
   delve,
+  inviteTourists,
   legalTargets,
+  manaCap,
   playCard,
   previewPath,
   raidStep,
   resolveChoice,
   ringBell,
+  setLure,
+  touristStep,
   usePower,
 } from '../src/game/diorama.js';
 
@@ -28,7 +34,9 @@ const CHOICE: Record<Temperament, ChoiceId> = {
   greedy: 'bargain',
 };
 
-function botBuild(state: DioramaState): void {
+function botBuild(state: DioramaState, temperament: Temperament = 'greedy'): void {
+  if (state.pressure) clickPressure(state);
+  if (state.hand.length >= 6 && state.mana >= 8) craftCards(state, 0, 1);
   let guard = 0;
   while (guard++ < 24) {
     const path = previewPath(state);
@@ -81,10 +89,23 @@ function botBuild(state: DioramaState): void {
         // While disconnected, build toward the Core (4,2); once
         // connected, strengthen rooms the party will actually walk.
         const towardCore = 20 - (Math.abs(4 - target.x) + Math.abs(2 - target.y)) * 4;
+        const taste =
+          temperament === 'cruel'
+            ? ['den', 'trap', 'fungal', 'guardian', 'teeth'].includes(cardId) ||
+              def.kind === 'mutation'
+              ? 18
+              : 0
+            : temperament === 'merciful'
+              ? ['shrine', 'gate', 'vault', 'library'].includes(cardId)
+                ? 14
+                : 0
+              : ['vault', 'gate', 'library'].includes(cardId)
+                ? 14
+                : 0;
         const score =
           path.length === 0
-            ? towardCore + def.cost
-            : def.cost + (onPath ? 20 : 0) + (def.kind === 'room' ? -6 : 0);
+            ? towardCore + def.cost + taste
+            : def.cost + taste + (onPath ? 20 : 0) + (def.kind === 'room' ? -6 : 0);
         if (!best || score > best.score) best = { index, target, score };
       }
     });
@@ -95,7 +116,7 @@ function botBuild(state: DioramaState): void {
         ? playCard(state, chosen.index)
         : playCard(state, chosen.index, chosen.target);
     if (!result.ok) break;
-    if (previewPath(state).length > 0 && state.mana < 14) break;
+    if (previewPath(state).length > 0 && state.mana < 8) break;
   }
   if (state.hand.length < 4 && state.mana >= 10) delve(state);
 }
@@ -104,6 +125,9 @@ interface RunResult {
   raidsSurvived: number;
   outcomes: Record<string, number>;
   finalMana: number;
+  rawMana: number;
+  cleansedTotal: number;
+  deathManaTotal: number;
   reputation: number;
   kills: number;
   depth: number;
@@ -114,12 +138,29 @@ function botRun(seed: number, temperament: Temperament, maxRaids: number): RunRe
   const outcomes: Record<string, number> = {};
   let raids = 0;
   while ((state.phase as string) !== 'gameover' && raids < maxRaids) {
-    botBuild(state);
+    botBuild(state, temperament);
+    // Always-something-to-do between raids, by temperament.
+    if (temperament === 'merciful' && inviteTourists(state).ok) {
+      let t = 0;
+      while (state.tourists && t++ < 10) touristStep(state);
+    }
+    setLure(state, temperament === 'cruel' ? 'none' : temperament === 'greedy' ? 'gold' : 'mercy');
+    if (state.pressure) clickPressure(state);
     if (!ringBell(state).ok) break;
     let guard = 0;
     while (state.phase === 'raid' && guard++ < 80) {
-      if (guard === 3) usePower(state, temperament === 'merciful' ? 'whisper' : 'surge');
+      if (state.pressure) clickPressure(state);
+      if (guard === 2) usePower(state, temperament === 'cruel' ? 'stir' : 'vent');
+      if (guard === 4)
+        usePower(
+          state,
+          temperament === 'cruel' ? 'whisper' : temperament === 'merciful' ? 'vent' : 'slam',
+        );
+      if (guard === 3 && state.mana >= 10) botBuild(state, temperament); // mid-raid spend
       raidStep(state);
+      if (state.mana > manaCap(state) + 0.01 || state.rawMana < 0) {
+        throw new Error(`economy invariant broken mana=${state.mana} raw=${state.rawMana}`);
+      }
     }
     if (state.phase === 'choice' && state.lastOutcome) {
       outcomes[state.lastOutcome] = (outcomes[state.lastOutcome] ?? 0) + 1;
@@ -135,6 +176,9 @@ function botRun(seed: number, temperament: Temperament, maxRaids: number): RunRe
     raidsSurvived: raids,
     outcomes,
     finalMana: state.mana,
+    rawMana: state.rawMana,
+    cleansedTotal: state.cleansedTotal,
+    deathManaTotal: state.deathManaTotal,
     reputation: state.reputation,
     kills: state.kills,
     depth: state.depth,
@@ -160,7 +204,7 @@ for (const temperament of temperaments) {
   console.log(
     `${temperament}: raids survived avg ${avg((r) => r.raidsSurvived)}/${maxRaids}, ` +
       `core deaths ${deaths}/${runsPer}, outcomes ${JSON.stringify(outcomes)}, ` +
-      `mana avg ${avg((r) => r.finalMana)}, rep avg ${avg((r) => r.reputation)}, ` +
+      `cleansed-bank avg ${avg((r) => r.finalMana)}, raw avg ${avg((r) => r.rawMana)}, cleansed-total avg ${avg((r) => r.cleansedTotal)}, death-mana avg ${avg((r) => r.deathManaTotal)}, rep avg ${avg((r) => r.reputation)}, ` +
       `kills avg ${avg((r) => r.kills)}, depth avg ${avg((r) => r.depth)}`,
   );
 }

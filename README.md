@@ -8,19 +8,24 @@ and pretends not to.
 
 ## How to play (30 seconds)
 
-1. **Build.** Click a card at the table edge, then a glowing cell.
-   Rooms must touch your dungeon. The green dots preview the exact
-   path the next party will walk — make it hurt, or bait them with
-   a vault. Two rooms connect entrance to Core at the start.
-2. **Ring the bell** (gold dome, right). The party walks the
-   previewed path. Rooms bite, spring, poison, stall, and toll.
-   Your three powers sit on the table edge: Slam Door, Whisper,
-   Surge — each on cooldown.
-3. **Choose.** A storylet card appears. Feed, spare, or bargain;
-   the village and the guild remember. Then build again.
+**Visitors cleanse your mana.** Raw mana fills the dungeon and
+cannot be spent; people inside convert it to spendable mana every
+turn — more and stronger visitors cleanse faster, death releases a
+burst — but exposure poisons them, so they must leave, toll out, or
+reach the Core before it kills them.
 
-Boss every 5th raid. Survive one and a new depth layer lights up
-under the table. If the Core cracks open, the dungeon ends.
+1. **Build / scout.** See the next party's size and strength, set a
+   lure, host tourists (reputation +10), craft/reroll cards,
+   rearrange rooms free, collect vents and seal leaks. Click a card,
+   then a glowing cell; green dots preview the party's path.
+2. **Ring the bell.** They walk, cleansing and poisoning each step.
+   Build **mid-raid** with freshly cleansed mana. Powers: Vent
+   (clear poison, keep them cleansing), Stir (double cleansing,
+   faster poison), Slam Door, Whisper.
+3. **Choose.** Feed, spare, or bargain; village requests pay out
+   and the next party is scouted.
+
+Boss every 5th raid. Stronger parties are richer and deadlier.
 
 ## Controls
 

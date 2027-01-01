@@ -35,10 +35,13 @@ import {
   type DioramaState,
   GRID_H,
   GRID_W,
+  LURE_DEFS,
+  type LureId,
   legalTargets,
   objective,
   POWER_DEFS,
   type PowerId,
+  poisoningStage,
   previewPath,
   type Room,
   villageStage,
@@ -51,7 +54,12 @@ export type SceneAction =
   | { type: 'bell' }
   | { type: 'delve' }
   | { type: 'power'; power: PowerId }
-  | { type: 'choice'; choice: ChoiceId };
+  | { type: 'choice'; choice: ChoiceId }
+  | { type: 'craft' }
+  | { type: 'reroll' }
+  | { type: 'lure'; lure: LureId }
+  | { type: 'tourists' }
+  | { type: 'pressure' };
 
 interface Clickable {
   entity: Entity;
@@ -198,12 +206,19 @@ export class DioramaScene {
       state.hand,
       state.selectedCard,
       state.mana,
+      state.rawMana,
+      state.selectedRoom,
+      state.nextParty,
+      state.lure,
+      state.request,
+      state.tourists,
+      state.pressure,
       state.raidNumber,
       state.reputation,
       state.depth,
       state.coreHp,
       state.party?.step,
-      state.party?.members.map((m) => [m.hp, m.alive]),
+      state.party?.members.map((m) => [m.hp, m.alive, Math.round(m.exposure)]),
       state.powers,
       state.choice?.title,
       state.graveyard.length,
@@ -274,6 +289,29 @@ export class DioramaScene {
       const warn = this.label('No path yet — connect entrance to Core', 0.05, 1.1, '#ffb3a3');
       warn.position.set(0, 0.42, -0.55);
       this.dynamic.add(warn);
+    }
+    if (state.pressure) {
+      const pos = cellPos(state.pressure.x, state.pressure.y);
+      const orb = new Mesh(
+        new SphereGeometry(0.055, 10, 8),
+        new MeshBasicMaterial({ color: state.pressure.kind === 'vent' ? '#7be0ff' : '#ff5e5e' }),
+      );
+      orb.position.set(pos.x, 0.34, pos.z);
+      this.dynamic.add(orb);
+      const text = this.label(
+        state.pressure.kind === 'vent' ? 'VENT — click to collect' : 'LEAK — click to seal',
+        0.04,
+        0.6,
+        state.pressure.kind === 'vent' ? '#bdefff' : '#ffb3a3',
+      );
+      text.position.set(pos.x, 0.48, pos.z);
+      this.dynamic.add(text);
+      const hit = new Group();
+      hit.position.set(pos.x, 0.34, pos.z);
+      hit.add(box(0.2, 0.2, 0.2, '#000000'));
+      hit.children[0]!.visible = false;
+      this.dynamic.add(hit);
+      this.makeClickable(hit, () => this.onAction({ type: 'pressure' }));
     }
     this.buildParty(state);
   }
@@ -368,7 +406,17 @@ export class DioramaScene {
       token.position.set(pos.x + offsetX, 0.07, pos.z + offsetZ);
       const body = new Mesh(
         new CylinderGeometry(0.028, 0.036, 0.11, 7),
-        new MeshBasicMaterial({ color: member.alive ? member.color : '#555555' }),
+        new MeshBasicMaterial({
+          color: !member.alive
+            ? '#555555'
+            : poisoningStage(member) === 'critical'
+              ? '#7be04a'
+              : poisoningStage(member) === 'poisoned'
+                ? '#a8c256'
+                : poisoningStage(member) === 'sick'
+                  ? '#c9c27a'
+                  : member.color,
+        }),
       );
       body.position.y = 0.055;
       if (!member.alive) body.rotation.z = Math.PI / 2;
@@ -472,7 +520,7 @@ export class DioramaScene {
   }
 
   private buildCards(state: DioramaState): void {
-    if (state.phase !== 'build') return;
+    if (state.phase !== 'build' && state.phase !== 'raid') return;
     const count = state.hand.length;
     state.hand.forEach((cardId, i) => {
       const def = CARD_DEFS[cardId];
@@ -516,13 +564,74 @@ export class DioramaScene {
       deck.add(deckLabel);
       this.dynamic.add(deck);
       this.makeClickable(deck, () => this.onAction({ type: 'delve' }));
+      // Always-something-to-do table tokens: craft, reroll, lure, tourists.
+      const tokens: Array<[string, SceneAction, string]> = [
+        ['CRAFT 2✦\nmerge 2 cards', { type: 'craft' }, '#cfc4ff'],
+        ['REROLL 4✦\nnew hand', { type: 'reroll' }, '#cfc4ff'],
+        [
+          `LURE: ${LURE_DEFS[state.lure].name}\nclick to cycle`,
+          {
+            type: 'lure',
+            lure: (['none', 'gold', 'glory', 'mercy'] as LureId[])[
+              (['none', 'gold', 'glory', 'mercy'].indexOf(state.lure) + 1) % 4
+            ] as LureId,
+          },
+          '#ffe9a3',
+        ],
+        [
+          state.tourists
+            ? `TOURISTS ${state.tourists.count}\ncleansing…`
+            : `TOURISTS\nrep +10, safe cleanse`,
+          { type: 'tourists' },
+          '#bdefff',
+        ],
+      ];
+      tokens.forEach(([text, action, color], i) => {
+        const token = new Group();
+        token.position.set(-0.98 + i * 0.0, 0.12, 0.34 - i * 0.3);
+        token.position.x = i % 2 === 0 ? -1.08 : 1.08;
+        token.position.z = 0.42 - Math.floor(i / 2) * 0.42;
+        const disc = new Mesh(
+          new CylinderGeometry(0.1, 0.1, 0.03, 18),
+          new MeshBasicMaterial({ color: '#3f4a6e' }),
+        );
+        token.add(disc);
+        const label = this.label(text, 0.038, 0.44, color);
+        label.position.set(0, 0.15, 0);
+        token.add(label);
+        this.dynamic.add(token);
+        this.makeClickable(token, () => this.onAction(action));
+      });
+      const scout = this.label(
+        `SCOUT raid ${state.raidNumber}: ${state.nextParty.size} visitors · strength ~${state.nextParty.totalStrength} · ${state.nextParty.trait}${state.nextParty.boss ? ' · BOSS' : ''}\nRequest: ${state.request.text}${state.request.done ? ' ✓' : ''}`,
+        0.042,
+        1.5,
+        '#bdefff',
+      );
+      scout.position.set(0, 0.5, -0.72);
+      this.dynamic.add(scout);
+    }
+    if (state.phase === 'raid') {
+      const craft = new Group();
+      craft.position.set(-1.08, 0.12, 0.42);
+      craft.add(
+        new Mesh(
+          new CylinderGeometry(0.1, 0.1, 0.03, 18),
+          new MeshBasicMaterial({ color: '#3f4a6e' }),
+        ),
+      );
+      const craftLabel = this.label('CRAFT 2✦\nmerge 2 cards', 0.038, 0.44, '#cfc4ff');
+      craftLabel.position.set(0, 0.15, 0);
+      craft.add(craftLabel);
+      this.dynamic.add(craft);
+      this.makeClickable(craft, () => this.onAction({ type: 'craft' }));
     }
     if (state.phase === 'raid') {
       (Object.keys(POWER_DEFS) as PowerId[]).forEach((power, i) => {
         const def = POWER_DEFS[power];
         const cooldown = state.powers[power];
         const token = new Group();
-        token.position.set((i - 1) * 0.34, 0.14, 0.86);
+        token.position.set((i - 1.5) * 0.32, 0.14, 0.86);
         const disc = new Mesh(
           new CylinderGeometry(0.11, 0.11, 0.03, 18),
           new MeshBasicMaterial({ color: cooldown > 0 ? '#4a4458' : '#8a3b5e' }),
@@ -576,7 +685,7 @@ export class DioramaScene {
 
   private buildSubtitle(state: DioramaState, subtitle: string): void {
     const header = this.label(
-      `✦ ${state.mana} mana   ♥ Core ${state.coreHp}/${state.coreMaxHp}   Raid ${state.raidNumber}   Depth ${state.depth}   Rep ${state.reputation >= 0 ? '+' : ''}${state.reputation}`,
+      `✦ ${state.mana.toFixed(0)} cleansed · raw ${state.rawMana.toFixed(0)}   ♥ Core ${state.coreHp}/${state.coreMaxHp}   Raid ${state.raidNumber}   Depth ${state.depth}   Rep ${state.reputation >= 0 ? '+' : ''}${state.reputation}`,
       0.05,
       1.6,
       '#ffe9a3',

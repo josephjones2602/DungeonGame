@@ -7,10 +7,13 @@ import {
   CARD_DEFS,
   type ChoiceId,
   type DioramaState,
+  LURE_DEFS,
+  type LureId,
   objective,
   POWER_DEFS,
   type PowerId,
   personalityLabel,
+  poisoningStage,
   previewPath,
 } from '../game/diorama.js';
 import type { SceneAction } from '../scene/dioramaScene.js';
@@ -46,7 +49,7 @@ export class DioramaOverlay {
             ? 'CHOICE'
             : 'GAME OVER';
     const cards =
-      state.phase === 'build'
+      state.phase === 'build' || state.phase === 'raid'
         ? state.hand
             .map((id, i) => {
               const def = CARD_DEFS[id];
@@ -79,21 +82,27 @@ export class DioramaOverlay {
         : '';
     const partyLine = state.party
       ? state.party.members
-          .map((m) => `${m.alive ? '●' : '†'} ${m.name} ${Math.max(0, m.hp)}/${m.maxHp}`)
+          .map(
+            (m) =>
+              `${m.alive ? '●' : '†'} ${m.name} ${Math.max(0, m.hp)}/${m.maxHp} str${m.strength} ${poisoningStage(m)}`,
+          )
           .join(' · ')
       : '';
     this.root.innerHTML = `
       <div style="background:rgba(16,12,26,.82);border:1px solid #574a6e;border-radius:10px;padding:6px 14px;text-align:center;pointer-events:auto">
-        <strong>The Diorama Dungeon</strong> · ${phaseLabel} · ✦ ${state.mana} · ♥ ${state.coreHp}/${state.coreMaxHp}
+        <strong>The Diorama Dungeon</strong> · ${phaseLabel} · ✦ ${state.mana.toFixed(0)} cleansed · raw ${state.rawMana.toFixed(0)} · ♥ ${state.coreHp}/${state.coreMaxHp}
         · Raid ${state.raidNumber} · Depth ${state.depth} · Rep ${state.reputation >= 0 ? '+' : ''}${state.reputation}
         · ${personalityLabel(state)}${path.length === 0 && state.phase === 'build' ? ' · <span style="color:#ffb3a3">no path</span>' : ''}
         <br><span>${escapeHtml(subtitle || objective(state))}</span>
         ${partyLine ? `<br><span style="font-size:13px">${escapeHtml(partyLine)}</span>` : ''}
+        <br><span style="font-size:13px;color:#bdefff">Scout raid ${state.raidNumber}: ${state.nextParty.size} visitors, strength ~${state.nextParty.totalStrength}, ${escapeHtml(state.nextParty.trait)}${state.nextParty.boss ? ' · BOSS' : ''} · Lure: ${LURE_DEFS[state.lure].name} · Request: ${escapeHtml(state.request.text)}${state.request.done ? ' ✓' : ''}${state.tourists ? ` · Tourists cleansing (${state.tourists.count})` : ''}${state.pressure ? ` · ${state.pressure.kind.toUpperCase()} on table` : ''}</span>
         ${legacyNotice ? `<br><span style="color:#ffe9a3;font-size:13px">${escapeHtml(legacyNotice)}</span>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto;max-width:96vw">
         ${cards}${powers}${choices}
-        ${state.phase === 'build' ? `<button data-act="bell" style="${btnStyle(false)}">🔔 Ring the bell</button><button data-act="delve" style="${btnStyle(false)}">Delve 5✦</button>` : ''}
+        ${state.phase === 'build' ? `<button data-act="bell" style="${btnStyle(false)}">🔔 Ring the bell</button><button data-act="delve" style="${btnStyle(false)}">Delve 5✦</button><button data-act="tourists" style="${btnStyle(false)}">Tourists</button>${(['gold', 'glory', 'mercy'] as LureId[]).map((l) => `<button data-act="lure" data-l="${l}" style="${btnStyle(state.lure === l)}">${LURE_DEFS[l].name} ${LURE_DEFS[l].cost}✦</button>`).join('')}` : ''}
+        ${state.phase === 'build' || state.phase === 'raid' ? `<button data-act="craft" style="${btnStyle(false)}">Craft 2✦</button><button data-act="reroll" style="${btnStyle(false)}">Reroll 4✦</button>${state.phase === 'raid' ? `<button data-act="delve" style="${btnStyle(false)}">Delve 5✦</button>` : ''}` : ''}
+        ${state.pressure ? `<button data-act="pressure" style="${btnStyle(true)}">${state.pressure.kind === 'vent' ? 'Collect vent' : 'Seal leak'}</button>` : ''}
       </div>
       <div style="display:flex;gap:6px;pointer-events:auto;font-size:13px">
         <button data-act="xr" style="${btnStyle(false)}">Enter VR</button>
@@ -103,7 +112,7 @@ export class DioramaOverlay {
         ${this.handlers.onExportLegacy ? `<button data-act="legacy" style="${btnStyle(false)}">Export old save</button>` : ''}
       </div>
       <div style="font-size:12px;opacity:.75;background:rgba(16,12,26,.6);border-radius:8px;padding:2px 10px">
-        Click a card, then a glowing cell · Shift-drag rotates · wheel zooms · VR: point+trigger, grip+stick rotates/scales
+        Visitors cleanse raw mana; poisoning ticks · build mid-raid · click a room then another cell to rearrange free · Shift-drag rotates
       </div>`;
     this.root.querySelectorAll('button').forEach((button) => {
       button.addEventListener('click', () => {
@@ -122,6 +131,12 @@ export class DioramaOverlay {
             type: 'choice',
             choice: button.getAttribute('data-c') as ChoiceId,
           });
+        else if (act === 'craft') this.handlers.onAction({ type: 'craft' });
+        else if (act === 'reroll') this.handlers.onAction({ type: 'reroll' });
+        else if (act === 'tourists') this.handlers.onAction({ type: 'tourists' });
+        else if (act === 'pressure') this.handlers.onAction({ type: 'pressure' });
+        else if (act === 'lure')
+          this.handlers.onAction({ type: 'lure', lure: button.getAttribute('data-l') as LureId });
         else if (act === 'xr') this.handlers.onEnterXR();
         else if (act === 'new') this.handlers.onNewGame();
         else if (act === 'seed') this.handlers.onShareSeed();

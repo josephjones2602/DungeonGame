@@ -14,45 +14,57 @@ that kept recurring — editing legibility, comfort, movement, UI
 placement — becomes a tabletop problem with tabletop solutions:
 cards in your hand, a bell to ring, a village around the table.
 
+## Main mechanic: visitors cleanse the mana
+
+Raw mana fills the dungeon. It cannot be spent. **People inside
+cleanse it** — every visitor, every turn, converts raw mana into
+spendable cleansed mana at a rate scaled by their strength
+(`strength × 0.3 × room factor`), so more people and stronger
+people mean faster creation. Death releases a burst
+(`strength × 2.4 + exposure × 0.9`). But exposure accumulates every
+turn inside — rich rooms (fungal, spore, gate stalls) cleanse fast
+and poison fast; shrines and libraries are clean air. Past a
+tolerance of `6 + strength` a visitor sickens, then takes poisoning
+damage, then critical damage, and the party flees, tolls out, dies,
+or reaches the Core. The whole game is the tension: **keep them in
+longer for more mana, or vent/whisper them out before poisoning,
+reputation, and guild escalation cost more than they cleansed.**
+Stalling is capped three ways: sick visitors cleanse at 55%,
+overstaying past the path length draws guild heat (cleansing sours
+to 55%, reputation penalty), and cleansed mana is capped
+(`38 + 8/depth`) with hoard evaporation above 25.
+
 ## One loop
 
-1. **BUILD** — play cards from your hand onto the 5×4 grid. Rooms
-   must touch the dungeon you have. The party's route (least
-   expected pain, then shortest) is previewed as glowing dots, so
-   placement is a readable puzzle: make the cheap path hurt, or make
-   the vault bait them off it. Delve (5 mana) draws a card.
-2. **RING THE BELL** — a party of 3–5 walks the previewed path, one
-   room per turn. Rooms act: dens bite, traps spring once, fungal
-   lungs poison, gates stall, vaults toll, shrines quiet, libraries
-   draw. You intervene with three powers on cooldown: **Slam Door**
-   (stall), **Whisper** (morale), **Surge** (next room doubles).
-   Parties flee when morale or health breaks; bosses (every 5th
-   raid) mostly don't.
-3. **CHOICE** — a storylet card drawn from the original 100, spoken
-   by one of the original 10 characters, framed by the outcome.
-   Answer **Feed** (mana, reputation falls), **Spare** (reputation
-   rises, Core mends), or **Bargain** (tolls and tribute). Then
-   build again with new mana and two fresh cards.
+1. **BUILD / SCOUT** — the next party is scouted (size, strength,
+   trait, boss). Set a lure (gold = extra visitor, glory = stronger
+   party, mercy = weaker/devout), host tourists at reputation +10
+   (slow safe cleansers), complete village requests, craft two
+   cards into one, reroll the hand, rearrange rooms free, collect
+   raw-mana vents / seal leaks, play cards onto the 5×4 grid with
+   the path preview glowing.
+2. **RING THE BELL** — the party walks the previewed path,
+   cleansing and poisoning every step, including stalled steps.
+   **Build mid-raid** with freshly cleansed mana. Powers on short
+   cooldowns: **Vent** (exposure −3, keep them alive cleansing),
+   **Stir** (double cleansing, faster poisoning), **Slam Door**
+   (stall inside), **Whisper** (morale). Pressure vents/leaks can
+   appear mid-raid to click.
+3. **CHOICE** — Feed (raw mana boils up, reputation falls), Spare
+   (reputation, Core mends), Bargain (small toll). Requests pay
+   out, raw mana refills, hoards evaporate, next party is scouted.
 
-Escalation: raids strengthen, boss every 5th (Inspector Maud in
-person if your reputation is foul), surviving a boss lights a new
-depth layer under the table, raises Core capacity, and feeds
-stronger cards into the deck. The village grows around the table
-with reputation and time; the graveyard keeps the names of the dead.
+Escalation: stronger parties cleanse more and endanger more; boss
+every 5th raid (Maud at foul reputation); surviving a boss lights
+a depth layer, raising raw/cleansed caps and deck strength.
 
 ## Systems (minimal, interlocking)
 
-- **Mana** — one resource. Earned from raids, tolls, mercy, bargains,
-  tourist tolls at high reputation; spent on cards and delving.
-  Guild fines bite at very low reputation.
-- **Cards** — rooms (corridor/den/trap/vault/fungal/shrine/library/
-  gate), upgrades (guardian/teeth/fortify), mutations
-  (fire/frost/spore/storm — the old terrain sim, folded into cards),
-  delve. Deck/hand/discard, reshuffled when empty.
-- **Reputation** — one number, village and guild both read it:
-  vault tolls, tourist income, guild fines, Maud.
-- **Personality** — cruel/merciful/greedy/strange, counted from what
-  you actually choose and play. Shown, not spreadsheeted.
+- **Raw mana / cleansed mana** — creation is funded by visitors,
+  not kills. Tolls/bargains are secondary. Starting cleansed 18.
+- **Cards** — rooms/upgrades/mutations/delve; craft and reroll.
+- **Reputation** — tourists, tolls, requests, guild fines, Maud.
+- **Personality** — cruel/merciful/greedy/strange from choices.
 
 ## Controls
 
@@ -83,6 +95,6 @@ report, deterministic seeds (`#seed=1234` replays decks/parties).
 
 ## Save
 
-Save v5, autosaved. A legacy in-dungeon save is detected, left
+Save v6, autosaved; v5 saves migrate (dungeon kept, mana reset into the cleansing economy). A legacy in-dungeon save is detected, left
 untouched, announced plainly, and exportable from the page; the
 diorama starts fresh. A mid-raid save reloads as build phase.

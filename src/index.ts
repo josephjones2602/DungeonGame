@@ -8,7 +8,10 @@
  * spare, or bargain. Stationary and seated-friendly in VR; identical
  * logic with mouse/touch on desktop and mobile.
  *
- * Save v5 (localStorage). A legacy in-dungeon save is detected and
+ * Main mechanic: visitors cleanse raw mana into spendable mana and
+ * accumulate mana poisoning; death releases a burst.
+ *
+ * Save v6 (localStorage, v5 migrates). A legacy in-dungeon save is detected and
  * left untouched with a plain notice + export button; the diorama
  * starts fresh. Seed links (#seed=1234) replay the same decks.
  */
@@ -17,20 +20,29 @@ import { createSystem, VisibilityState, World } from '@iwsdk/core';
 import { choiceForRaid } from './game/content.js';
 import {
   attachChoice,
+  clickPressure,
+  craftCards,
   createDiorama,
   type DioramaState,
   delve,
   detectLegacySave,
+  inviteTourists,
   parseSave,
   personalityLabel,
   playCard,
   raidStep,
+  rearrangeRoom,
+  rerollHand,
   resolveChoice,
   ringBell,
+  roomAt,
   SAVE_KEY_V5,
+  SAVE_KEY_V6,
   type StorageLike,
   selectCard,
   serializeSave,
+  setLure,
+  touristStep,
   usePower,
 } from './game/diorama.js';
 import { DungeonCoreState } from './game-state-component.js';
@@ -75,7 +87,10 @@ const legacyNotice = legacyRaw
 
 let state: DioramaState;
 const hashSeed = seedFromHash();
-const saved = hashSeed === null ? parseSave(storage.getItem(SAVE_KEY_V5)) : null;
+const saved =
+  hashSeed === null
+    ? (parseSave(storage.getItem(SAVE_KEY_V6)) ?? parseSave(storage.getItem(SAVE_KEY_V5)))
+    : null;
 if (saved) {
   state = saved;
 } else {
@@ -100,11 +115,12 @@ World.create(sceneContainer, projectOptions).then((world) => {
   let scene: DioramaScene;
   let overlay: DioramaOverlay | null = null;
   let raidTimer = 0;
+  let touristTimer = 0;
 
   const stateEntity = world.createEntity();
   stateEntity.addComponent(DungeonCoreState);
 
-  const save = (): void => storage.setItem(SAVE_KEY_V5, serializeSave(state));
+  const save = (): void => storage.setItem(SAVE_KEY_V6, serializeSave(state));
   const refresh = (): void => {
     scene.refresh(state, subtitle);
     overlay?.render(state, subtitle, legacyNotice);
@@ -144,13 +160,50 @@ World.create(sceneContainer, projectOptions).then((world) => {
         afterAction(result.ok, `${result.message} Now click a glowing cell.`);
       }
     } else if (action.type === 'cell') {
-      if (state.selectedCard === null) {
-        subtitle = 'Pick a card from the table edge first.';
-        refresh();
+      if (state.selectedCard !== null) {
+        const result = playCard(state, state.selectedCard, { x: action.x, y: action.y });
+        afterAction(result.ok, result.message, 'build');
         return;
       }
-      const result = playCard(state, state.selectedCard, { x: action.x, y: action.y });
-      afterAction(result.ok, result.message, 'build');
+      if (state.pressure && state.pressure.x === action.x && state.pressure.y === action.y) {
+        const result = clickPressure(state);
+        afterAction(result.ok, result.message, 'absorb');
+        return;
+      }
+      if (state.phase === 'build') {
+        if (state.selectedRoom) {
+          const result = rearrangeRoom(state, state.selectedRoom, { x: action.x, y: action.y });
+          afterAction(result.ok, result.message, 'build');
+          return;
+        }
+        const room = roomAt(state, action.x, action.y);
+        if (room && room.kind !== 'entrance' && room.kind !== 'core') {
+          state.selectedRoom = { x: action.x, y: action.y };
+          subtitle = `${room.kind} picked up. Click a cell to move/swap — free between raids.`;
+          save();
+          refresh();
+          return;
+        }
+      }
+      subtitle = 'Pick a card from the table edge first.';
+      refresh();
+    } else if (action.type === 'craft') {
+      const a = state.selectedCard ?? 0;
+      const b = state.hand.findIndex((_, i) => i !== a);
+      const result = craftCards(state, a, b);
+      afterAction(result.ok, result.message, 'absorb');
+    } else if (action.type === 'reroll') {
+      const result = rerollHand(state);
+      afterAction(result.ok, result.message, 'ui');
+    } else if (action.type === 'lure') {
+      const result = setLure(state, action.lure);
+      afterAction(result.ok, result.message, 'ui');
+    } else if (action.type === 'tourists') {
+      const result = inviteTourists(state);
+      afterAction(result.ok, result.message, 'party');
+    } else if (action.type === 'pressure') {
+      const result = clickPressure(state);
+      afterAction(result.ok, result.message, 'absorb');
     } else if (action.type === 'bell') {
       const result = ringBell(state);
       raidTimer = 0;
@@ -198,7 +251,7 @@ World.create(sceneContainer, projectOptions).then((world) => {
       },
       onTestReport: () => {
         const summary =
-          `phase=${state.phase} raid=${state.raidNumber} depth=${state.depth} mana=${state.mana} ` +
+          `phase=${state.phase} raid=${state.raidNumber} depth=${state.depth} cleansed=${state.mana.toFixed(1)} raw=${state.rawMana.toFixed(1)} cleansedTotal=${state.cleansedTotal} deathMana=${state.deathManaTotal} ` +
           `core=${state.coreHp}/${state.coreMaxHp} rep=${state.reputation} rooms=${state.rooms.length} ` +
           `personality=${personalityLabel(state)} seed=${state.seed}`;
         const immersive = world.visibilityState.peek() !== VisibilityState.NonImmersive;
@@ -234,6 +287,16 @@ World.create(sceneContainer, projectOptions).then((world) => {
       const dt = Math.min(delta, 0.1);
       log.sampleFrame(dt);
       scene.update(dt);
+      if (state.tourists) {
+        touristTimer += dt;
+        if (touristTimer >= 1.15) {
+          touristTimer = 0;
+          const result = touristStep(state);
+          subtitle = state.log[state.log.length - 1] ?? result.message;
+          save();
+          refresh();
+        }
+      }
       if (state.phase === 'raid') {
         raidTimer += dt;
         if (raidTimer >= 1.15) {
